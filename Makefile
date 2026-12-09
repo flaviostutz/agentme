@@ -5,6 +5,11 @@ SKILL_DIRS := $(patsubst %/Makefile,%,$(filter-out .xdrs/_core/%,$(wildcard .xdr
 
 all: build lint test
 
+all-skills:
+	@$(MAKE) skills TARGET=lint
+	@$(MAKE) skills TARGET=test
+	@$(MAKE) skills TARGET=clean
+
 STAGE_DIR := .cache/stage
 
 # packing from a staged copy because pnpm pack walks node_modules/.cache dirs even when excluded in "files"
@@ -20,7 +25,6 @@ build: install
 lint:
 	@echo ">>> .: $@"
 	$(MISE) pnpm exec xdrs-core lint .
-	@$(MAKE) skills TARGET=lint
 
 lint-fix:
 	@echo ">>> .: $@"
@@ -29,14 +33,12 @@ lint-fix:
 test: build
 	@echo ">>> ./examples: $@"
 	$(MAKE) -C examples test
-	@$(MAKE) skills TARGET=test
 
 clean:
 	@echo ">>> .: $@"
 	rm -rf dist node_modules
 	@echo ">>> ./examples: $@"
 	$(MAKE) -C examples clean
-	@$(MAKE) skills TARGET=clean
 
 # runs TARGET sequentially (never make -j) in every skill Makefile, stopping at the first failure
 skills:
@@ -67,7 +69,7 @@ publish:
 		$(MISE) npm publish --no-git-checks; \
 	fi
 
-bump:
+bump-xdrs:
 	@echo ">>> .: $@"
 	mise install
 	$(MISE) pnpm add filedist@latest
