@@ -7,7 +7,12 @@ describe('createGh', () => {
   });
 
   it('keeps extra words of GH_BIN as leading arguments', () => {
-    const gh = createGh({ ...process.env, GH_BIN: `${process.execPath} -p` });
+    const gh = createGh({
+      ...process.env,
+      GH_BIN: `${process.execPath} -p`,
+      FORCE_COLOR: '0',
+      NO_COLOR: '1',
+    });
     expect(gh.run(['1+1']).trim()).toBe('2');
   });
 });
