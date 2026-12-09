@@ -1,10 +1,10 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 
-import { check, formatCheck } from './check';
-import { isValidIsoDate, localToday } from './dates';
-import { discover, writeDiscover } from './discover';
-import { type Keywords, loadKeywords } from './keywords';
+import { check, formatCheck } from '../../app/check';
+import { isValidIsoDate, localToday } from '../../app/dates';
+import { discover, writeDiscover } from '../../app/discover';
+import { type Keywords, loadKeywords } from '../../app/keywords';
 
 export type Io = { readonly out: (text: string) => void; readonly err: (text: string) => void };
 

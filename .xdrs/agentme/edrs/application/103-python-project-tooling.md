@@ -202,6 +202,8 @@ The root `Makefile` MUST remain the only contract for CI and contributors, in li
 
 Python projects MUST NOT mix tooling such as `pip`, `requirements.txt`, `setup.cfg`, `flake8`, or `mypy`; use the `uv` + `lib/` layout + Ruff/ty/Pytest toolchain defined above.
 
+Python scripts bundled in skills use this toolchain with `scripts/` as the module root, as defined by [agentme-edr-005](../principles/005-skill-scripts-and-composition.md) rules 05 to 07.
+
 ## References
 
 - [agentme-edr-122](122-unit-test-requirements.md) - Coverage and unit-test baseline

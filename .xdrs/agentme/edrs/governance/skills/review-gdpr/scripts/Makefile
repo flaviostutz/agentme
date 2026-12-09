@@ -13,12 +13,12 @@ lint: install
 	@echo ">>> .xdrs/agentme/edrs/governance/skills/review-gdpr/scripts: $@"
 	@mkdir -p $(CACHE_DIR)/eslint $(CACHE_DIR)/tsc
 	$(MISE) pnpm exec tsc --noEmit --incremental --tsBuildInfoFile $(CACHE_DIR)/tsc/tsconfig.tsbuildinfo
-	$(MISE) pnpm exec eslint ./*.ts --max-warnings 0 --cache --cache-location $(CACHE_DIR)/eslint/.eslintcache
+	$(MISE) pnpm exec eslint ./src --max-warnings 0 --cache --cache-location $(CACHE_DIR)/eslint/.eslintcache
 
 lint-fix: install
 	@echo ">>> .xdrs/agentme/edrs/governance/skills/review-gdpr/scripts: $@"
 	@mkdir -p $(CACHE_DIR)/eslint
-	$(MISE) pnpm exec eslint ./*.ts --fix --cache --cache-location $(CACHE_DIR)/eslint/.eslintcache
+	$(MISE) pnpm exec eslint ./src --fix --cache --cache-location $(CACHE_DIR)/eslint/.eslintcache
 
 test: install
 	@echo ">>> .xdrs/agentme/edrs/governance/skills/review-gdpr/scripts: $@"

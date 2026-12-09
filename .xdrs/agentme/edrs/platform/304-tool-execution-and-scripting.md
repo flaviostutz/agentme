@@ -31,6 +31,7 @@ This keeps local development and CI aligned, reduces indirection, and lets contr
 - Makefile targets MUST use `mise exec --` consistently before routine tool commands and MUST NOT call `npm run`, `pnpm run`, `yarn run`, `just`, `task`, or similar abstraction layers for routine project commands.
 - Tool installation and environment preparation MUST be handled explicitly in developer setup instructions and CI workflow steps, using ecosystem-specific installation steps such as `actions/setup-node`, `actions/setup-go`, `astral-sh/setup-uv`, system package managers, or pinned install commands such as `mise install`.
 - `package.json` scripts are optional and MAY exist only as direct reverse-compatibility aliases to one Make target, for example `"test": "make test"`. They MUST stay one-to-one and add no extra orchestration.
+- This policy covers development commands. A skill's runtime entry points (`npx -y tsx@<version> ...`, `uvx --from ...`) run in the consuming repository without a Makefile and are governed by [agentme-edr-005](../principles/005-skill-scripts-and-composition.md); the skill's own lint, test and clean still run through its Makefiles.
 - README examples, contributing guides, and pipeline snippets SHOULD show `make <target>` as the primary way to operate the project.
 
 Allowed:

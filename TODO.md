@@ -2,6 +2,13 @@
 
 <!-- Format: see agentme-edr-001 -->
 
+## 17- Semantic Scholar adapter as cross-check for perform-literature-review (2026-12-08)
+
+- status: open
+- prompt: Implement a read-only `get-semantic-scholar-contents` skill in `.xdrs/agentme/edrs/application/skills/` per agentme-edr-127 (paper search, paper get, `influentialCitationCount`), mirroring `get-openalex-contents`. Then let `perform-literature-review` optionally cross-check citation counts and add influential citations as a display column (not part of scoring-version 1). Known: the keyless API returned HTTP 429 on the first request on 2026-12-08, so an API key in the OS keychain (agentme-edr-124) is likely required. open questions: whether influential citations should enter a scoring-version 2.
+- deferred reason: OpenAlex alone covers citations and normalized impact for version 1.
+- why this is important: A second index reduces dependency on one provider and adds citation-intent signal.
+
 ## [BACKLOG] 16- Duck.ai chat in get-web-search-contents (2026-10-20)
 
 - status: open

@@ -59,4 +59,4 @@ returns the per-item results without asking again.
 **Assertions**
 
 - [ ] Skill asks no new confirmation for the caller-confirmed items.
-- [ ] Skill runs the script once with all three items in one input file.
+- [ ] Skill runs the script once with all three items in one input file and does not compose `gh` writes by hand.

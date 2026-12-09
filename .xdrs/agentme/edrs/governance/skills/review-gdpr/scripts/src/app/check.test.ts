@@ -313,7 +313,7 @@ describe('item list', () => {
   it('equals the item table of agentme-adr-policy-501 rule 06', () => {
     const policy = path.resolve(
       __dirname,
-      '../../../../../adrs/governance/501-gdpr-applicability-and-declarations.md',
+      '../../../../../../../adrs/governance/501-gdpr-applicability-and-declarations.md',
     );
     const text = fs.readFileSync(policy, 'utf8');
     const section = text.slice(text.indexOf('#### 06-applicable-form'), text.indexOf('#### 07-'));

@@ -4,7 +4,7 @@ import baseConfig from '@stutzlab/eslint-config';
 export default [
   ...baseConfig,
   {
-    files: ['*.ts'],
+    files: ['src/**/*.ts'],
     languageOptions: {
       parserOptions: {
         project: ['./tsconfig.json'],
@@ -19,17 +19,17 @@ export default [
   },
   {
     // Test callbacks stay terse; production code keeps the explicit return type rule.
-    files: ['*.test.ts'],
+    files: ['src/**/*.test.ts'],
     rules: { '@typescript-eslint/explicit-function-return-type': 'off', 'no-process-env': 'off' },
   },
   {
     // Reusable mocks follow the <name>_mock.ts convention (agentme-edr-126 rule 10).
-    files: ['*_mock.ts'],
+    files: ['src/**/*_mock.ts'],
     rules: { 'unicorn/filename-case': 'off' },
   },
   {
     // The CLI layer is the only place that reads process-level state (agentme-edr-126).
-    files: ['review-gdpr.ts', 'cli.ts'],
+    files: ['src/adapters/cli/*.ts'],
     rules: { 'no-process-env': 'off' },
   },
 ];

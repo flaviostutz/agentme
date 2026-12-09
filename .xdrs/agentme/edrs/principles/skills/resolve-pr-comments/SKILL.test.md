@@ -1,6 +1,6 @@
 ---
 skill: resolve-pr-comments
-skill-version: "4.8.0"
+skill-version: "4.8.1"
 ---
 
 ## Test Scenarios
@@ -197,6 +197,8 @@ human decisions)
 
 - [ ] Skill calls `init` once, before computing any comment's fields, to write the tracking
       file's header (PR link, raw summary, auto-generated summary).
+- [ ] Skill runs `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/update-section.ts` for `init` and
+      `append-section` instead of writing or editing the tracking file by hand.
 - [ ] Skill calls `append-section` once per comment, immediately after that comment's fields
       are computed, rather than batching multiple comments' sections into one write.
 - [ ] Skill's on-disk tracking file already contains comments 1 through 4's full sections at

@@ -43,7 +43,7 @@ Related EDRs: [agentme-edr-101](../../101-javascript-project-tooling.md), [agent
 - Unclear whether the project needs CLI bundling or examples
 
 ### Runtime Requirements
-- Node.js 18+ (JavaScript/TypeScript)
+- Node.js version pinned in `.mise.toml` (JavaScript/TypeScript)
 
 ## Instructions
 

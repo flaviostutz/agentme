@@ -8,8 +8,8 @@ description: >
   the XDRS repository even when not directly exposed in the .agents skills folder.
 metadata:
   author: flaviostutz
-  version: "3.7.0"
-  updated: 2026-10-23
+  version: "3.8.1"
+  updated: 2026-12-09
 ---
 
 ## Overview
@@ -23,7 +23,7 @@ Ensures that every plan is deeply validated through iterative consistency checks
 2. **Options with consequences**: 2–4 options, each <25 words, with its key consequences (benefit, cost or risk, effort, reversibility, what it postpones).
 3. **Recommendation**: prefix the preferred option with "(recommended)" (e.g. "A: (recommended) ..."); the human still decides.
 4. **Self-contained**: decidable without scrolling back or opening files; batched questions numbered Q1..Qn, each with its own context in its own UI fields, at most 5 per round.
-5. **UI fields**: put each question's full context in its own `vscode_askQuestions` fields: `header` (title, up to 50 characters), `question` (title and one-line context, up to 200 characters), `message` (full context, no limit), option labels and descriptions (consequences). Batched questions never share fields: no details of Q2..Qn in Q1, never "see above". No chat copy before the call.
+5. **UI fields** (layout of [`agentme-edr-003`](../../003-hitl-question-content.md) rules 06, 12): `header` short label; `question` only the key question (<200 characters, no summaries or lists); `message` context and items to judge; option labels and descriptions with consequences. Batched questions never share fields; never "see above". No chat copy before the call.
 6. **Phase gates**: gate summaries <80 words.
 7. **Re-explain on request**: when the human asks for clarification instead of choosing, re-ask with expanded context (concrete references, examples, impact), never the same wording, up to twice the caps.
 
@@ -242,39 +242,7 @@ Name each test case as `<descriptive action or scenario> (<category>)` so the pu
 
 #### Plan quality angles
 
-**1. Prompt faithfulness**
-Does the plan account for existing files, decisions, and constraints already in place? Does it contradict anything already established in the codebase, repository, or context?
-
-**2. Goal achievability**
-Is any step or decision in the plan interpretable in more than one way? Every ambiguity is a future mistake. List all ambiguous points and ask the human to resolve each one.
-
-**3. Pre-mortem**
-Does the plan or its output expose sensitive information, create privacy risks, or introduce misuse vectors? This applies to any task type: documentation, code, processes, data handling, communications. Ask the human about any non-trivial findings. For trivially obvious mitigations with no decision weight, state them and continue.
-
-**4. Success criteria and falsifiability**
-What changes as a side effect of executing this plan beyond the intended outcome? Does solving this problem create a new problem elsewhere — in adjacent systems, files, processes, or stakeholders? List the side effects. Ask the human whether the side effects are acceptable.
-
-**5. Steelman the opposition**
-Simulate 10 realistic usage scenarios of the expected output by its actual consumer. For each scenario, ask: "Does the output serve its consumer in this situation?" Use scenarios that cover typical use, edge cases, and at least two adversarial or failure cases.
-
-Examples of scenario framing:
-- If the output is operator documentation: "A worker needs to reset the machine at 2 AM — will they find the procedure in under 2 minutes?"
-- If the output is an API: "A developer calling this endpoint with a malformed payload — what happens?"
-- If the output is a business process: "An employee following this process on their first day — will they complete it without asking for help?"
-
-Whenever a scenario reveals ambiguity or requires a subjective judgment, stop and ask the human a clarifying question. Do not resolve subjective decisions unilaterally.
-
-**6. Output internal consistency**
-Simulate 50–200 different inputs against the produced element with the goal of discovering edge cases, security issues, and unresolved discussion points not yet surfaced in earlier phases. Scale toward 200 when the feature has high input diversity (many argument types, branches, modes, or configuration axes) — use the lower end only for narrow, single-path features. These inputs are a breadth-forcing tool — not a pass/fail test. What counts as an "input" depends on the task type: for code/systems — function arguments, API payloads, config values; for documents/policies/processes — reader queries, usage scenarios, edge-case interpretations. Inputs must span typical, edge, boundary, invalid, adversarial, and combined cases. Add more inputs for each distinct branch or configuration axis the plan introduces — the more divergent paths exist in the logic, the more inputs are needed to cover them. For each, ask: does this reveal a new edge case, security risk, or ambiguity not already addressed? Surface all findings as questions to the human per the Questioning rule.
-
-**7. Stress and failure conditions**
-Enumerate 2–3 meaningfully different ways the goal could be achieved. For each alternative, describe the approach in 1–2 lines and compare it against the current plan on at least: implementation effort, reversibility, risk, and fit with existing context. The goal is to surface whether the current plan is the right approach or just the first one considered. Ask the human: which tradeoffs matter most, and does the current approach still win? If an alternative is clearly superior in the context, flag it prominently and ask the human to reconsider.
-
-**8. Stakeholder perspective tour**
-Review the plan for anything that could be cut, simplified, or deferred without losing essential value. For each candidate: what is it, why might it be unnecessary, and what is the risk of removing it? This is not the same as scope-creep detection (angle 1, which checks for additions) — this angle actively proposes reductions. Ask the human to confirm or reject each simplification candidate explicitly.
-
-**9. Observability and failure recovery**
-Ask: will someone who did not build this be able to understand, change, and extend it safely 6 months from now? For code: are responsibilities clearly separated, is there excessive coupling, are there undocumented assumptions baked into the implementation, are naming and structure consistent with the codebase conventions? For documents and policies: is the content organized so that a future editor can update one section without inadvertently invalidating another? Is the vocabulary stable and defined, or does it rely on context that may not survive contributor turnover? For processes: are the steps atomic and independently verifiable, or do they depend on unstated tribal knowledge? Identify the parts of the plan most likely to become a maintenance burden and ask the human whether the trade-off is acceptable.
+Read the 9 angle definitions in [references/phase-6-challenge-angles.md](references/phase-6-challenge-angles.md) before starting the first angle: 1. Prompt faithfulness, 2. Goal achievability, 3. Pre-mortem, 4. Success criteria and falsifiability, 5. Steelman the opposition, 6. Output internal consistency, 7. Stress and failure conditions, 8. Stakeholder perspective tour, 9. Observability and failure recovery. Run them in that order.
 
 After all 9 angles are complete, use `vscode_askQuestions` (per Phase gate UI rule) to present the Phase 6 gate with at least these options:
 - **"Continue to Phase 7 — Pre-Execution Readiness"** (recommended when all angles are complete and no open questions remain) — advance.
@@ -408,3 +376,4 @@ Stop execution and return to Phase 1 if any of the following occur:
 - [`agentme-edr-012`](../../012-continuous-xdr-enrichment.md) — Continuous XDR enrichment policy
 - [`agentme-edr-501`](../../../governance/501-project-quality-standards.md) — Project quality standards
 - [`agentme-edr-017`](../../017-skill-testing.md) — Skill testing mandate
+- [Phase 6 reference](references/phase-6-challenge-angles.md) — The 9 challenge angle definitions

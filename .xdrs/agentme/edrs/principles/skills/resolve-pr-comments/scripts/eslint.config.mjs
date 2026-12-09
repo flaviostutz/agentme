@@ -1,30 +1,37 @@
-// ESLint flat config (agentme-edr-005); no imports so a bare `npx eslint` can load it
+// ESLint flat config for the skill scripts (agentme-edr-101)
+import baseConfig from '@stutzlab/eslint-config';
+
 export default [
+  ...baseConfig,
   {
-    files: ['**/*.js'],
-    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    files: ['src/**/*.ts'],
     languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'commonjs',
-      globals: {
-        require: 'readonly',
-        module: 'writable',
-        process: 'readonly',
-        console: 'readonly',
-        __dirname: 'readonly',
-        Buffer: 'readonly',
-        URL: 'readonly',
-        fetch: 'readonly',
-        setTimeout: 'readonly',
-        clearTimeout: 'readonly',
+      parserOptions: {
+        project: ['./tsconfig.json'],
+        tsconfigRootDir: import.meta.dirname,
       },
     },
     rules: {
-      'no-undef': 'error',
-      'no-unused-vars': 'error',
-      eqeqeq: 'error',
-      'no-var': 'error',
-      'prefer-const': 'error',
+      // unicorn/no-null makes undefined the single "absent value", so banning it too is contradictory.
+      'no-undefined': 'off',
+      // Tracking file field names are kebab-case and JSON rows use them as keys.
+      camelcase: 'off',
+      'unicorn/no-null': 'off',
     },
+  },
+  {
+    // Test callbacks stay terse; production code keeps the explicit return type rule.
+    files: ['src/**/*.test.ts'],
+    rules: { '@typescript-eslint/explicit-function-return-type': 'off', 'no-process-env': 'off' },
+  },
+  {
+    // Reusable mocks follow the <name>_mock.ts convention (agentme-edr-126 rule 10).
+    files: ['src/**/*_mock.ts'],
+    rules: { 'unicorn/filename-case': 'off' },
+  },
+  {
+    // The CLI entry point is the only place that read process-level state (agentme-edr-126).
+    files: ['src/adapters/cli/*.ts'],
+    rules: { 'no-process-env': 'off' },
   },
 ];

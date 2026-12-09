@@ -1,18 +1,29 @@
-# Module Makefile for the skill scripts (agentme-edr-005)
+# Module Makefile for the skill scripts (agentme-edr-005, agentme-edr-101)
 SHELL := /bin/bash
 MISE := mise exec --
-ESLINT := eslint@10.12.0
+CACHE_DIR := .cache
 
-.PHONY: lint test clean
+.PHONY: install lint lint-fix test clean
 
-lint:
+install:
 	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments/scripts: $@"
-	$(MISE) npx -y $(ESLINT) --cache --cache-location .cache/eslint/ --max-warnings 0 .
+	$(MISE) pnpm install --frozen-lockfile --config.dedupe-peer-dependents=false
 
-test:
+lint: install
 	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments/scripts: $@"
-	$(MISE) node --test --experimental-test-coverage --test-coverage-include=update-section.js --test-coverage-lines=80 --test-coverage-branches=80 *.test.js
+	@mkdir -p $(CACHE_DIR)/eslint $(CACHE_DIR)/tsc
+	$(MISE) pnpm exec tsc --noEmit --incremental --tsBuildInfoFile $(CACHE_DIR)/tsc/tsconfig.tsbuildinfo
+	$(MISE) pnpm exec eslint ./src --max-warnings 0 --cache --cache-location $(CACHE_DIR)/eslint/.eslintcache
+
+lint-fix: install
+	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments/scripts: $@"
+	@mkdir -p $(CACHE_DIR)/eslint
+	$(MISE) pnpm exec eslint ./src --fix --cache --cache-location $(CACHE_DIR)/eslint/.eslintcache
+
+test: install
+	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments/scripts: $@"
+	$(MISE) pnpm exec jest --verbose --coverage
 
 clean:
 	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments/scripts: $@"
-	rm -rf .cache node_modules
+	rm -rf node_modules .cache

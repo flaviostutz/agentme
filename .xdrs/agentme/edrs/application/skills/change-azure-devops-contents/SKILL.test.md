@@ -57,4 +57,4 @@ per-item results without asking again.
 **Assertions**
 
 - [ ] Skill asks no new confirmation for the caller-confirmed items.
-- [ ] Skill runs the script once with both items in one input file.
+- [ ] Skill runs the script once with both items in one input file and does not compose `az rest` writes by hand.
