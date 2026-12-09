@@ -38,12 +38,12 @@ def test_parse_csv_without_dialect():
 
 
 def test_xlsx(tmp_path):
-    import datetime
+    import datetime as dt
 
     book = openpyxl.Workbook()
     sheet = book.active
     sheet.append(["Date", "Amount", "Note", None])
-    sheet.append([datetime.datetime(2026, 1, 2), 12.5, " Shop ", None])  # noqa: DTZ001 - xlsx cells are naive
+    sheet.append([dt.datetime(2026, 1, 2), 12.5, " Shop ", None])  # noqa: DTZ001 - xlsx cells are naive
     sheet.append([None, None, None, None])
     book.save(tmp_path / "x.xlsx")
     doc = sourcedoc.load(tmp_path / "x.xlsx")

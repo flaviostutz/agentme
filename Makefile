@@ -13,7 +13,7 @@ build: install
 	rm -rf $(STAGE_DIR) dist
 	mkdir -p $(STAGE_DIR) dist
 	# rsync skips excluded dirs without descending into them (skills' node_modules/.cache are 400MB+), so pack never sees them
-	rsync -aR --exclude node_modules --exclude .cache --exclude dist --exclude __pycache__ \
+	rsync -aR --exclude node_modules --exclude .cache --exclude dist --exclude __pycache__ --exclude .venv --exclude .pytest_cache --exclude .ruff_cache \
 		package.json bin .filedist-package.yml .xdrs/agentme $(STAGE_DIR)/
 	cd $(STAGE_DIR) && $(MISE) pnpm pack --pack-destination=$(CURDIR)/dist
 

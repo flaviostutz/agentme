@@ -17,7 +17,7 @@ How does a consumer control which installed scopes apply globally, which apply o
 
 **Every installed scope is listed once in the root index; the consumer controls activation with an inline activation tag next to the scope link, and the scope author declares intent with an `extends-only` frontmatter field that MUST be coherent with the tag.**
 
-Policies of listed scopes apply globally by default. An activation tag narrows a scope to `extends-only` or turns it off with `disabled`. Agents rely only on the tags. Scopes whose dependencies are missing, disabled, or invalid become read-only; local scopes MUST NOT stay in that state.
+Policies of listed scopes apply globally by default. An activation tag narrows a scope to `extends-only` or turns it off with `disabled`. Agents rely only on the tags. Scopes whose dependencies are missing, disabled, or invalid become read-only; local scopes MUST NOT stay in that state. A sync command adds newly installed scopes to the root index mechanically (rules 10 to 13).
 
 ### Details
 
@@ -65,7 +65,23 @@ Agents MUST decide activation only from the root index tags, never from the `ext
 
 #### 09-root-index-ownership
 
-The root `index.md` is owned by the consumer. Packages that ship a root index SHOULD install it without overwriting an existing file, so activation tags survive reinstalls. When any activation tag is used, the root index MUST contain this exact legend line: "Scopes tagged `disabled` MUST be ignored; `extends-only` scopes apply only via extends (see _core-adr-policy-022)".
+The root `index.md` is owned by the consumer: tools MUST NOT overwrite it, and packages that ship a root index SHOULD install it without overwriting an existing file, so activation tags and hand edits survive reinstalls. Tools MAY change it only as defined in rules 10 to 13. When any activation tag is used, the root index MUST contain this exact legend line: "Scopes tagged `disabled` MUST be ignored; `extends-only` scopes apply only via extends (see _core-adr-policy-022)".
+
+#### 10-root-index-sync
+
+Tooling MUST provide a command (`xdrs-core index [path]`) that adds every installed scope missing from the root index, creating the file from the packaged template when it does not exist. It MUST be idempotent and MUST NOT change existing order, tags, or hand-edited text. A scope is added as a block, which spans from its `###` heading to the next `---` line: the heading with the scope name, a one-line description from the scope index frontmatter `description` (sanitised to plain text), the scope link, the `extends-only` tag when the frontmatter field is `true` (adding the legend line of rule 09 when missing), and a `---` line. A scope already linked outside a block MUST NOT be added again (rule 01); the tool warns instead. A scope index without a valid single-line description gets only the heading and link, with a warning.
+
+#### 11-root-index-sync-triggers
+
+Tools that install, update, or remove scopes SHOULD run the sync after a successful run, and consumers MUST be able to opt out per invocation with `--index=false`. Scope packages MAY wire the sync into their own bin with the exported `registerIndexSync` API, or consumers MAY run it with a `postExtractCmd`. A failed automatic sync MUST make the invocation exit non-zero.
+
+#### 12-root-index-ordering-and-cleanup
+
+A new block MUST be inserted by scope type rank `core`, `reference`, `platform`, `standard`, after the last block of equal or lower rank and before the `_local` section; ties are alphabetical. A scope with several types takes its latest rank, and custom, `compiled`, and unranked types rank as `standard`. By default (`--cleanup-orphans=true`) the sync MUST also remove blocks whose scope folder or `index.md` is missing, legacy `[OTHER SCOPES HERE]` placeholders, empty sections, and duplicated `---` lines; it MUST skip this when no scope folder is found at all. `--regenerate` reorders existing blocks by the same ranking and adds missing descriptions, preserving tags and hand-edited text.
+
+#### 13-root-index-word-cap
+
+The root index MUST NOT exceed 2600 words. The sync MUST shorten the descriptions it manages (equal to the frontmatter description, or a prefix of it ending in `[...]`) evenly to at least 10 words each, recomputing them on every run. Hand-edited descriptions MUST NOT be touched but count toward the cap. When the cap cannot be met, the sync MUST fail and write nothing. Lint MUST report an error above the cap.
 
 ## References
 

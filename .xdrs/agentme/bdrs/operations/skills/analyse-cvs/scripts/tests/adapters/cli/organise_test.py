@@ -104,7 +104,9 @@ def test_manifest_records_organised_paths(source, workdir, capsys):
     make(source, {"Roger/cv.pdf": b"a", "Roger/old.doc": b"b"})
     stage_all(capsys)
     run_json(capsys, workdir, {"folders": {"g-01": "roger"}})
-    manifest = json.loads((workdir / ".tmp" / "analyse-cvs" / "cvs" / ".work" / "staging" / "manifest.json").read_text())
+    manifest = json.loads(
+        (workdir / ".tmp" / "analyse-cvs" / "cvs" / ".work" / "staging" / "manifest.json").read_text()
+    )
     assert [(f["source"], f["organised"]) for f in manifest["files"]] == [
         ("Roger/cv.pdf", ".work/sources/roger/cv.pdf"),
         ("Roger/old.doc", ".work/sources/roger/old.doc"),
