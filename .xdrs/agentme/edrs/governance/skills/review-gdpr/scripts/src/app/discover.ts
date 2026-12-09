@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 
+import { listFiles } from '../adapters/connectors/local-fs/files';
+
 import { HUB_FILE_NAME } from './check';
-import { listFiles } from './files';
 import {
   LLM_RULES,
   LOG_CALL,

@@ -2,13 +2,6 @@
 
 <!-- Format: see agentme-edr-001 -->
 
-## 18- Reconcile edr-127 rule 07 wording with TypeScript adapter scripts (2026-12-08)
-
-- status: open
-- prompt: Update `.xdrs/agentme/edrs/application/127-external-system-adapter-skills.md` rule `07-scripts-per-resource-action`, which requires adapter scripts as Node.js CommonJS `scripts/<resource>-<action>.js` with a `scripts/<system>-lib.js`, while the reference adapters `get-github-contents` and `get-openalex-contents` use structured TypeScript (`scripts/src/adapters/cli/<resource>-<action>.ts`, run with `npx -y tsx@<version>`) per agentme-edr-005 rule `07-structured-scripts`. Make rule 07 allow both layouts (ad hoc CommonJS and structured TypeScript), keeping the JSON stdout, argument-array CLI execution and binary-override requirements. Acceptance: no contents skill in `.xdrs/agentme` contradicts rule 07, and `make lint` passes.
-- deferred reason: Found while planning `perform-literature-review`; policy change kept out of that skill's scope.
-- why this is important: Contributors get contradicting guidance from the policy text and the reference skills.
-
 ## 17- Semantic Scholar adapter as cross-check for perform-literature-review (2026-12-08)
 
 - status: open

@@ -152,6 +152,10 @@ Benchmarks belong in `lib/tests_benchmark/` when they require dedicated harnesse
 
 The examples folder MUST exist for any libraries and utilities that are published or have more than 500 lines of code
 
+#### Skill scripts
+
+TypeScript scripts bundled in skills use this toolchain with `scripts/` as the module root, as defined by [agentme-edr-005](../principles/005-skill-scripts-and-composition.md) rules 05 to 07. They MUST NOT be written as CommonJS or plain JavaScript.
+
 ## References
 
 - [agentme-edr-122](122-unit-test-requirements.md) — Coverage and unit-test baseline

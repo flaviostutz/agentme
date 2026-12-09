@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 
-import { type Io, run } from './cli';
 import {
   OPT_OUT,
   TODAY,
@@ -10,7 +9,9 @@ import {
   removeDirs,
   write,
   writeHub,
-} from './testkit_mock';
+} from '../../app/testkit_mock';
+
+import { type Io, run } from './cli';
 
 afterEach(removeDirs);
 

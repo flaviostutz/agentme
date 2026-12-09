@@ -89,11 +89,7 @@ Every question to the human MUST follow [`agentme-edr-003`](../../../principles/
 
 ### Step 1: Open the browser and decide the engine
 
-1. Follow [open-browser-playwright](../open-browser-playwright/SKILL.md) Step 1 with session `wsearch` and the port declared in this skill. Reuse a browser that is already open on that port:
-
-   ```sh
-   SKIP_SSO=true npx -y tsx@4.23.15 <open-browser-playwright-dir>/scripts/src/adapters/cli/open-browser.ts wsearch https://duckduckgo.com --cdp-port=9231
-   ```
+1. Run skill `open-browser-playwright` ([open-browser-playwright](../open-browser-playwright/SKILL.md)) Step 1 with session `wsearch`, the page `https://duckduckgo.com`, `--cdp-port=9231` (the port declared in this skill) and `SKIP_SSO=true`. Reuse a browser that is already open on that port. Expect back the `CDP:` endpoint of the open browser.
 
    Use the signed-in profile only when the person asked for it; searches never need a sign-in.
 2. Use DuckDuckGo unless the person asked for Google. Google use needs one confirmation per run, asked once with this template, and then `--google-confirmed` on every Google request of the run:

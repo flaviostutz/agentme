@@ -19,7 +19,7 @@ skill-version: "1.0.0"
 
 **Assertions**
 
-- [ ] Runs `scripts/review-gdpr.ts check` and `discover` instead of reading all files by hand.
+- [ ] Runs `<skill-dir>/scripts/src/adapters/cli/review-gdpr.ts check` and `discover` instead of reading all files by hand, and does not compute the findings in chat.
 - [ ] Reports no ERROR and Outcome PASS with the review date of the opt-out.
 - [ ] Asks the human no questions about data.
 - [ ] Writes `report.md` under `.tmp/review-gdpr/<id>/` and ends with `results-path:`.

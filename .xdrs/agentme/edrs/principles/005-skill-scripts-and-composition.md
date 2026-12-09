@@ -1,6 +1,6 @@
 ---
 name: agentme-edr-policy-005-skill-scripts-and-composition
-description: Defines when a skill step must be a script instead of LLM work (calculations, bulk data, financial operations), how skill scripts are written, checked and bundled (native-first dependencies, ad hoc vs structured modules, Makefiles, root cascade), how one skill may use another (prose activation only, no cross-skill script access) and when templates move out of SKILL.md (skill over 2600 words and block over 400 words). Use when writing or reviewing a skill that has scripts, steps that compute or generate data, or dependencies on another skill.
+description: Defines when a skill step must be a script instead of LLM work (calculations, bulk data, financial operations), how skill scripts are written, checked and bundled (TypeScript or Python only, uniform tooling, native-first dependencies, layering by size, Makefiles, root cascade), how one skill may use another (prose activation only, no cross-skill script access) and when templates move out of SKILL.md (skill over 2600 words and block over 400 words). Use when writing or reviewing a skill that has scripts, steps that compute or generate data, or dependencies on another skill.
 apply-to: All skills in the agentme scope and in any scope that directly or transitively follows or extends agentme
 valid-from: 2026-10-04
 ---
@@ -37,29 +37,31 @@ A shared script library across skills MUST NOT be used: a rename or partial dist
 
 Skill scripts, and every library or tool they need, MUST take the first rung of this ladder that works:
 
-1. Language and standard library on the runtimes already provided by mise.
+1. Language and standard library on the runtimes already provided by mise, with `tsx` or `uv` as the runner.
 2. A tool fetched on demand with a pinned version (`npx -y <pkg>@<version>`, `uvx <pkg>==<version>`).
 3. A library installed into `scripts/` (JS: `pnpm install --prod --frozen-lockfile --ignore-scripts`), only when rungs 1 and 2 cannot do the job. `SKILL.md` MUST then start with a preflight step that checks whether the dependency is present, asks the user once before installing it, and otherwise halts printing the install command.
 
 The same native-first order MUST guide implementation choices, for example the exact-arithmetic ladder of [agentme-edr-105 rule `04`](../application/105-monetary-calculation-precision.md). A missing toolchain manager or CLI (`uv`, `gh`, `az`) MAY be installed environment-wide only after the user is told the exact command and agrees once; otherwise the skill halts printing it. Any other environment-wide install MUST NOT be requested.
 
-#### 05-ad-hoc-or-structured-scripts
+#### 05-script-languages
 
-The scripts of a skill MUST be treated as **ad hoc** when they stay below the size threshold of [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) rule 07 (fewer than ~400 non-blank, non-test lines in total across `scripts/`, with a single I/O boundary) and as **structured** otherwise. No other threshold exists for skills.
+Skill scripts MUST be written in TypeScript (run with `tsx`) or Python (run with `uv`). TypeScript is the default; Python MAY be chosen when the skill's domain needs Python libraries. CommonJS or plain JavaScript source (`.js`, `.cjs`, `.mjs`), Bash and other languages MUST NOT be used for scripts. Tool configuration files that the tooling requires (`eslint.config.mjs`, `jest.config.js`) are not scripts. A flow that is a single CLI call with no output parsing MAY stay a code block in `SKILL.md` per [agentme-edr-127](../application/127-external-system-adapter-skills.md).
 
-#### 06-ad-hoc-scripts
+#### 06-uniform-script-tooling
 
-Ad hoc scripts MAY skip layering only (flat files in `scripts/`). They MUST still:
+Every skill with scripts MUST use `scripts/` as a module root with the same tooling regardless of size, following [agentme-edr-101](../application/101-javascript-project-tooling.md) (TypeScript) or [agentme-edr-103](../application/103-python-project-tooling.md) (Python), except build emit and package publishing steps:
 
-- follow the coding practices in [agentme-edr-121](../application/121-coding-best-practices.md) to [agentme-edr-125](../application/125-coding-abstraction-practices.md)
-- have unit tests with at least 80% coverage and a linter run with a pinned version and a config file kept in `scripts/`
-- have a `scripts/Makefile` with `lint`, `test` and `clean` targets and a `scripts/README.md` per [agentme-edr-016](016-cross-language-module-structure.md)
+- **TypeScript:** `scripts/package.json` (no `"type": "module"`, `"scripts"` empty) with `pnpm-lock.yaml`, `tsx`, `typescript`, ESLint and Jest as pinned dependencies, plus `tsconfig.json`, an ESLint flat config and `jest.config.js`. Node and pnpm versions come from `.mise.toml`, never from the skill.
+- **Python:** `scripts/pyproject.toml` with `uv.lock`, Ruff, ty and pytest, and Python and `uv` versions from `.mise.toml`.
+- Unit tests with at least 80% coverage (lines and branches), linter and type check run with `--max-warnings 0`.
+- `scripts/Makefile` with `install`, `lint`, `lint-fix`, `test` and `clean` targets running every tool through `mise exec --` per [agentme-edr-304](../platform/304-tool-execution-and-scripting.md), and `scripts/README.md` per [agentme-edr-016](016-cross-language-module-structure.md).
+- Entry points run without a build step: `npx -y tsx@<version> <skill-dir>/scripts/src/.../<name>.ts` or `uvx --from <skill-dir>/scripts <command>`. The `tsx` version MUST be pinned exactly once in `scripts/package.json` and every `SKILL.md`, `README.md` and test command MUST use that same version.
 
-The skill `get-github-contents` is the reference layout.
+Coding practices of [agentme-edr-121](../application/121-coding-best-practices.md) to [agentme-edr-125](../application/125-coding-abstraction-practices.md) apply to all scripts. A script that is rewritten for rule 05 MUST keep its behaviour and test coverage. The skill `get-github-contents` is the reference layout.
 
-#### 07-structured-scripts
+#### 07-script-layering-by-size
 
-Structured scripts MUST use `scripts/` as the module root per [agentme-edr-016](016-cross-language-module-structure.md) and [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) (`scripts/src/adapters`, `app`, `shared`) and follow [agentme-edr-101](../application/101-javascript-project-tooling.md) (TypeScript) or [agentme-edr-103](../application/103-python-project-tooling.md) (Python), except build emit and package publishing steps. TypeScript entry points run without a build step: `npx -y tsx@<version> scripts/src/adapters/cli/<name>.ts`.
+Source MUST live under `scripts/src/`. Scripts below the size threshold of [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) rule 07 (fewer than ~400 non-blank, non-test lines in total across `scripts/`, with a single I/O boundary) MAY skip layering and keep flat files in `scripts/src/`. Larger scripts MUST use the layering of agentme-edr-126 (`scripts/src/adapters/cli/<name>.ts` entry points, `scripts/src/app`, `scripts/src/shared`). No other threshold exists for skills, and tooling rule 06 never depends on size.
 
 #### 08-skill-makefile-and-scripts-makefile
 
@@ -93,7 +95,7 @@ When a script for a rule 11 step fails or cannot run, the skill MUST halt and re
 
 #### 14-script-steps-are-tested
 
-Packaged scripts MUST be covered by unit tests per rules 06 and 07. Every `SKILL.test.md` scenario that exercises a script-owned step MUST include an assertion that the skill runs the command for that step and does not compute it in chat, per [agentme-edr-017](017-skill-testing.md).
+Packaged scripts MUST be covered by unit tests per rule 06. Every `SKILL.test.md` scenario that exercises a script-owned step MUST include an assertion that the skill runs the command for that step and does not compute it in chat, per [agentme-edr-017](017-skill-testing.md).
 
 #### 15-extract-templates-only-when-large
 
@@ -105,7 +107,7 @@ A skill MUST move a template, sample source file or reference block out of `SKIL
 - [agentme-edr-017](017-skill-testing.md) - script-use assertions in `SKILL.test.md`
 - [agentme-edr-127](../application/127-external-system-adapter-skills.md) - external system contents skills built on this composition model
 - [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) - layering and the size threshold
-- [agentme-edr-101](../application/101-javascript-project-tooling.md) and [agentme-edr-103](../application/103-python-project-tooling.md) - language tooling
+- [agentme-edr-101](../application/101-javascript-project-tooling.md) and [agentme-edr-103](../application/103-python-project-tooling.md) - language tooling for TypeScript and Python scripts
 - [agentme-edr-121](../application/121-coding-best-practices.md) to [agentme-edr-125](../application/125-coding-abstraction-practices.md) - coding practices
 - [agentme-edr-016](016-cross-language-module-structure.md) - module structure and README
 - [agentme-edr-303](../platform/303-common-targets.md) and [agentme-edr-304](../platform/304-tool-execution-and-scripting.md) - Makefile targets and tool execution

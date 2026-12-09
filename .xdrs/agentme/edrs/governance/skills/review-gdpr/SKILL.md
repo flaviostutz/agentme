@@ -65,8 +65,8 @@ The run folder is `.tmp/review-gdpr/<id>/` at the workspace root, with `<id>` th
 ### Phase 2: Run the Scripts
 
 1. From this skill folder run, with `<app>` the audited path:
-   `npx -y tsx@4.23.15 scripts/review-gdpr.ts check --dir <app> --json`
-   `npx -y tsx@4.23.15 scripts/review-gdpr.ts discover --dir <app> --json --out-id <id>`
+   `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/review-gdpr.ts check --dir <app> --json`
+   `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/review-gdpr.ts discover --dir <app> --json --out-id <id>`
 2. Use the `check` findings as ERROR findings as they are. Use `discover` output as candidates only; it lists names, files and lines, never values. Never print or quote personal data values in any message or file; refer to type and location.
 
 ### Phase 3: Applicability and Opt-out

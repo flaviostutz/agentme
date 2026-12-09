@@ -1,5 +1,6 @@
 SHELL := /bin/bash
 MISE := mise exec --
+TSX := npx -y tsx@4.23.15
 
 # Bundling dependencies per _core-adr-policy-021 (skill-bundling): contents skills
 # activated at runtime that must be resolvable from a standalone distribution.
@@ -13,7 +14,7 @@ build: clean
 	mkdir -p $(BUILD)/scripts
 	cp SKILL.md $(BUILD)/
 	cp -R references $(BUILD)/references
-	find scripts -maxdepth 1 -name '*.js' ! -name '*.test.js' -exec cp {} $(BUILD)/scripts/ \;
+	cd scripts && find src -name '*.ts' ! -name '*.test.ts' ! -name '*_mock.ts' -exec sh -c 'mkdir -p ../$(BUILD)/scripts/$$(dirname {}) && cp {} ../$(BUILD)/scripts/{}' \;
 	@for d in $(DEPS); do \
 		name=$$(basename $$d); \
 		mkdir -p $(BUILD)/dist/$$name; \
@@ -35,6 +36,7 @@ test: build
 	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments: $@"
 	[ -f $(BUILD)/references/focus-card.md ] || { echo "bundled references/focus-card.md missing"; exit 1; }
 	$(MAKE) -C scripts test
+	@$(MISE) $(TSX) $(BUILD)/scripts/src/adapters/cli/update-section.ts --help > /dev/null 2>&1 || { echo "bundled runner: --help failed"; exit 1; }
 
 clean:
 	@echo ">>> .xdrs/agentme/edrs/principles/skills/resolve-pr-comments: $@"

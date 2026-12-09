@@ -14,13 +14,13 @@ build: install
 	mkdir -p $(STAGE_DIR) dist
 	# rsync skips excluded dirs without descending into them (skills' node_modules/.cache are 400MB+), so pack never sees them
 	rsync -aR --exclude node_modules --exclude .cache --exclude dist --exclude __pycache__ \
-		package.json bin .filedist-package.yml .xdrs/index.md .xdrs/agentme $(STAGE_DIR)/
+		package.json bin .filedist-package.yml .xdrs/agentme $(STAGE_DIR)/
 	cd $(STAGE_DIR) && $(MISE) pnpm pack --pack-destination=$(CURDIR)/dist
 
 lint:
 	@echo ">>> .: $@"
 	$(MISE) pnpm exec xdrs-core lint .
-# 	@$(MAKE) skills TARGET=lint
+	@$(MAKE) skills TARGET=lint
 
 lint-fix:
 	@echo ">>> .: $@"
@@ -29,7 +29,7 @@ lint-fix:
 test: build
 	@echo ">>> ./examples: $@"
 	$(MAKE) -C examples test
-# 	@$(MAKE) skills TARGET=test
+	@$(MAKE) skills TARGET=test
 
 clean:
 	@echo ">>> .: $@"

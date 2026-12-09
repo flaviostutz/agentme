@@ -14,7 +14,7 @@ build: clean
 	mkdir -p $(BUILD)/scripts
 	cp SKILL.md $(BUILD)/
 	@if [ -d references ]; then cp -R references $(BUILD)/; fi
-	find scripts -maxdepth 1 -name '*.ts' ! -name '*.test.ts' ! -name '*_mock.ts' -exec cp {} $(BUILD)/scripts/ \;
+	cd scripts && find src -name '*.ts' ! -name '*.test.ts' ! -name '*_mock.ts' -exec sh -c 'mkdir -p ../$(BUILD)/scripts/$$(dirname {}) && cp {} ../$(BUILD)/scripts/{}' \;
 	@for d in $(DEPS); do \
 		name=$$(basename $$d); \
 		mkdir -p $(BUILD)/dist/$$name; \
@@ -35,7 +35,7 @@ lint:
 test: build
 	@echo ">>> .xdrs/agentme/edrs/governance/skills/$(SKILL): $@"
 	$(MAKE) -C scripts test
-	@$(MISE) $(TSX) $(BUILD)/scripts/review-gdpr.ts > /dev/null 2>&1; rc=$$?; \
+	@$(MISE) $(TSX) $(BUILD)/scripts/src/adapters/cli/review-gdpr.ts > /dev/null 2>&1; rc=$$?; \
 		if [ $$rc -ne 2 ]; then echo "bundled runner: expected exit 2, got $$rc"; exit 1; fi
 
 clean:

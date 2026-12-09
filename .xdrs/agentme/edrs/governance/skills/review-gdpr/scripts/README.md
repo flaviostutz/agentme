@@ -4,23 +4,24 @@ TypeScript scripts behind the `review-gdpr` skill. They validate the GDPR applic
 
 ## Layout
 
-Ad hoc flat layout per [agentme-edr-005](../../../../principles/005-skill-scripts-and-composition.md):
+Layered per [agentme-edr-126](../../../../application/126-pragmatic-hexagonal-architecture.md) and [agentme-edr-005](../../../../principles/005-skill-scripts-and-composition.md):
 
-- `review-gdpr.ts` - process entry point (argv, stdout, stderr, exit code)
-- `cli.ts` - option parsing, output formatting and exit codes
-- `check.ts`, `hub.ts`, `dates.ts` - the `check` command, hub parsing with the single item list `ITEMS`, review date rules
-- `discover.ts`, `files.ts`, `keywords.ts` - the `discover` command, file listing with `.gitignore` support, keyword and pattern tables
+- `src/adapters/cli/review-gdpr.ts` - process entry point (argv, stdout, stderr, exit code)
+- `src/adapters/cli/cli.ts` - option parsing, output formatting and exit codes
+- `src/adapters/connectors/local-fs/files.ts` - file listing with `.gitignore` support
+- `src/app/check.ts`, `hub.ts`, `dates.ts` - the `check` command, hub parsing with the single item list `ITEMS`, review date rules
+- `src/app/discover.ts`, `keywords.ts` - the `discover` command, keyword and pattern tables
 - `*.test.ts`, `testkit_mock.ts` - Jest tests and their synthetic fixture helpers
 
 ## Usage
 
 ```bash
-npx -y tsx@4.23.15 scripts/review-gdpr.ts check
-npx -y tsx@4.23.15 scripts/review-gdpr.ts check --dir ../my-app --json
-npx -y tsx@4.23.15 scripts/review-gdpr.ts check --dir . --today 2026-11-23
-npx -y tsx@4.23.15 scripts/review-gdpr.ts discover --dir ../my-app
-npx -y tsx@4.23.15 scripts/review-gdpr.ts discover --dir ../my-app --json --out-id 20261123120000
-npx -y tsx@4.23.15 scripts/review-gdpr.ts discover --dir ../my-app --keywords extra-keywords.json
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts check
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts check --dir ../my-app --json
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts check --dir . --today 2026-11-23
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts discover --dir ../my-app
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts discover --dir ../my-app --json --out-id 20261123120000
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts discover --dir ../my-app --keywords extra-keywords.json
 ```
 
 ### check

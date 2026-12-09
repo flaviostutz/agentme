@@ -162,7 +162,7 @@ Only ever branch on `status`, `can_reply`, and `can_resolve` -- never on the pro
    never trust cached session state -- so manual developer edits are respected.
 2. Only `open` comments are ever recorded; one already `resolved`/`closed` at fetch time gets
    no section and is never surfaced.
-3. New file: call `scripts/update-section.js init <file> <pr-number> <pr-link>
+3. New file: call `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/update-section.ts init <file> <pr-number> <pr-link>
    <auto-summary...>` first (raw PR summary via stdin) to write the PR link, raw summary,
    and an auto-generated <20 words summary (no confirmation needed) before analysing any
    comment. Then, per open comment, compute its fields (rules 8-19) and call
@@ -271,7 +271,7 @@ the original comment directly. Unsuffixed inferred fields (`type`, `possible-use
 `similar-to`) and derived fields (`source-lines` from the checkout; `suggested-fix` parsed
 from `comment-raw`/`replies-raw`) are this skill's own output.
 
-**Editing the tracking file**: when `scripts/update-section.js` (in this skill's own
+**Editing the tracking file**: when `<skill-dir>/scripts/src/adapters/cli/update-section.ts` (run with `npx -y tsx@4.23.15`, in this skill's own
 folder) is available, prefer it over hand-rolled text edits for every field read/update in
 Phases 2, 4, and 6 -- its `list`/`get`/`set`/`set-block`/`set-list` subcommands key each
 change off a section's stable `id:` value, applying a field change safely without
@@ -323,7 +323,7 @@ first triage question.
 1. Render a summary table -- one row per open comment or cluster (a `similar-to` cluster
    counts as one row) -- with columns `# | title | author | automation-suggestion |
    criticality` (`#` a fresh, non-persisted 1-based number for this render), generated via
-   `scripts/update-section.js list` rather than hand-parsed. When there are more than 20
+   `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/update-section.ts list` rather than hand-parsed. When there are more than 20
    rows, show only the top 20 (existing criticality-desc ordering) plus one aggregate-count
    line for the rest by classification (e.g. "+ 40 more: 32 fully-auto, 8 guided -- full
    detail in the tracking file"). This caps chat-message size only -- Phase 4 still walks
@@ -538,7 +538,7 @@ The only phase that ever posts to the provider -- Phase 4 only drafts and confir
 
 **Applying via the write skill**: step 4 runs skill `change-<provider>-contents` once with a
 JSON batch: per item, a reply (`prUrl`, `commentId` = section `id`, `body` = output of
-`update-section.js get <file> <id> reply-draft --joined`), plus a resolve item when
+`npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/update-section.ts get <file> <id> reply-draft --joined`), plus a resolve item when
 `resolve-on-apply: true` and `can_resolve: true`. Phase 4 (or Phase 3's level for fully-auto
 items) is its stage 1 and step 3 its stage 2, so it asks nothing again. Set `pending-reply:
 applied` only after a `verified`/`already-present` reply, and `status: resolved` only after the

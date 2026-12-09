@@ -17,7 +17,7 @@ The agent runs `SKIP_SSO=true npx -y tsx@4.23.15 scripts/src/adapters/cli/open-b
 
 **Assertions**
 
-- [ ] Agent calls `scripts/src/adapters/cli/open-browser.ts` with `SKIP_SSO=true` and no `--cdp-port`.
+- [ ] Agent calls `scripts/src/adapters/cli/open-browser.ts` with `SKIP_SSO=true` and no `--cdp-port`, and does not start the browser by hand.
 - [ ] Script prints a `CDP:` endpoint on `127.0.0.1` with a port in 9390-9399.
 - [ ] Agent attaches to the printed endpoint with a separate `<session>-attach` session.
 - [ ] Agent ends with `tidy <session>` and `detach`, and never runs `close` or `browser.close()`.
