@@ -7,7 +7,12 @@ describe('createAz', () => {
   });
 
   it('keeps extra words of AZ_BIN as leading arguments and defaults to az', () => {
-    const az = createAz({ ...process.env, AZ_BIN: `${process.execPath} -p` });
+    const az = createAz({
+      ...process.env,
+      AZ_BIN: `${process.execPath} -p`,
+      FORCE_COLOR: '0',
+      NO_COLOR: '1',
+    });
     expect(az.run(['1+1']).trim()).toBe('2');
     expect(() => createAz({ PATH: '' }).run(['--version'])).toThrow();
   });
