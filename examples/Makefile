@@ -15,6 +15,10 @@ test: build
 	test -e output/.xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.md
 	test ! -e output/.xdrs/agentme/edrs/application/002-coding-best-practices.md
 	$(MISE) pnpm exec agentme check --output ./output --presets core
+	# root index is generated automatically (xdrs-core index sync); agentme scope has no index.md in core preset
+	test -e output/.xdrs/index.md
+	grep -q "### _core" output/.xdrs/index.md
+	! grep -q "### agentme" output/.xdrs/index.md
 
 	# basic preset checks
 	rm -rf output
@@ -23,6 +27,14 @@ test: build
 	test -e output/.xdrs/index.md
 	test -e output/.xdrs/_core/adrs/principles/002-policy-standards.md
 	$(MISE) pnpm exec agentme check --output ./output --presets basic
+	grep -q "### _core" output/.xdrs/index.md
+	grep -q "(agentme/index.md)" output/.xdrs/index.md
+	! grep -q "agentme-core" output/.xdrs/index.md
+
+	# opting out of the root index sync
+	rm -rf output
+	$(MISE) pnpm exec agentme install --output ./output --presets basic --index=false
+	test ! -e output/.xdrs/index.md
 
 	# install all agentme presets
 	$(MISE) pnpm exec agentme install --output ./output
