@@ -32,15 +32,3 @@ sets:
           target: .agents/skills
     presets:
       - basic
-
-  - selector:
-      files:
-        - .xdrs/index.md
-    output:
-      path: .
-      managed: false
-      skipIfExists: true
-      gitignore: false
-    presets:
-      - basic
-

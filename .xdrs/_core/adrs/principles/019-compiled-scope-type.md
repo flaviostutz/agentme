@@ -72,7 +72,7 @@ The meta-policy MUST contain the following sections:
 
 The meta-policy MAY also contain:
 
-- `## Fetch Procedures` — special instructions for fetching the source (authentication, crawl depth, pagination, format conversion, etc.).
+- `## Fetch Procedures` — special instructions for fetching the source (authentication, crawl depth, pagination, format conversion, request-rate overrides per rule 16, etc.).
 - `## Compilation Notes` — guidance on how to structure or categorise the compiled content.
 - `## Review Notes` — guidance for reviewers verifying compiled content against the source.
 
@@ -144,6 +144,16 @@ This rule governs reasoning and usage, not the document-link graph. Independentl
 #### 15-scope-sync-date
 
 Compilation tools and agents MUST maintain `sync-date` in the scope `index.md` as defined in [`_core-adr-policy-024.07-compiled-scopes`](024-sync-date-frontmatter.md), setting it only after lint and review pass for the cycle.
+
+#### 16-fetch-politeness
+
+When fetching or scraping web sources (rule 06), compilation tools and agents MUST be aware of the rate limits of the external system and MUST avoid putting excessive pressure on it. Rate limiting and politeness are required behaviours unless the meta-policy explicitly states that more pressure is acceptable for that source.
+
+- Request rate per host MUST NOT exceed 2 requests per second for static pages, and 0.5 requests per second (one request every 2 seconds) for database-backed interfaces (e.g., search, filtering, listing, query or report pages). When the kind of page is unclear, treat it as database-backed.
+- Requests to the same host SHOULD be sequential; concurrency MUST NOT push the combined rate above the limits above.
+- Documented rate limits, `Retry-After` headers and HTTP `429` or `503` responses MUST be honored by slowing down or waiting, never by retrying immediately. When the stricter limit of the source differs from the defaults above, the stricter one applies.
+- A higher rate MUST only be used when the source's `## Fetch Procedures` section states the allowed rate and why (e.g., the source owner granted permission or the host is internal).
+- Fetching SHOULD be limited to what `## Selectors` and the re-sync check (rule 13) require; content already persisted and in sync MUST NOT be fetched again.
 
 ## References
 
