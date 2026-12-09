@@ -1,6 +1,6 @@
 ---
 name: agentme-edr-policy-005-skill-scripts-and-composition
-description: Defines when a skill step must be a script instead of LLM work (calculations, bulk data, financial operations), how skill scripts are written, checked and bundled (native-first dependencies, ad hoc vs structured modules, Makefiles, root cascade) and how one skill may use another (prose activation only, no cross-skill script access). Use when writing or reviewing a skill that has scripts, steps that compute or generate data, or dependencies on another skill.
+description: Defines when a skill step must be a script instead of LLM work (calculations, bulk data, financial operations), how skill scripts are written, checked and bundled (native-first dependencies, ad hoc vs structured modules, Makefiles, root cascade), how one skill may use another (prose activation only, no cross-skill script access) and when templates move out of SKILL.md (skill over 2600 words and block over 400 words). Use when writing or reviewing a skill that has scripts, steps that compute or generate data, or dependencies on another skill.
 apply-to: All skills in the agentme scope and in any scope that directly or transitively follows or extends agentme
 valid-from: 2026-10-04
 ---
@@ -94,6 +94,10 @@ When a script for a rule 11 step fails or cannot run, the skill MUST halt and re
 #### 14-script-steps-are-tested
 
 Packaged scripts MUST be covered by unit tests per rules 06 and 07. Every `SKILL.test.md` scenario that exercises a script-owned step MUST include an assertion that the skill runs the command for that step and does not compute it in chat, per [agentme-edr-017](017-skill-testing.md).
+
+#### 15-extract-templates-only-when-large
+
+A skill MUST move a template, sample source file or reference block out of `SKILL.md` only when `SKILL.md` exceeds 2600 words and that block exceeds 400 words. Templates and sample files go to the skill's `.assets/` and reference rules go to `references/`, per [_core-adr-policy-003](../../../_core/adrs/principles/003-skill-standards.md). Below either threshold the block MUST stay inline, because each extra file costs a read and splits what the agent needs into separate places. The extracted file MUST be linked from the step that uses it, with one line saying when to read it. Count words with `wc -w` on the block's Markdown, code fences included.
 
 ## References
 

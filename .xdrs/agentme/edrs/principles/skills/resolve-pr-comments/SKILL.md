@@ -15,8 +15,8 @@ description: >
   to process its comments.
 metadata:
   author: flaviostutz
-  version: "4.8.0"
-  updated: 2026-10-29
+  version: "4.8.1"
+  updated: 2026-12-09
 ---
 
 ## Overview
@@ -590,10 +590,10 @@ same for the resolve. Leave `error`/`unverified` items `drafted` and report them
      "A: (recommended) ..."); the human decides.
   4. **Self-contained**: decidable without scrolling back; batched questions numbered
      Q1..Qn, each with its own context, at most 5 per round.
-  5. **UI fields**: put each question's full context in its own `vscode_askQuestions`
-     fields: `header` (title, up to 50 characters), `question` (title and one-line
-     context, up to 200 characters), `message` (the rest of the context, no length
-     limit), option labels and descriptions (consequences). Batched questions never
+  5. **UI fields** (per `agentme-edr-003` rules 06 and 12): put each question's content in
+     its own `vscode_askQuestions` fields: `header` (short label, up to 50 characters),
+     `question` (the key question as one sentence, up to 200 characters; never summaries
+     or lists), `message` (context, findings and items to judge, no length limit), option labels and descriptions (consequences). Batched questions never
      share fields; never use "see above". No chat copy first.
   6. **Phase gates**: gate summaries <80 words.
   7. **Re-explain on request**: when the human asks for clarification instead of choosing,

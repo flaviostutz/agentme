@@ -3,7 +3,8 @@ name: agentme-edr-policy-003-hitl-question-content
 description: >
   Defines what every question an AI agent asks a human (clarifying, decision, approval, or
   phase-gate question) must contain: a short title with context, options with their consequences,
-  a "(recommended)" prefix on the preferred option, and text that stands on its own. Use when
+  a "(recommended)" prefix on the preferred option, text that stands on its own, and one
+  question-UI layout for all skills (key question as the title, details as smaller context). Use when
   writing skills with human-in-the-loop (HITL) questions, or whenever an agent asks a human to
   decide something.
 apply-to: Any AI agent question to a human (clarifying, decision, approval, or phase gate), inside or outside skills, in agentme and scopes that follow or extend it.
@@ -42,7 +43,16 @@ The human MUST be able to decide from the question text alone, without scrolling
 
 #### 06-ui-fields-must-carry-the-question-content
 
-When asking through a question UI with separate fields (e.g. `vscode_askQuestions`), the agent MUST put the real content in the fields: the title and a one-line context in the question (up to 200 characters), the full context in the message (no length limit), and each option's label and consequences in the option label and description. The agent MUST NOT reduce the UI to a bare reference such as "Q1 (see above)" or to option labels without consequences, and SHOULD NOT repeat the question text in chat before the UI call. When several questions are batched in one UI call, each question's fields MUST hold only that question's own content; the agent MUST NOT place details of Q2 or later in the first question's fields.
+When asking through a question UI with separate fields (e.g. `vscode_askQuestions`), the agent MUST use this layout, the same one [refine-plan-mode](skills/refine-plan-mode/SKILL.md) uses, so the key question reads as the title and the details read as smaller context text:
+
+| Field | Content | Limit |
+|---|---|---|
+| `header` | Short label naming the decision, e.g. "Gate 2" or "Session length" | 50 characters (12 when the host limits chips) |
+| `question` | The key question to answer, as one sentence ending in "?", plus at most one short context clause | 200 characters |
+| `message` | The context line, findings, current state, numbers and items to judge | no limit |
+| option label / description | The option, and its consequences | label 1-5 words |
+
+The `question` field MUST NOT carry summaries, lists, counts or the items to judge; those belong in `message`. When the host's question UI has no `message` field (e.g. Claude Code's `AskUserQuestion`), the agent MUST still keep `question` to the key question and at most one short context sentence, put the details in a chat summary written right before the call, and repeat in the option descriptions whatever the human needs to choose. The agent MUST NOT reduce the UI to a bare reference such as "Q1 (see above)" or to option labels without consequences, and SHOULD NOT repeat the question text itself in chat before the UI call. When several questions are batched in one UI call, each question's fields MUST hold only that question's own content; the agent MUST NOT place details of Q2 or later in the first question's fields.
 
 #### 07-phase-gates-must-summarize-outcome
 
@@ -58,7 +68,7 @@ Approval questions for external-system writes MUST follow [`agentme-edr-policy-1
 
 #### 10-skills-must-reference-this-policy
 
-A skill with HITL questions MUST reference this policy and apply rules 01, 03, 05, 06 and 11 to its questions. Its `SKILL.test.md` (per [`agentme-edr-017`](017-skill-testing.md)) SHOULD contain an assertion that a decision question has a context line, option consequences, and a "(recommended)" prefix.
+A skill with HITL questions MUST reference this policy and apply rules 01, 03, 05, 06, 11 and 12 to its questions. Its `SKILL.test.md` (per [`agentme-edr-017`](017-skill-testing.md)) SHOULD contain an assertion that a decision question has a context line, option consequences, and a "(recommended)" prefix.
 
 #### 11-questions-must-follow-compact-template
 
@@ -72,6 +82,10 @@ Q<n>: <title>
 ```
 
 One question offers 2-4 options. When one option is preferable, the agent SHOULD prefix it with "(recommended)" right after its letter; a separate recommendation line is not needed. The human MUST still make the decision; a recommendation MUST NOT be applied without the human's answer.
+
+#### 12-all-skills-must-use-the-standard-question-layout
+
+Every skill and agent that asks through a question UI MUST use the field layout of rule 06, including phase gates and approval questions. A skill MAY add stricter limits (shorter titles, word caps) but MUST NOT define a different field mapping, and MUST NOT put a phase summary or a list of items into the `question` field. A skill that restates the field mapping SHOULD cite this rule instead of copying the table.
 
 ### Example
 
@@ -87,7 +101,22 @@ Allowed:
 > - B: 24h limit, change AC3. Keeps security; users log in daily.
 > - C: (recommended) 30 days on trusted devices only. Keeps MFA; about 3 extra days of work.
 
-In a question UI with separate fields (rule 06), the title goes to the question field, the context to the message, and each option's label and consequences to the option label and description. With batched questions, every question uses its own fields.
+In a question UI with separate fields (rule 06), the fields of the allowed example are:
+
+- `header`: "Session length"
+- `question`: "How long should a login session last?"
+- `message`: "`userstory-004.md` AC3 says sessions last 30 days, but `auth-spec.md` section 2.1 limits tokens to 24h with MFA."
+- options: "30 days, update the spec" / "Better UX; weakens MFA; needs security sign-off", and so on.
+
+With batched questions, every question uses its own fields.
+
+Disallowed phase gate (the whole summary in the title field):
+
+> `question`: "Gate 2: approve the included set? PRISMA: 449 found, 13 duplicates, 436 screened, 42 included. Top sources: ... Deviations: ..."
+
+Allowed phase gate:
+
+> `header`: "Gate 2" / `question`: "Approve the 42 included sources and move to reading?" / `message`: "PRISMA: 449 found, 13 duplicates, 436 screened, 42 included. Top sources: ... Deviations: ..."
 
 Disallowed in a batched UI call:
 

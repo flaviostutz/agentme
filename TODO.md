@@ -2,6 +2,20 @@
 
 <!-- Format: see agentme-edr-001 -->
 
+## 18- Reconcile edr-127 rule 07 wording with TypeScript adapter scripts (2026-12-08)
+
+- status: open
+- prompt: Update `.xdrs/agentme/edrs/application/127-external-system-adapter-skills.md` rule `07-scripts-per-resource-action`, which requires adapter scripts as Node.js CommonJS `scripts/<resource>-<action>.js` with a `scripts/<system>-lib.js`, while the reference adapters `get-github-contents` and `get-openalex-contents` use structured TypeScript (`scripts/src/adapters/cli/<resource>-<action>.ts`, run with `npx -y tsx@<version>`) per agentme-edr-005 rule `07-structured-scripts`. Make rule 07 allow both layouts (ad hoc CommonJS and structured TypeScript), keeping the JSON stdout, argument-array CLI execution and binary-override requirements. Acceptance: no contents skill in `.xdrs/agentme` contradicts rule 07, and `make lint` passes.
+- deferred reason: Found while planning `perform-literature-review`; policy change kept out of that skill's scope.
+- why this is important: Contributors get contradicting guidance from the policy text and the reference skills.
+
+## 17- Semantic Scholar adapter as cross-check for perform-literature-review (2026-12-08)
+
+- status: open
+- prompt: Implement a read-only `get-semantic-scholar-contents` skill in `.xdrs/agentme/edrs/application/skills/` per agentme-edr-127 (paper search, paper get, `influentialCitationCount`), mirroring `get-openalex-contents`. Then let `perform-literature-review` optionally cross-check citation counts and add influential citations as a display column (not part of scoring-version 1). Known: the keyless API returned HTTP 429 on the first request on 2026-12-08, so an API key in the OS keychain (agentme-edr-124) is likely required. open questions: whether influential citations should enter a scoring-version 2.
+- deferred reason: OpenAlex alone covers citations and normalized impact for version 1.
+- why this is important: A second index reduces dependency on one provider and adds citation-intent signal.
+
 ## [BACKLOG] 16- Duck.ai chat in get-web-search-contents (2026-10-20)
 
 - status: open
