@@ -12,8 +12,8 @@ importers:
         specifier: ^0.41.0
         version: 0.41.0
       xdrs-core:
-        specifier: ^0.57.0
-        version: 0.57.0
+        specifier: ^0.58.1
+        version: 0.58.1
 
 packages:
 
@@ -27,10 +27,6 @@ packages:
   brace-expansion@5.0.5:
     resolution: {integrity: sha512-VZznLgtwhn+Mact9tfiwx64fA9erHH/MCXEUfB/0bX/6Fz6ny5EGTXYltMocqg4xFAQZtnO3DHWWXi8RiuN7cQ==}
     engines: {node: 18 || 20 || >=22}
-
-  filedist@0.39.0:
-    resolution: {integrity: sha512-yzKZ9p15RNspCGYCvKlx8of/n7h+DHuBHkQRHxVjx5eNERz7uvoDGs11vgGcw4k9QRrrErdt7t9Rwp+Wetbzsw==}
-    hasBin: true
 
   filedist@0.41.0:
     resolution: {integrity: sha512-/1VheanilJQ+BfWSQ0+Irv9t6KMVUoYq56PUfcUSdQSvn/dfY8Mt5CRpOPRIMdFioxnXIFLGjIT4elTlu/sEEA==}
@@ -59,8 +55,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  xdrs-core@0.57.0:
-    resolution: {integrity: sha512-sQ4/n4wOwA092htIBQEKtjgSkwruJncogtSJKeqKXdozDrvm7uw9YABMIpcyxwUdNa2GFSpKVdNavGD6d+32Nw==}
+  xdrs-core@0.58.1:
+    resolution: {integrity: sha512-ZWu9Pok2GRLqGWb2EH0al8ZF197oQP6xA9IcLcSyHsnRcKzYpyC9h0r4KHTAH1+KJGddkHVIh39f3iZcSxtQzA==}
     hasBin: true
 
 snapshots:
@@ -72,15 +68,6 @@ snapshots:
   brace-expansion@5.0.5:
     dependencies:
       balanced-match: 4.0.4
-
-  filedist@0.39.0:
-    dependencies:
-      ignore: 7.0.5
-      js-yaml: 4.1.1
-      minimatch: 10.2.5
-      mypkg: 1.0.0
-      package-manager-detector: 1.6.0
-      semver: 7.8.1
 
   filedist@0.41.0:
     dependencies:
@@ -107,8 +94,8 @@ snapshots:
 
   semver@7.8.1: {}
 
-  xdrs-core@0.57.0:
+  xdrs-core@0.58.1:
     dependencies:
-      filedist: 0.39.0
+      filedist: 0.41.0
       ignore: 7.0.5
       minimatch: 10.2.5

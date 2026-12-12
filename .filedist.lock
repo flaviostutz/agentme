@@ -1,6 +1,6 @@
 version: 1
 packages:
-  git:https://github.com/flaviostutz/xdrs-core.git@main: 3bbe871c4ef9
+  git:https://github.com/flaviostutz/xdrs-core.git@main: 87bc26ba1bc8
 sets:
   - package: git:https://github.com/flaviostutz/xdrs-core.git@main
     selector: {}
@@ -53,5 +53,5 @@ files:
     - .xdrs/_core/adrs/index.md|https://github.com/flaviostutz/xdrs-core.git|3bbe871c4ef9|file|a5602af4f51b|0
     - .xdrs/_core/adrs/principles/003-skill-standards.md|https://github.com/flaviostutz/xdrs-core.git|3bbe871c4ef9|file|bf10765f937a|0
     - .xdrs/_core/adrs/principles/021-skill-bundling.md|https://github.com/flaviostutz/xdrs-core.git|3bbe871c4ef9|file|36800f490120|0
-checksum: c23fef6bbd41
+checksum: ea2080a880ed
 
