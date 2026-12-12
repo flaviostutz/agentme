@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       filedist:
-        specifier: ^0.39.0
-        version: 0.39.0
+        specifier: ^0.41.0
+        version: 0.41.0
       xdrs-core:
         specifier: ^0.57.0
         version: 0.57.0
@@ -30,6 +30,10 @@ packages:
 
   filedist@0.39.0:
     resolution: {integrity: sha512-yzKZ9p15RNspCGYCvKlx8of/n7h+DHuBHkQRHxVjx5eNERz7uvoDGs11vgGcw4k9QRrrErdt7t9Rwp+Wetbzsw==}
+    hasBin: true
+
+  filedist@0.41.0:
+    resolution: {integrity: sha512-/1VheanilJQ+BfWSQ0+Irv9t6KMVUoYq56PUfcUSdQSvn/dfY8Mt5CRpOPRIMdFioxnXIFLGjIT4elTlu/sEEA==}
     hasBin: true
 
   ignore@7.0.5:
@@ -70,6 +74,15 @@ snapshots:
       balanced-match: 4.0.4
 
   filedist@0.39.0:
+    dependencies:
+      ignore: 7.0.5
+      js-yaml: 4.1.1
+      minimatch: 10.2.5
+      mypkg: 1.0.0
+      package-manager-detector: 1.6.0
+      semver: 7.8.1
+
+  filedist@0.41.0:
     dependencies:
       ignore: 7.0.5
       js-yaml: 4.1.1

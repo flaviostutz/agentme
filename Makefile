@@ -69,7 +69,7 @@ publish:
 		$(MISE) npm publish --no-git-checks; \
 	fi
 
-bump-xdrs:
+bump:
 	@echo ">>> .: $@"
 	mise install
 	$(MISE) pnpm add filedist@latest
