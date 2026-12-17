@@ -5,8 +5,8 @@ description: >
   Activate this skill when the user asks to create, add, or write a new Policy (ADR, BDR, or EDR).
 metadata:
   author: flaviostutz
-  version: "1.2.1"
-  updated: 2026-11-04
+  version: "1.3.0"
+  updated: 2026-12-17
 ---
 
 ## Overview
@@ -215,7 +215,7 @@ Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.asset
 - MUST NOT create a Policy that duplicates a decision already captured in another Policy — extend or reference instead.
 - MUST prefer links and short references over repeating the same decision content across related documents.
 - MUST keep scope `_local` unless the user explicitly states otherwise.
-- MUST NOT create documents in external scopes (scopes whose files appear in the workspace root `.filedist.lock`).
+- MUST NOT create documents in external scopes (scopes tagged `read-only` in the root `index.md`, see `_core-adr-policy-022.14-read-only-tag`).
 
 ## Anti-Patterns
 

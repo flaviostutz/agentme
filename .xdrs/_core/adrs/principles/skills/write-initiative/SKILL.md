@@ -6,8 +6,8 @@ description: >
   Activate this skill when the user asks to create, add, or write an initiative, plan, project plan, roadmap, or execution plan within an XDRS project.
 metadata:
   author: flaviostutz
-  version: "1.1.1"
-  updated: 2026-11-04
+  version: "1.2.0"
+  updated: 2026-12-17
 ---
 
 ## Overview
@@ -209,4 +209,4 @@ Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.asset
 - MUST follow the initiative template and section-goal rules from `007-initiative-standards`.
 - MUST consult `001-xdrs-standards` as the canonical source for every core element definition, especially type, scope, subject, numbering, naming, and placement.
 - MUST keep scope `_local` unless the user explicitly states otherwise.
-- MUST NOT create documents in external scopes (scopes whose files appear in the workspace root `.filedist.lock`).
+- MUST NOT create documents in external scopes (scopes tagged `read-only` in the root `index.md`, see `_core-adr-policy-022.14-read-only-tag`).

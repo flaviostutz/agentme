@@ -8,7 +8,7 @@ This module is shared across XDRS writing skills. Read and apply these instructi
 
 The scope was determined and confirmed in Phase 0 (scope placement analysis). Carry it forward. As a final safety check, verify the scope is not external:
 
-- Check the workspace root `.filedist.lock` file. If any file under `.xdrs/[scope]/` appears in `.filedist.lock`, the scope is external and new documents MUST NOT be created there. Inform the user and ask them to choose a non-external scope.
+- Read the root `.xdrs/index.md`. If the scope link carries the `read-only` tag (see `_core-adr-policy-022`, rule 14), the scope is external and new documents MUST NOT be created there. Inform the user, naming the scope and that changes belong to its source repository, and ask them to choose a non-external scope. Do not read `.filedist.lock`: the tag is the only signal.
 
 ## Type
 
