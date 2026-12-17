@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "",
   "dependencies": {
-    "filedist": "^0.41.0",
+    "filedist": "^0.42.0",
     "xdrs-core": "^0.58.1"
   },
   "bin": "bin/filedist.js",
