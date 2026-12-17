@@ -9,8 +9,8 @@ description: >
   drives a browser.
 metadata:
   author: flaviostutz
-  version: "1.2.1"
-  updated: 2026-10-23
+  version: "1.3.0"
+  updated: 2026-12-16
 ---
 
 ## Overview
@@ -159,6 +159,8 @@ await page.close();                     // close only pages you opened
 // never call browser.close()
 ```
 
+**Authentication errors** ([agentme-edr-128](../../128-browser-automation-foundation.md) rule 08): when an operation fails with an error that shows missing or expired authentication (401, 403, a redirect to a sign-in page, "unauthorized", "session expired"), first reload the tab (`playwright-cli -s=<session>-attach reload`, or `page.reload()`) so a possible SSO token is refreshed, wait for the page to settle, and retry the operation once. If it fails again, treat it as a sign-in problem (exit 10 flow with `wait`), never loop on reloads.
+
 If the endpoint stops answering, rerun Step 1 with the same session name and port, then attach again.
 
 ### Step 4: Finish
@@ -208,6 +210,9 @@ npx --package=@playwright/cli@latest playwright-cli -s=<session>-attach detach
 - **Mistake:** Ending the task with `playwright-cli close` or `browser.close()`.
   **Why it happens:** Cleaning up after yourself looks like good practice.
   **Instead:** Run `tidy`, then `detach`. The window stays open for the user.
+- **Mistake:** Giving up or asking the user to sign in at the first 401/403 in the browser.
+  **Why it happens:** The error looks like a missing login, but the SSO token is often only stale.
+  **Instead:** Reload the tab once and retry; only then follow the sign-in flow.
 - **Mistake:** Using `SKIP_SSO=true` to get past a failing sign-in.
   **Why it happens:** Skipping the check makes the command succeed.
   **Instead:** Use SKIP_SSO only for public sites. For SSO sites, follow Step 2.

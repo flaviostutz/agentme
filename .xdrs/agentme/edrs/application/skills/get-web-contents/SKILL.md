@@ -10,8 +10,8 @@ description: >
   skill.
 metadata:
   author: flaviostutz
-  version: "1.1.1"
-  updated: 2026-10-23
+  version: "1.2.0"
+  updated: 2026-12-16
   cdp-port: "9230"
 ---
 
@@ -120,6 +120,9 @@ with session `web`, the page `<url>`, `--cdp-port=9230` (the port declared in th
   For `login-required`, omit it so the foundation checks the signed-in user and handles exit 10 or 11.
 - Attach to the printed `CDP:` endpoint with `playwright-cli -s=web-attach attach --cdp=<CDP>`,
   then read the page with `snapshot` and `eval "document.body.innerText"`.
+- If reading fails with an authentication error (401, 403, sign-in redirect), reload the tab
+  (`playwright-cli -s=web-attach reload`) and retry once before treating it as `login-required`
+  ([agentme-edr-128](../../128-browser-automation-foundation.md) rule 08).
 - Close only the tab you opened. Never launch or close the browser, and never reuse the printed
   endpoint outside the task. The top-level agent runs `tidy` and `detach` at the end.
 - Return the same JSON shape with `status: "ok"`, the text read and a `note` saying it came from

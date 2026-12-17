@@ -10,8 +10,8 @@ description: >
   engine's AI summary; use get-web-contents to read the pages found.
 metadata:
   author: flaviostutz
-  version: "1.0.1"
-  updated: 2026-10-23
+  version: "1.1.0"
+  updated: 2026-12-16
   cdp-port: "9231"
 ---
 
@@ -152,7 +152,7 @@ npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/chat.ts --prompt "<gener
 | `ok` | Return the JSON. Open promising result `url`s with [get-web-contents](../get-web-contents/SKILL.md), one by one |
 | `no-results` | Report it; offer a broader or differently worded query |
 | `captcha`, `blocked` | The script already tried the other engine. Never solve or bypass it. Ask the person (below) |
-| `login-required` | Report it; searches need no sign-in, so tell the person the window may hold a stale session |
+| `login-required` | Reload the tab once and rerun the search ([agentme-edr-128](../../128-browser-automation-foundation.md) rule 08); if it persists, report it: searches need no sign-in, so tell the person the window may hold a stale session |
 | `cap-reached` | Report `searches`; ask whether to raise `--max-searches` (hard maximum 30) |
 | `error` | Report the `notes`; retry once, then ask the person (below) |
 

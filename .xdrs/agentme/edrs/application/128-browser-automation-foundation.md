@@ -79,6 +79,15 @@ Vendor CLI login flows that open a browser on their own (e.g. `az login`, `gh au
 
 ---
 
+#### 08-reload-tab-on-auth-errors
+
+When a browser-driven operation fails with an error that indicates missing or expired authentication (e.g. HTTP 401 or 403, a redirect to a sign-in page, an "unauthorized" or "session expired" message), the skill or agent MUST first reload the tab it is working in, so the site can refresh a possible SSO token, and then retry the operation once.
+
+- Reload with the attach session (`playwright-cli -s=<session>-attach reload`, or `page.reload()` in the Node API). Wait for the page to settle before retrying.
+- If the retry fails with the same error, follow the foundation's sign-in handling (exit 10, `wait`) instead of looping. It MUST NOT relaunch or close the browser.
+
+---
+
 #### Testing
 
 The foundation is verified by its `SKILL.test.md` per [agentme-edr-017](../principles/017-skill-testing.md) and by the offline unit tests of its script helpers per [agentme-edr-122](122-unit-test-requirements.md). Contents skills verify rule 02 in their own `SKILL.test.md` with at least one assertion that they attach to the printed endpoint and never launch or close the browser.
