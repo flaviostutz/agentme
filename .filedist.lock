@@ -1,6 +1,6 @@
 version: 1
 packages:
-  git:https://github.com/flaviostutz/xdrs-core.git@main: 14cb99005c28
+  git:https://github.com/flaviostutz/xdrs-core.git@main: 9e4a43823d6a
 sets:
   - package: git:https://github.com/flaviostutz/xdrs-core.git@main
     selector: {}
@@ -53,5 +53,5 @@ files:
     - .xdrs/_core/adrs/principles/skills/write-policy/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|2849f818eaff|0
     - .xdrs/_core/adrs/principles/skills/write-research/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|64bc903229f4|0
     - .xdrs/_core/adrs/principles/skills/write-skill/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|ddf39b4db760|0
-checksum: c652f9211ff3
+checksum: 90b683af5beb
 

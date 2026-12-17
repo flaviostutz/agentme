@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       filedist:
-        specifier: ^0.42.0
-        version: 0.42.0
+        specifier: ^0.42.1
+        version: 0.42.1
       xdrs-core:
         specifier: ^0.59.0
         version: 0.59.0
@@ -28,8 +28,8 @@ packages:
     resolution: {integrity: sha512-VZznLgtwhn+Mact9tfiwx64fA9erHH/MCXEUfB/0bX/6Fz6ny5EGTXYltMocqg4xFAQZtnO3DHWWXi8RiuN7cQ==}
     engines: {node: 18 || 20 || >=22}
 
-  filedist@0.42.0:
-    resolution: {integrity: sha512-BVY3uOk6UBGiYZsuNoYpmTV97gKMGXhdv6zeTQH2jA2BzOm7HYkh+oQ7P29XNXMLw8uFHrF6oAui3DE+Bgw1dQ==}
+  filedist@0.42.1:
+    resolution: {integrity: sha512-kSJ/1kM+vLAs23GCHdICy4FbOWL2WvgG+pincc9uG7+8hjPJBsFIWhOxU8jFdDrvxIZ4SgyiM2zPOXcyOU1nOA==}
     hasBin: true
 
   ignore@7.0.5:
@@ -69,7 +69,7 @@ snapshots:
     dependencies:
       balanced-match: 4.0.4
 
-  filedist@0.42.0:
+  filedist@0.42.1:
     dependencies:
       ignore: 7.0.5
       js-yaml: 4.1.1
@@ -96,6 +96,6 @@ snapshots:
 
   xdrs-core@0.59.0:
     dependencies:
-      filedist: 0.42.0
+      filedist: 0.42.1
       ignore: 7.0.5
       minimatch: 10.2.5

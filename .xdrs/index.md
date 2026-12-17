@@ -6,10 +6,12 @@ This index points to all type- and scope-specific XDR indexes. XDRs (Decision Re
 
 XDRS scopes listed last override the ones listed first. `extends:` and `follows:` declarations in individual scope indexes take precedence over this ordering for their respective resolution concerns (see _core-adr-policy-010.36-root-index-ordering-fallback).
 
+Scopes tagged `disabled` MUST be ignored; `extends-only` scopes apply only via extends; `read-only` scopes MUST NOT be edited (see _core-adr-policy-022)
+
 ### _core
 
 Decisions about how XDRs work
-[View scope _core](_core/index.md)
+[View scope _core](_core/index.md) `read-only`
 
 ---
 
