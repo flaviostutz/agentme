@@ -117,6 +117,7 @@ A skill MUST move a template, sample source file or reference block out of `SKIL
 
 - [agentme-edr-105](../application/105-monetary-calculation-precision.md) - exact arithmetic for money in scripts
 - [agentme-edr-017](017-skill-testing.md) - script-use assertions in `SKILL.test.md`
+- [agentme-edr-020](020-skill-chat-and-report-output.md) - rendering and printing a skill's central output from JSON
 - [agentme-edr-127](../application/127-external-system-adapter-skills.md) - external system contents skills built on this composition model
 - [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) - layering and the size threshold
 - [agentme-edr-101](../application/101-javascript-project-tooling.md) and [agentme-edr-103](../application/103-python-project-tooling.md) - language tooling for TypeScript and Python scripts

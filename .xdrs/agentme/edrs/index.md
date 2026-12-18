@@ -23,6 +23,7 @@ Foundational standards, principles, and guidelines.
 - [agentme-edr-017](principles/017-skill-testing.md) - **skill testing** - Mandates a `SKILL.test.md` co-located with every skill in scopes that follow agentme; defines test scenario format (trigger, expected behaviour, assertions) and requires execution before merging any skill change *(includes skill: [run-skill-tests](application/skills/run-skill-tests/SKILL.md))*
 - [agentme-edr-018](principles/018-svg-visual-design-standards.md) - **SVG visual design standards** - A4-like canvas, importance-proportional type, KARP principles, audience-driven palette, accessibility and a render-and-critique process for SVG assets; Mermaid readability in light and dark themes
 - [agentme-edr-019](principles/019-policies-as-automated-checks-and-agent-context.md) - **Policies as automated checks and agent context** - Structured rule blocks, loading the whole extends chain, running reviews at phase gates and skills for evidence
+- [agentme-edr-020](principles/020-skill-chat-and-report-output.md) - **Skill chat and report output** - Skills with a central output over 400 words or tables over 10 records render `chat.md`, `report.md` and `report.json` mechanically, print `chat.md` unchanged with links at top and bottom, cap it at `<3000 words`, and test it
 
 ## Articles
 

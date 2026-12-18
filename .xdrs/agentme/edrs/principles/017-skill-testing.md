@@ -85,3 +85,4 @@ Use the `run-skill-tests` skill to execute the file, or run each scenario manual
 
 - [`_core-adr-policy-003`](../../../_core/adrs/principles/003-skill-standards.md) — Skill package standards and folder layout
 - [`run-skill-tests`](../application/skills/run-skill-tests/SKILL.md) — Runner skill that executes `SKILL.test.md` scenarios
+- [`agentme-edr-020`](020-skill-chat-and-report-output.md) — Assertions required for skills that print a rendered `chat.md`
