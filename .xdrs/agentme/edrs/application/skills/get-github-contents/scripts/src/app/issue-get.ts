@@ -48,12 +48,12 @@ export const runIssueGet = async (argv: readonly string[], deps: Deps): Promise<
   const { owner, repo, issue: number } = parseIssueUrl(url);
   const base = `repos/${owner}/${repo}`;
   const issue = JSON.parse(
-    deps.gh.run(['api', ...ACCEPT, `${base}/issues/${number}`]),
+    await deps.gh.run(['api', ...ACCEPT, `${base}/issues/${number}`]),
   ) as RestIssue;
   if (issue.pull_request) throw usageError(`${url} is a pull request, an issue URL is required`);
-  const repository = JSON.parse(deps.gh.run(['api', base])) as RestRepo;
+  const repository = JSON.parse(await deps.gh.run(['api', base])) as RestRepo;
   const comments = flattenPages<RestComment>(
-    deps.gh.run(['api', '--paginate', ...ACCEPT, `${base}/issues/${number}/comments`]),
+    await deps.gh.run(['api', '--paginate', ...ACCEPT, `${base}/issues/${number}/comments`]),
   );
   const html = [issue.body_html ?? '', ...comments.map((comment) => comment.body_html ?? '')].join(
     '\n',

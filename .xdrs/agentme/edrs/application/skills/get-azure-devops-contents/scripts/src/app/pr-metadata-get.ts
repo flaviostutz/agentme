@@ -6,10 +6,10 @@ import { parsePrUrl } from './urls';
 const USAGE = 'pr-metadata-get --pr-url <url>';
 
 // Prints Azure DevOps PR metadata as JSON.
-export const runPrMetadataGet = (argv: readonly string[], deps: Deps): number => {
+export const runPrMetadataGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
   const { pr, orgUrl, webUrl } = parsePrUrl(requireString(parseArgs(argv), 'pr-url', USAGE));
   const raw = JSON.parse(
-    deps.az.run([
+    await deps.az.run([
       'repos',
       'pr',
       'show',

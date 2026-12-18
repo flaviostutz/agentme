@@ -8,8 +8,8 @@ description: >
   change-github-contents runs.
 metadata:
   author: flaviostutz
-  version: "1.2.1"
-  updated: 2026-10-23
+  version: "1.3.0"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -46,6 +46,9 @@ read-side known issues and local checkout (rule 06). Mutations live in
 - Only a non-`gh` fallback is available
 - The URL is malformed or ambiguous (not exactly one issue or PR)
 - Confidence is too low that the data read matches the requested resource
+
+### Runtime Requirements
+- Sibling skill `skill-commons` in the same package (shared throttle); the skill is not bundled
 
 ## Instructions
 
@@ -162,6 +165,10 @@ Local-only action; it changes the working tree, so confirm the target folder fir
 GH_PAGER=cat gh pr checkout <n> --repo <owner>/<repo>
 ```
 
+### Fair use
+
+Calls to GitHub follow [agentme-edr-129](../../129-external-request-fair-use.md): at most 2 requests per second per host (`api.github.com`, or `GH_HOST`, and the attachment hosts), one request at a time. The scripts of this skill enforce it for every `gh` call and download. A rate-limited response (HTTP 429 or a rate-limit error) is retried once after `Retry-After` (5 s when absent); a second one, or a `Retry-After` above 60 s, stops the script and is reported so the user decides. Run its scripts one after another, never in parallel. Add `--max-rps <n>` to a script only when the user asks for a faster rate in the current task, and never on your own; the next task starts at the default again.
+
 ## Examples
 
 **Input**: list comments of `https://github.com/acme/widgets/pull/482` (synthetic)
@@ -196,7 +203,7 @@ Runs Session setup, then `pr-comments-list.ts`. Output excerpt:
   **Fix:** run `gh auth refresh -h github.com -s repo`, then retry the same script.
 - **Symptom:** a read fails with HTTP 403 and a rate-limit message.
   **Cause:** the account exhausted its API quota.
-  **Fix:** report the reset time from the error and wait; never retry in a loop.
+  **Fix:** the script already waited and retried once; report the reset time from the error and wait; never retry in a loop.
 - **Symptom:** an attachment shows `error: "download failed (HTTP 404)"` or `403`.
   **Cause:** the signed link in the rendered HTML expired, or the asset needs a session the
   credential-less download does not have.
@@ -222,6 +229,7 @@ Runs Session setup, then `pr-comments-list.ts`. Output excerpt:
 
 ## References
 
+- [agentme-edr-129](../../129-external-request-fair-use.md) - fair-use cap of 2 requests per second per host
 - [`change-github-contents`](../change-github-contents/SKILL.md) -- GitHub PR mutations; activates this skill first.
 - [`agentme-edr-127`](../../127-external-system-adapter-skills.md) -- contents skill rules.
 - [`agentme-edr-005`](../../../principles/005-skill-scripts-and-composition.md) -- skill composition.

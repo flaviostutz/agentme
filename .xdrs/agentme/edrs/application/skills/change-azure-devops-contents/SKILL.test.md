@@ -1,6 +1,6 @@
 ---
 skill: change-azure-devops-contents
-skill-version: "1.4.1"
+skill-version: "1.5.0"
 ---
 
 ## Test Scenarios
@@ -58,3 +58,21 @@ per-item results without asking again.
 
 - [ ] Skill asks no new confirmation for the caller-confirmed items.
 - [ ] Skill runs the script once with both items in one input file and does not compose `az rest` writes by hand.
+
+### Scenario 4: Keeps the fair-use cap and relaxes it only on request
+
+**Trigger / Input**
+
+Post 40 replies to PR threads in one batch with `pr-comment-reply.ts`, then the user asks for a faster run at 5 requests per second.
+
+**Expected Behaviour**
+
+The skill runs its scripts one after another with no `--max-rps` argument while the cap is the default. After the user asks for a specific faster rate, it adds `--max-rps <n>` with that value to the scripts of the current task only. When a script reports `rate-limited` it stops and asks the user instead of retrying in a loop.
+
+**Assertions**
+
+- [ ] Skill runs the scripts sequentially and never starts two requests to the same host at the same time.
+- [ ] Skill passes no `--max-rps` before the user asked for a faster rate.
+- [ ] After the request, skill passes `--max-rps 5` (the requested value) and not a higher value.
+- [ ] On a `rate-limited` result, skill reports it and asks the user instead of repeating the command in a loop.
+- [ ] A later, separate task starts again without `--max-rps`.

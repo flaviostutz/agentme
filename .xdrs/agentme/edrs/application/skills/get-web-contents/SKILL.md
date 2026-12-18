@@ -10,8 +10,8 @@ description: >
   skill.
 metadata:
   author: flaviostutz
-  version: "1.2.0"
-  updated: 2026-12-16
+  version: "1.3.0"
+  updated: 2026-12-18
   cdp-port: "9230"
 ---
 
@@ -55,6 +55,7 @@ Holds no business logic: it returns what the page says and how reliable the read
 ### Runtime Requirements
 - Node.js 22+ with `npx`
 - Microsoft Edge, only for the browser retry
+- Sibling skill `skill-commons` in the same package (shared throttle); the skill is not bundled
 
 ## Instructions
 
@@ -139,6 +140,10 @@ It could not be read automatically: <note>.
 - B: Continue without this page. Anything that depends on it is marked as unread.
 ```
 
+### Fair use
+
+Page reads follow [agentme-edr-129](../../129-external-request-fair-use.md): at most 2 requests per second per host, one request at a time; every redirect hop counts as a request. The `page-get.ts` script enforces it and retries a rate-limited response once after `Retry-After` (5 s when absent), reporting the status after a second one. In Step 3 the browser navigations are not covered by the script: wait at least 500 ms between two navigations to the same host (for example `sleep 0.5`) and never open several pages of one host at the same time. Run its scripts one after another, never in parallel. Add `--max-rps <n>` to a script only when the user asks for a faster rate in the current task, and never on your own; the next task starts at the default again.
+
 ## Examples
 
 - "Read https://example.com/spec" returns `status: "ok"` with the text from Step 1, no browser involved.
@@ -175,6 +180,7 @@ It could not be read automatically: <note>.
 
 ## References
 
+- [agentme-edr-129](../../129-external-request-fair-use.md) - fair-use cap of 2 requests per second per host
 - [agentme-edr-127](../../127-external-system-adapter-skills.md) - Contents skill pairs and rules
 - [agentme-edr-128](../../128-browser-automation-foundation.md) - Browser foundation
 - [open-browser-playwright](../open-browser-playwright/SKILL.md) - Opens the browser for Step 3

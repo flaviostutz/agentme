@@ -1,12 +1,13 @@
 import { chatCommand, searchCommand } from './commands';
 import type { PageCall } from './page-call';
 import type { Wiring } from './ports';
-import { createWorld } from './world_mock';
+import { createWorld, noThrottle } from './world_mock';
 
 const wiringOf = (
   world: ReturnType<typeof createWorld>,
   seen: { session?: string; port?: number } = {},
 ): Wiring => ({
+  throttle: noThrottle,
   connect: (session, port) => {
     seen.session = session;
     seen.port = port;

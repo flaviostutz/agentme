@@ -24,3 +24,37 @@ export const requireString = (parsed: ParsedArgs, name: string, usage: string): 
   if (typeof value !== 'string') throw usageError(`Usage: ${usage}`);
   return value;
 };
+
+export const optionalString = (parsed: ParsedArgs, name: string): string | undefined => {
+  const value = parsed[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw usageError(`--${name} needs a value`);
+  return value;
+};
+
+// Integer flag with inclusive bounds; absent flags give the fallback.
+export const intOption = (
+  parsed: ParsedArgs,
+  name: string,
+  bounds: { min: number; max: number; fallback: number },
+): number => {
+  const raw = optionalString(parsed, name);
+  if (raw === undefined) return bounds.fallback;
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || value < bounds.min || value > bounds.max) {
+    throw usageError(`--${name} must be an integer from ${bounds.min} to ${bounds.max}`);
+  }
+  return value;
+};
+
+export const enumOption = <T extends string>(
+  parsed: ParsedArgs,
+  name: string,
+  allowed: readonly T[],
+): T | undefined => {
+  const raw = optionalString(parsed, name);
+  if (raw === undefined) return undefined;
+  const found = allowed.find((item) => item === raw);
+  if (found === undefined) throw usageError(`--${name} must be one of: ${allowed.join(', ')}`);
+  return found;
+};

@@ -5,6 +5,8 @@ export type World = {
   stdout: string[];
   stderr: string[];
   urls: string[];
+  sleeps: number[];
+  waits: string[];
 };
 
 export const BUDGET_HEADERS: Record<string, string> = {
@@ -32,9 +34,30 @@ type Options = {
 };
 
 export const createWorld = (options: Options = {}): World => {
-  const world: World = { deps: undefined as unknown as Deps, stdout: [], stderr: [], urls: [] };
+  const world: World = {
+    deps: undefined as unknown as Deps,
+    stdout: [],
+    stderr: [],
+    urls: [],
+    sleeps: [],
+    waits: [],
+  };
   world.deps = {
     baseUrl: options.baseUrl ?? 'https://api.openalex.org',
+    throttle: {
+      wait: async (target): Promise<void> => {
+        world.waits.push(target);
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
+      },
+    },
+    clock: {
+      now: (): number => 0,
+      sleep: async (ms): Promise<void> => {
+        world.sleeps.push(ms);
+      },
+    },
     key: { apiKey: (): string | undefined => options.apiKey },
     http: {
       get: async (url): Promise<HttpResponse> => {

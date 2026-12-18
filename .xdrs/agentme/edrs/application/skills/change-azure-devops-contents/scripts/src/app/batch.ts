@@ -6,7 +6,7 @@ import type { Deps } from './ports';
 export type Item = Record<string, unknown>;
 export type ItemStatus = 'verified' | 'already-present' | 'error';
 export type ItemResult = { status: ItemStatus; [key: string]: unknown };
-export type Handler = (item: Item, deps: Deps) => ItemResult;
+export type Handler = (item: Item, deps: Deps) => Promise<ItemResult>;
 
 const errorMessage = (error: unknown): string => {
   const { stderr } = error as { stderr?: string };
@@ -34,25 +34,36 @@ export const requireFields = (item: Item, fields: readonly string[]): Record<str
   return Object.fromEntries(fields.map((field) => [field, item[field] as string]));
 };
 
-// Runs the handler for every item; one failing item never stops the batch.
-export const runBatch = (items: readonly Item[], handler: Handler, deps: Deps): ItemResult[] =>
-  items.map((item, index) => {
+// Runs the handler for every item, one after another; one failing item never stops the batch.
+export const runBatch = async (
+  items: readonly Item[],
+  handler: Handler,
+  deps: Deps,
+): Promise<ItemResult[]> => {
+  const results: ItemResult[] = [];
+  for (const [index, item] of items.entries()) {
     try {
-      return { index, ...handler(item, deps) };
+      results.push({ index, ...(await handler(item, deps)) });
     } catch (error) {
       const commentId = item?.['commentId'];
-      return {
+      results.push({
         index,
         ...(commentId === undefined ? {} : { commentId }),
         status: 'error',
         error: errorMessage(error),
-      };
+      });
     }
-  });
+  }
+  return results;
+};
 
 // Shared command wrapper: exit 2 on bad input, 1 when any item failed, else 0.
-export const runBatchCommand = (argv: readonly string[], handler: Handler, deps: Deps): number => {
-  const results = runBatch(readItems(argv, deps), handler, deps);
+export const runBatchCommand = async (
+  argv: readonly string[],
+  handler: Handler,
+  deps: Deps,
+): Promise<number> => {
+  const results = await runBatch(readItems(argv, deps), handler, deps);
   deps.output.out(`${JSON.stringify(results, undefined, 2)}\n`);
   return results.some((result) => result.status === 'error') ? 1 : 0;
 };

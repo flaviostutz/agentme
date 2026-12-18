@@ -29,21 +29,23 @@ const findGeneralThread = (threads: readonly Thread[], body: string): Thread | u
       !thread.isDeleted && !thread.threadContext && thread.comments?.[0]?.content === body,
   );
 
-export const prCommentReply: Handler = (item, deps) => {
+export const prCommentReply: Handler = async (item, deps) => {
   const { prUrl, commentId, body } = requireFields(item, ['prUrl', 'commentId', 'body']);
   const { apiBase, webUrl } = parsePrUrl(prUrl as string);
   const ids = parseCommentId(commentId as string);
   const threadUri = `${apiBase}/threads/${ids.threadId}`;
   const url = `${webUrl}?discussionId=${ids.threadId}`;
-  const read = (): Thread | null => rest<Thread | null>(deps, { method: 'GET', uri: threadUri });
-  if (hasContent(read(), body as string)) return { commentId, status: 'already-present', url };
-  rest(deps, {
+  const read = async (): Promise<Thread | null> =>
+    rest<Thread | null>(deps, { method: 'GET', uri: threadUri });
+  if (hasContent(await read(), body as string))
+    return { commentId, status: 'already-present', url };
+  await rest(deps, {
     method: 'POST',
     uri: `${threadUri}/comments`,
     body: { content: body, parentCommentId: ids.commentId, commentType: 1 },
   });
   // A zero exit from `az rest` is not proof the write persisted; always read back.
-  if (!hasContent(read(), body as string)) {
+  if (!hasContent(await read(), body as string)) {
     return {
       commentId,
       status: 'error',
@@ -53,35 +55,42 @@ export const prCommentReply: Handler = (item, deps) => {
   return { commentId, status: 'verified', url };
 };
 
-export const prCommentCreate: Handler = (item, deps) => {
+export const prCommentCreate: Handler = async (item, deps) => {
   const { prUrl, body } = requireFields(item, ['prUrl', 'body']);
   const { apiBase, webUrl } = parsePrUrl(prUrl as string);
-  const list = (): Thread[] =>
-    rest<{ value?: Thread[] }>(deps, { method: 'GET', uri: `${apiBase}/threads` }).value ?? [];
-  const existing = findGeneralThread(list(), body as string);
+  const list = async (): Promise<Thread[]> => {
+    const page = await rest<{ value?: Thread[] }>(deps, {
+      method: 'GET',
+      uri: `${apiBase}/threads`,
+    });
+    return page.value ?? [];
+  };
+  const existing = findGeneralThread(await list(), body as string);
   if (existing) return { status: 'already-present', url: `${webUrl}?discussionId=${existing.id}` };
-  rest(deps, {
+  await rest(deps, {
     method: 'POST',
     uri: `${apiBase}/threads`,
     body: { comments: [{ parentCommentId: 0, content: body, commentType: 1 }], status: 'active' },
   });
-  const created = findGeneralThread(list(), body as string);
+  const created = findGeneralThread(await list(), body as string);
   if (!created)
     return { status: 'error', error: 'write exited 0 but the thread is missing on read-back' };
   return { status: 'verified', url: `${webUrl}?discussionId=${created.id}` };
 };
 
-export const prThreadStatusSet: Handler = (item, deps) => {
+export const prThreadStatusSet: Handler = async (item, deps) => {
   const { prUrl, commentId, status } = requireFields(item, ['prUrl', 'commentId', 'status']);
   if (!THREAD_STATUSES.includes(status as string))
     throw new Error(`status must be one of ${THREAD_STATUSES.join(', ')}`);
   const { apiBase } = parsePrUrl(prUrl as string);
   const { threadId } = parseCommentId(commentId as string);
   const threadUri = `${apiBase}/threads/${threadId}`;
-  const read = (): Thread => rest<Thread>(deps, { method: 'GET', uri: threadUri });
-  if (read().status === status) return { commentId, status: 'already-present' };
-  rest(deps, { method: 'PATCH', uri: threadUri, body: { status } });
-  if (read().status !== status) {
+  const read = async (): Promise<Thread> => rest<Thread>(deps, { method: 'GET', uri: threadUri });
+  const before = await read();
+  if (before.status === status) return { commentId, status: 'already-present' };
+  await rest(deps, { method: 'PATCH', uri: threadUri, body: { status } });
+  const after = await read();
+  if (after.status !== status) {
     return {
       commentId,
       status: 'error',

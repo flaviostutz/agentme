@@ -23,12 +23,13 @@ export const mergeAssets = (assets: readonly Asset[]): Asset[] => {
 };
 
 // Downloads through `az rest` (which sends the Azure DevOps token), so only same-organization attachment URLs qualify.
-export const downloadAssets = (
-  assets: readonly Asset[],
+const downloadAsset = async (
+  asset: Asset,
+  index: number,
   options: { dir: string; org: string },
   deps: Pick<Deps, 'az' | 'files'>,
-): AttachmentResult[] =>
-  assets.map((asset, index): AttachmentResult => {
+): Promise<AttachmentResult> => {
+  {
     const { name, url } = asset;
     if (index >= MAX_ATTACHMENTS) {
       return { name, url, error: `skipped: more than ${MAX_ATTACHMENTS} attachments` };
@@ -39,7 +40,7 @@ export const downloadAssets = (
     const path = `${options.dir}/${index + 1}-${safeName(name)}`;
     try {
       deps.files.mkdirp(options.dir);
-      deps.az.run([...restArgs('GET', url, '7.1'), '--output-file', path]);
+      await deps.az.run([...restArgs('GET', url, '7.1'), '--output-file', path]);
       const size = deps.files.size(path);
       if (size === undefined) return { name, url, error: 'download produced no file' };
       if (size > MAX_ATTACHMENT_BYTES) {
@@ -57,4 +58,18 @@ export const downloadAssets = (
           .slice(0, 200),
       };
     }
-  });
+  }
+};
+
+export const downloadAssets = async (
+  assets: readonly Asset[],
+  options: { dir: string; org: string },
+  deps: Pick<Deps, 'az' | 'files'>,
+): Promise<AttachmentResult[]> => {
+  const results: AttachmentResult[] = [];
+  // One download at a time keeps to the fair-use cap (agentme-edr-129).
+  for (const [index, asset] of assets.entries()) {
+    results.push(await downloadAsset(asset, index, options, deps));
+  }
+  return results;
+};

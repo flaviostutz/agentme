@@ -7,11 +7,13 @@ import { runOpen } from '../../app/open';
 import type { Deps } from '../../app/ports';
 import { runTidy } from '../../app/tidy';
 import { runWait } from '../../app/wait';
-import { ExitError } from '../../shared/errors';
+import { ExitError, usageError } from '../../shared/errors';
+import { createThrottle, extractMaxRps } from '../../shared/skill-commons';
 import { browserConnector } from '../connectors/cdp/browser';
 import { filesConnector } from '../connectors/local-fs/profile';
 
 export const defaultDeps = (): Deps => ({
+  throttle: createThrottle(),
   browser: browserConnector,
   files: filesConnector,
   clock: {
@@ -38,7 +40,10 @@ export const run = async (argv: string[], deps: Deps): Promise<number> => {
   if (typeof WebSocket === 'undefined' || typeof fetch === 'undefined') {
     throw new ExitError(64, 'Node.js 22+ required');
   }
-  const opts = parseArgs(argv, deps.host.env);
+  // --max-rps is only passed when the user asked for a faster rate in this task (agentme-edr-129).
+  const { maxRps, rest } = extractMaxRps(argv, usageError);
+  if (maxRps !== undefined) deps.throttle.setMaxRps(maxRps);
+  const opts = parseArgs(rest, deps.host.env);
   if (opts.command === 'wait') return runWait(deps, opts);
   if (opts.command === 'tidy') return runTidy(deps, opts);
   return runOpen(deps, opts);

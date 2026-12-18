@@ -9,8 +9,8 @@ description: >
   normalized citation impact, references or citing works.
 metadata:
   author: flaviostutz
-  version: "1.0.2"
-  updated: 2026-12-09
+  version: "1.1.0"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -48,6 +48,7 @@ are relevant, how to score them and how to snowball citations belong to the call
 ### Runtime Requirements
 - Node.js 22+ with `npx` (scripts run with `npx -y tsx@4.23.15`)
 - Network access to `https://api.openalex.org`
+- Sibling skill `skill-commons` in the same package (shared throttle); the skill is not bundled
 
 ## Instructions
 
@@ -105,11 +106,15 @@ It prints `budget` (`keyed`, `costUsd`, `remainingUsd`, `limitUsd`, `remainingRe
 
 ### Rate limited
 
-When a command returns `status: rate-limited` (HTTP 429 with budget left), wait about 5 seconds and run the same command once more. If it fails again, report it and ask whether to wait longer or stop. Never retry in a loop.
+When a command returns `status: rate-limited` (HTTP 429 with budget left), the script has already waited `Retry-After` (5 seconds when absent) and retried once, or the wait was above 60 seconds. Report it and ask whether to wait longer or stop. Never retry in a loop.
 
 ### Budget exhausted
 
 When any command returns `status: budget-exhausted`, stop calling OpenAlex and ask the human: store a key with `make -C <skill-dir> setup-secrets` (recommended), wait for the reset (`resetSeconds` from the last budget), or stop. Never retry in a loop.
+
+### Fair use
+
+Calls to `api.openalex.org` follow [agentme-edr-129](../../129-external-request-fair-use.md): at most 2 requests per second, one request at a time. The scripts of this skill enforce it. A short rate limit (HTTP 429 with budget left) is retried once after `Retry-After` (5 s when absent) by the script itself; a second one, or a `Retry-After` above 60 s, returns `status: rate-limited`. Run its scripts one after another, never in parallel. Add `--max-rps <n>` to a script only when the user asks for a faster rate in the current task, and never on your own; the next task starts at the default again.
 
 ## Examples
 
@@ -142,7 +147,7 @@ Error: --search looks like it contains personal data or a secret; use generic te
   **Fix:** store a free key with `make -C <skill-dir> setup-secrets`, then re-run `budget-get` and check `keyed: true`.
 - **Symptom:** a command returns `rate-limited` although `budget-get` shows money left.
   **Cause:** OpenAlex also limits short bursts of requests and answers HTTP 429 without budget headers.
-  **Fix:** wait about 5 seconds and retry once; space out bulk calls.
+  **Fix:** the script already retries once; report `rate-limited` and let the user decide, and keep bulk calls sequential.
 - **Symptom:** a search sorted by `cited_by_count:desc` returns famous papers that are off-topic.
   **Cause:** full-text matching is broad, and the citation sort puts mega-cited works first regardless of relevance.
   **Fix:** keep the default relevance sort and let the caller screen and weight the results.
@@ -167,6 +172,7 @@ Error: --search looks like it contains personal data or a secret; use generic te
 
 ## References
 
+- [agentme-edr-129](../../129-external-request-fair-use.md) - fair-use cap of 2 requests per second per host
 - [`agentme-edr-127`](../../127-external-system-adapter-skills.md) - contents skill rules
 - [`agentme-edr-124`](../../124-secrets-management.md) - API key in the OS keychain
 - [`agentme-edr-005`](../../../principles/005-skill-scripts-and-composition.md) - skill scripts and composition

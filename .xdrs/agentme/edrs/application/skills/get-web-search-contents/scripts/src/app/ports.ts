@@ -1,3 +1,5 @@
+import type { Throttle } from '../shared/skill-commons';
+
 import type { PageCall } from './page-call';
 
 export type Output = {
@@ -47,6 +49,8 @@ export type Deps = {
 
 // What a command needs from the outside; the browser is created after the arguments are parsed.
 export type Wiring = {
+  // Fair-use throttle (agentme-edr-129); the browser connector waits on it before each navigation.
+  throttle: Throttle;
   connect: (session: string, cdpPort: number) => BrowserPort;
   state: StatePort;
   clock: ClockPort;

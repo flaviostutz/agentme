@@ -17,9 +17,13 @@ describe('mergeAssets', () => {
 });
 
 describe('downloadAssets', () => {
-  it('downloads through az rest with the output file (happy flow)', () => {
+  it('downloads through az rest with the output file (happy flow)', async () => {
     const world = createWorld({ az: () => '' });
-    const result = downloadAssets([{ name: 'my spec.pdf', url: url('a') }], options, world.deps);
+    const result = await downloadAssets(
+      [{ name: 'my spec.pdf', url: url('a') }],
+      options,
+      world.deps,
+    );
     expect(result).toEqual([{ name: 'my spec.pdf', url: url('a'), path: '.tmp/x/1-my_spec.pdf' }]);
     expect(world.azCalls[0]).toEqual([
       'rest',
@@ -34,9 +38,9 @@ describe('downloadAssets', () => {
     ]);
   });
 
-  it('never sends the token to a host outside the organization (security)', () => {
+  it('never sends the token to a host outside the organization (security)', async () => {
     const world = createWorld({ az: () => '' });
-    const result = downloadAssets(
+    const result = await downloadAssets(
       [
         { name: 'a', url: 'https://evil.example.com/_apis/wit/attachments/1' },
         { name: 'b', url: 'https://dev.azure.com/other/p/_apis/wit/attachments/1' },
@@ -51,9 +55,9 @@ describe('downloadAssets', () => {
     expect(world.azCalls).toEqual([]);
   });
 
-  it('skips files that are too large before and after the download', () => {
+  it('skips files that are too large before and after the download', async () => {
     const world = createWorld({ az: () => '', downloadSize: () => 11 * 1024 * 1024 });
-    const result = downloadAssets(
+    const result = await downloadAssets(
       [
         { name: 'declared', url: url('a'), size: 11 * 1024 * 1024 },
         { name: 'actual', url: url('b') },
@@ -68,17 +72,17 @@ describe('downloadAssets', () => {
     expect(world.removed).toEqual(['.tmp/x/2-actual']);
   });
 
-  it('reports a failed download and a missing output without aborting', () => {
+  it('reports a failed download and a missing output without aborting', async () => {
     const failing = createWorld({
       az: () => {
         throw Object.assign(new Error('Command failed'), { stderr: 'ERROR: 403 Forbidden\n' });
       },
     });
-    expect(downloadAssets([{ name: 'a', url: url('a') }], options, failing.deps)).toEqual([
+    expect(await downloadAssets([{ name: 'a', url: url('a') }], options, failing.deps)).toEqual([
       { name: 'a', url: url('a'), error: 'ERROR: 403 Forbidden' },
     ]);
     const empty = createWorld({ az: () => '', downloadSize: (): undefined => undefined });
-    expect(downloadAssets([{ name: 'a', url: url('a') }], options, empty.deps)).toEqual([
+    expect(await downloadAssets([{ name: 'a', url: url('a') }], options, empty.deps)).toEqual([
       { name: 'a', url: url('a'), error: 'download produced no file' },
     ]);
     const plain = createWorld({
@@ -86,18 +90,18 @@ describe('downloadAssets', () => {
         throw new Error('boom');
       },
     });
-    expect(downloadAssets([{ name: 'a', url: url('a') }], options, plain.deps)).toEqual([
+    expect(await downloadAssets([{ name: 'a', url: url('a') }], options, plain.deps)).toEqual([
       { name: 'a', url: url('a'), error: 'boom' },
     ]);
   });
 
-  it('caps the number of downloads (edge case)', () => {
+  it('caps the number of downloads (edge case)', async () => {
     const world = createWorld({ az: () => '' });
     const assets = Array.from({ length: 22 }, (_, index) => ({
       name: `f${index}`,
       url: url(`id${index}`),
     }));
-    const result = downloadAssets(assets, options, world.deps);
+    const result = await downloadAssets(assets, options, world.deps);
     expect(world.azCalls).toHaveLength(20);
     expect(result[20]).toMatchObject({ error: 'skipped: more than 20 attachments' });
   });

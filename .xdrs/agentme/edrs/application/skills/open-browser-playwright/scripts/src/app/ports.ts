@@ -1,3 +1,4 @@
+import type { Throttle } from '../shared/skill-commons';
 import type { Cdp, CdpVersion, SessionState, WindowSize } from '../shared/types';
 
 export type Clock = {
@@ -49,6 +50,8 @@ export type Output = {
 };
 
 export type Deps = {
+  // Fair-use throttle (agentme-edr-129); every page navigation to an external host waits on it.
+  throttle: Throttle;
   browser: BrowserPort;
   files: FilesPort;
   clock: Clock;

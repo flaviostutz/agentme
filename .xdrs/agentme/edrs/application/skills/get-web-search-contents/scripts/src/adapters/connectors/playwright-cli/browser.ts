@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 
 import type { BrowserPort } from '../../../app/ports';
 import { ExitError } from '../../../shared/errors';
+import type { Throttle } from '../../../shared/skill-commons';
 
 const PLAYWRIGHT_CLI = '@playwright/cli@0.1.22';
 const NOT_OPEN = /is not open/i;
@@ -15,7 +16,10 @@ const execFileAsync = promisify(execFile);
 
 export type Runner = (session: string, args: readonly string[]) => Promise<string>;
 
-const run: Runner = async (session: string, args: readonly string[]): Promise<string> => {
+export const runPlaywrightCli: Runner = async (
+  session: string,
+  args: readonly string[],
+): Promise<string> => {
   const { stdout } = await execFileAsync(
     'npx',
     ['-y', `--package=${PLAYWRIGHT_CLI}`, 'playwright-cli', `-s=${session}`, ...args],
@@ -41,12 +45,15 @@ const failOnError = (output: string): string => {
 };
 
 // Talks to the browser opened by open-browser-playwright over its CDP port; it never opens or quits the browser.
+// Each navigation or submit waits on the fair-use throttle (agentme-edr-129) for the page's host.
 export const playwrightCliBrowser = (
   name: string,
   cdpPort: number,
-  exec: Runner = run,
+  exec: Runner,
+  throttle: Throttle,
 ): BrowserPort => {
   const session = `${name}-attach`;
+  let pageUrl = '';
   const tabs = async (): Promise<Tab[]> => parseTabs(await exec(session, ['tab-list']));
   return {
     ensureSession: async (): Promise<void> => {
@@ -61,6 +68,8 @@ export const playwrightCliBrowser = (
       }
     },
     openTab: async (url): Promise<number> => {
+      pageUrl = url;
+      await throttle.wait(url);
       const opened = parseTabs(failOnError(await exec(session, ['tab-new', url]))).find(
         (tab) => tab.current,
       );
@@ -69,7 +78,9 @@ export const playwrightCliBrowser = (
     },
     findTab: async (urlPart): Promise<number | undefined> => {
       const open = await tabs();
-      return open.find((tab) => tab.url.includes(urlPart))?.index;
+      const found = open.find((tab) => tab.url.includes(urlPart));
+      if (found) pageUrl = found.url;
+      return found?.index;
     },
     selectTab: async (index): Promise<void> => {
       failOnError(await exec(session, ['tab-select', String(index)]));
@@ -82,6 +93,7 @@ export const playwrightCliBrowser = (
       return JSON.parse(failOnError(output).trim() || 'null');
     },
     fillAndSubmit: async (selector, text): Promise<void> => {
+      if (pageUrl !== '') await throttle.wait(pageUrl);
       const code = `async page => { await page.locator(${JSON.stringify(selector)}).fill(${JSON.stringify(text)}); await page.keyboard.press('Enter'); }`;
       failOnError(await exec(session, ['run-code', code]));
     },

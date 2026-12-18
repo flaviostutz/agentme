@@ -6,6 +6,7 @@ export type World = {
   stderr: string[];
   ghCalls: string[][];
   httpCalls: string[];
+  waits: string[];
   files: Map<string, Uint8Array>;
 };
 
@@ -28,11 +29,20 @@ export const createWorld = (options: Options = {}): World => {
     stderr: [],
     ghCalls: [],
     httpCalls: [],
+    waits: [],
     files: new Map(),
   };
   world.deps = {
+    throttle: {
+      wait: async (target): Promise<void> => {
+        world.waits.push(target);
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
+      },
+    },
     gh: {
-      run: (args): string => {
+      run: async (args): Promise<string> => {
         world.ghCalls.push([...args]);
         if (!options.gh) throw new Error('unexpected gh call');
         return options.gh(args);

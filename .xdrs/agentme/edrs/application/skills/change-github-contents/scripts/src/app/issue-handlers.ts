@@ -17,12 +17,12 @@ type RestIssue = {
 const normalize = (text: string | null | undefined): string =>
   (text ?? '').replaceAll('\r\n', '\n').trim();
 
-const getIssue = (gh: GhPort, endpoint: string): RestIssue =>
-  JSON.parse(gh.run(['api', endpoint])) as RestIssue;
+const getIssue = async (gh: GhPort, endpoint: string): Promise<RestIssue> =>
+  JSON.parse(await gh.run(['api', endpoint])) as RestIssue;
 
-const readBack = (gh: GhPort, endpoint: string): RestIssue | undefined => {
+const readBack = async (gh: GhPort, endpoint: string): Promise<RestIssue | undefined> => {
   try {
-    return getIssue(gh, endpoint);
+    return await getIssue(gh, endpoint);
   } catch {
     return undefined;
   }
@@ -36,10 +36,10 @@ const optionalString = (item: Item, field: string): string | undefined => {
   return value;
 };
 
-export const issueCommentCreate: Handler = (item, deps) => {
+export const issueCommentCreate: Handler = async (item, deps) => {
   const { issueUrl, body } = requireFields(item, ['issueUrl', 'body']);
   const { owner, repo, issue } = parseIssueUrl(issueUrl as string);
-  return postIdempotent({
+  return await postIdempotent({
     gh: deps.gh,
     endpoint: `repos/${owner}/${repo}/issues/${issue}/comments`,
     body: body as string,
@@ -47,7 +47,7 @@ export const issueCommentCreate: Handler = (item, deps) => {
 };
 
 // Updates title and/or body unless the issue changed since it was read (stale guard on updated_at).
-export const issueUpdate: Handler = (item, deps) => {
+export const issueUpdate: Handler = async (item, deps) => {
   const { issueUrl, expectedUpdatedAt } = requireFields(item, ['issueUrl', 'expectedUpdatedAt']);
   const title = optionalString(item, 'title');
   const body = optionalString(item, 'body');
@@ -55,7 +55,7 @@ export const issueUpdate: Handler = (item, deps) => {
     throw new Error('item needs at least one of title or body');
   const { owner, repo, issue } = parseIssueUrl(issueUrl as string);
   const endpoint = `repos/${owner}/${repo}/issues/${issue}`;
-  const current = getIssue(deps.gh, endpoint);
+  const current = await getIssue(deps.gh, endpoint);
   const sameTitle = title === undefined || normalize(title) === normalize(current.title);
   const sameBody = body === undefined || normalize(body) === normalize(current.body);
   if (sameTitle && sameBody)
@@ -69,8 +69,8 @@ export const issueUpdate: Handler = (item, deps) => {
   const args = ['api', '--method', 'PATCH', endpoint];
   if (title !== undefined) args.push('-f', `title=${title}`);
   if (body !== undefined) args.push('-f', `body=${body}`);
-  deps.gh.run(args);
-  const after = getIssue(deps.gh, endpoint);
+  await deps.gh.run(args);
+  const after = await getIssue(deps.gh, endpoint);
   const confirmed =
     (title === undefined || normalize(title) === normalize(after.title)) &&
     (body === undefined || normalize(body) === normalize(after.body));
@@ -80,12 +80,12 @@ export const issueUpdate: Handler = (item, deps) => {
 };
 
 // Creates an issue unless one with the same title exists in the repository, then reads it back.
-export const issueCreate: Handler = (item, deps) => {
+export const issueCreate: Handler = async (item, deps) => {
   const { repoUrl, title, body } = requireFields(item, ['repoUrl', 'title', 'body']);
   const { owner, repo } = parseRepoUrl(repoUrl as string);
   const query = `repo:${owner}/${repo} is:issue in:title ${(title as string).replaceAll(/["\\]/g, ' ')}`;
   const found = parseJsonStream(
-    deps.gh.run([
+    await deps.gh.run([
       'api',
       '--method',
       'GET',
@@ -102,7 +102,7 @@ export const issueCreate: Handler = (item, deps) => {
   if (existing)
     return { status: 'already-present', url: existing.html_url, number: existing.number };
   const created = JSON.parse(
-    deps.gh.run([
+    await deps.gh.run([
       'api',
       '--method',
       'POST',
@@ -113,7 +113,7 @@ export const issueCreate: Handler = (item, deps) => {
       `body=${body}`,
     ]),
   ) as RestIssue;
-  const after = readBack(deps.gh, `repos/${owner}/${repo}/issues/${created.number}`);
+  const after = await readBack(deps.gh, `repos/${owner}/${repo}/issues/${created.number}`);
   if (
     !after ||
     normalize(after.title) !== normalize(title) ||

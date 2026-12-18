@@ -28,8 +28,16 @@ export const createWorld = (options: Options = {}): World => {
   };
   const convert = options.markdown ?? ((html: string): string => `md:${html}`);
   world.deps = {
+    throttle: {
+      wait: async (): Promise<void> => {
+        // The mock throttle never delays.
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
+      },
+    },
     az: {
-      run: (args): string => {
+      run: async (args): Promise<string> => {
         world.azCalls.push([...args]);
         if (!options.az) throw new Error('unexpected az call');
         const output = args.indexOf('--output-file');

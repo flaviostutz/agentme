@@ -1,5 +1,6 @@
 import { RENAVIGATE_MS } from '../shared/constants';
 import { swallow } from '../shared/errors';
+import type { Throttle } from '../shared/skill-commons';
 import type { Cdp, CdpTarget, PageHandle, PageInfo } from '../shared/types';
 
 import type { Clock } from './ports';
@@ -45,7 +46,14 @@ export const pageInfo = async (cdp: Cdp, page: PageHandle): Promise<PageInfo> =>
     : { title: '', url: '', ready: false };
 };
 
-export const navigate = async (cdp: Cdp, page: PageHandle, url: string): Promise<void> => {
+// Waits on the fair-use throttle for the URL's host, then navigates (agentme-edr-129).
+export const navigate = async (
+  cdp: Cdp,
+  page: PageHandle,
+  url: string,
+  throttle: Throttle,
+): Promise<void> => {
+  await throttle.wait(url);
   try {
     await cdp.send('Page.navigate', { url }, page.sessionId);
   } catch {
@@ -99,8 +107,9 @@ export const openTarget = async (
   url: string,
   { checkHost, seconds, requireAuth }: OpenTargetOptions,
   clock: Clock,
+  throttle: Throttle,
 ): Promise<OpenedPage> => {
-  await navigate(cdp, page, url);
+  await navigate(cdp, page, url, throttle);
   const targetHost = hostOf(url);
   const isCheckPage = (info: PageInfo): boolean =>
     Boolean(checkHost) && hostOf(info.url) === checkHost && targetHost !== checkHost;
@@ -111,7 +120,7 @@ export const openTarget = async (
   while (clock.now() < deadline) {
     if (isCheckPage(info)) {
       if (clock.now() >= nextNavigation) {
-        await navigate(cdp, page, url);
+        await navigate(cdp, page, url, throttle);
         nextNavigation = clock.now() + RENAVIGATE_MS;
       }
     } else if (isLoaded(info) && (!requireAuth || isAuthenticatedPage(info.title, info.url))) {

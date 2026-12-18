@@ -27,6 +27,7 @@ export type WorldOptions = {
 
 export type World = {
   deps: Deps;
+  waits: string[];
   tabs: FakeTab[];
   paths: Set<string>;
   states: Map<string, SessionState>;
@@ -69,6 +70,7 @@ export const makeWorld = (options: WorldOptions = {}): World => {
 
   const world: World = {
     deps: {} as Deps,
+    waits: [],
     tabs,
     paths,
     states: new Map(),
@@ -197,6 +199,14 @@ export const makeWorld = (options: WorldOptions = {}): World => {
       },
       removeRestoreFiles: (): void => {
         // Nothing to remove in memory.
+      },
+    },
+    throttle: {
+      wait: async (target): Promise<void> => {
+        world.waits.push(target);
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
       },
     },
     clock: {

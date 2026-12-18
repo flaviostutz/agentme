@@ -1,6 +1,6 @@
 ---
 skill: get-web-search-contents
-skill-version: "1.0.1"
+skill-version: "1.2.0"
 ---
 
 ## Test Scenarios
@@ -111,3 +111,21 @@ with citations.
 - [ ] Follow-up call has no `--new-thread` and reuses the open thread.
 - [ ] Citations are source pages, not Google footer, policy or account links.
 - [ ] Skill closes the thread tab when done and does not click share or save controls.
+
+### Scenario 7: Keeps the fair-use cap and relaxes it only on request
+
+**Trigger / Input**
+
+Run 8 searches for one research topic with `search.ts`, then the user asks to "go faster, 5 requests per second".
+
+**Expected Behaviour**
+
+The skill runs its scripts one after another with no `--max-rps` argument while the cap is the default. After the user asks for a specific faster rate, it adds `--max-rps <n>` with that value to the scripts of the current task only. When a script reports `rate-limited` it stops and asks the user instead of retrying in a loop.
+
+**Assertions**
+
+- [ ] Skill runs the scripts sequentially and never starts two requests to the same host at the same time.
+- [ ] Skill passes no `--max-rps` before the user asked for a faster rate.
+- [ ] After the request, skill passes `--max-rps 5` (the requested value) and not a higher value.
+- [ ] On a `rate-limited` result, skill reports it and asks the user instead of repeating the command in a loop.
+- [ ] A later, separate task starts again without `--max-rps`.

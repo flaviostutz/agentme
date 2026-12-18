@@ -7,13 +7,13 @@ import { parsePrUrl } from './urls';
 const USAGE = 'pr-comments-list --pr-url <url>';
 
 // Prints every PR comment (issue comments, review comments, review summaries) as one normalized array.
-export const runPrCommentsList = (argv: readonly string[], deps: Deps): number => {
+export const runPrCommentsList = async (argv: readonly string[], deps: Deps): Promise<number> => {
   const { owner, repo, pr } = parsePrUrl(requireString(parseArgs(argv), 'pr-url', USAGE));
-  const rest = <T>(path: string): T[] =>
-    flattenPages<T>(deps.gh.run(['api', '--paginate', `repos/${owner}/${repo}/${path}`]));
+  const rest = async <T>(path: string): Promise<T[]> =>
+    flattenPages<T>(await deps.gh.run(['api', '--paginate', `repos/${owner}/${repo}/${path}`]));
   const threads = threadsFromGraphql(
     parseJsonStream(
-      deps.gh.run([
+      await deps.gh.run([
         'api',
         'graphql',
         '--paginate',
@@ -29,9 +29,9 @@ export const runPrCommentsList = (argv: readonly string[], deps: Deps): number =
     ),
   );
   const records = normalizeComments({
-    issueComments: rest(`issues/${pr}/comments`),
-    reviewComments: rest(`pulls/${pr}/comments`),
-    reviews: rest(`pulls/${pr}/reviews`),
+    issueComments: await rest(`issues/${pr}/comments`),
+    reviewComments: await rest(`pulls/${pr}/comments`),
+    reviews: await rest(`pulls/${pr}/reviews`),
     threads,
   });
   deps.output.out(`${JSON.stringify(records, null, 2)}\n`);

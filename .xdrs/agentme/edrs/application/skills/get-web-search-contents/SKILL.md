@@ -10,8 +10,8 @@ description: >
   engine's AI summary; use get-web-contents to read the pages found.
 metadata:
   author: flaviostutz
-  version: "1.1.0"
-  updated: 2026-12-16
+  version: "1.2.0"
+  updated: 2026-12-18
   cdp-port: "9231"
 ---
 
@@ -70,6 +70,7 @@ engines and the person's account, and every caller needs them.
 - Microsoft Edge, opened by the foundation skill on port 9231
 - `@playwright/cli@0.1.22`, fetched by `npx` on first use
 - Write access to `.tmp/get-web-search-contents/`
+- Sibling skill `skill-commons` in the same package (shared throttle); the skill is not bundled
 
 ## Instructions
 
@@ -169,6 +170,10 @@ Neither engine could be read: <note>. A CAPTCHA needs a person; the skill never 
 Close only the tabs you opened. Never launch or close the browser; the top-level agent runs
 `tidy` and `detach` of the foundation at the end of the whole task.
 
+### Fair use
+
+Navigations follow [agentme-edr-129](../../129-external-request-fair-use.md): at most 2 requests per second per host, one request at a time, enforced by the scripts. The stricter limits of this skill still apply and `--max-rps` does not change them: at least 3 seconds between searches and the search cap per run. Run its scripts one after another, never in parallel. Add `--max-rps <n>` to a script only when the user asks for a faster rate in the current task, and never on your own; the next task starts at the default again.
+
 ## Examples
 
 - "Search for offline first aid guides" runs `search.ts` on DuckDuckGo and returns 10 results; if Search Assist was shown, `ai` holds its answer and sources.
@@ -214,6 +219,7 @@ Close only the tabs you opened. Never launch or close the browser; the top-level
 
 ## References
 
+- [agentme-edr-129](../../129-external-request-fair-use.md) - fair-use cap of 2 requests per second per host
 - [agentme-edr-127](../../127-external-system-adapter-skills.md) - Contents skill pairs and rules
 - [agentme-edr-128](../../128-browser-automation-foundation.md) - Browser foundation
 - [agentme-edr-005](../../../principles/005-skill-scripts-and-composition.md) - Skill scripts and composition

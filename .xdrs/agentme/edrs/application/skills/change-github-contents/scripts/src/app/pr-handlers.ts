@@ -15,14 +15,14 @@ const parseCommentId = (id: string): { kind: string; numericId: number } => {
   return { kind: match[1] ?? '', numericId: Number(match[2]) };
 };
 
-export const prCommentReply: Handler = (item, deps) => {
+export const prCommentReply: Handler = async (item, deps) => {
   const { prUrl, commentId, body } = requireFields(item, ['prUrl', 'commentId', 'body']);
   const { owner, repo, pr } = parsePrUrl(prUrl as string);
   const { kind, numericId } = parseCommentId(commentId as string);
   const { gh } = deps;
   if (kind !== 'review-comment') {
     // Issue comments and review summaries have no threads; a reply is a new PR comment.
-    const outcome = postIdempotent({
+    const outcome = await postIdempotent({
       gh,
       endpoint: `repos/${owner}/${repo}/issues/${pr}/comments`,
       body: body as string,
@@ -30,31 +30,31 @@ export const prCommentReply: Handler = (item, deps) => {
     return { commentId, ...outcome };
   }
   const endpoint = `repos/${owner}/${repo}/pulls/${pr}/comments`;
-  const rootId = findRootId(listComments(gh, endpoint), numericId);
-  return { commentId, ...postIdempotent({ gh, endpoint, body: body as string, rootId }) };
+  const rootId = findRootId(await listComments(gh, endpoint), numericId);
+  return { commentId, ...(await postIdempotent({ gh, endpoint, body: body as string, rootId })) };
 };
 
-export const prCommentCreate: Handler = (item, deps) => {
+export const prCommentCreate: Handler = async (item, deps) => {
   const { prUrl, body } = requireFields(item, ['prUrl', 'body']);
   const { owner, repo, pr } = parsePrUrl(prUrl as string);
-  return postIdempotent({
+  return await postIdempotent({
     gh: deps.gh,
     endpoint: `repos/${owner}/${repo}/issues/${pr}/comments`,
     body: body as string,
   });
 };
 
-export const prThreadResolve: Handler = (item, deps) => {
+export const prThreadResolve: Handler = async (item, deps) => {
   const { prUrl, commentId } = requireFields(item, ['prUrl', 'commentId']);
   const ref = parsePrUrl(prUrl as string);
   const { kind, numericId } = parseCommentId(commentId as string);
   if (kind !== 'review-comment')
     throw new Error(`only review-comment threads can be resolved, got ${kind}`);
-  const thread = lookupThread(deps.gh, ref, numericId);
+  const thread = await lookupThread(deps.gh, ref, numericId);
   if (!thread) throw new Error(`no review thread contains comment ${numericId}`);
   if (thread.isResolved) return { commentId, status: 'already-present' };
-  deps.gh.run(['api', 'graphql', '-f', `query=${RESOLVE_MUTATION}`, '-f', `id=${thread.id}`]);
-  const after = lookupThread(deps.gh, ref, numericId);
+  await deps.gh.run(['api', 'graphql', '-f', `query=${RESOLVE_MUTATION}`, '-f', `id=${thread.id}`]);
+  const after = await lookupThread(deps.gh, ref, numericId);
   if (!after?.isResolved) {
     return {
       commentId,

@@ -37,23 +37,23 @@ export const findRootId = (reviewComments: readonly RestComment[], id: number): 
   return current.in_reply_to_id ?? current.id;
 };
 
-export const listComments = (gh: GhPort, endpoint: string): RestComment[] =>
-  flattenPages<RestComment>(gh.run(['api', '--paginate', endpoint]));
+export const listComments = async (gh: GhPort, endpoint: string): Promise<RestComment[]> =>
+  flattenPages<RestComment>(await gh.run(['api', '--paginate', endpoint]));
 
 // Posts `body` to a comments endpoint unless identical content exists, then reads it back.
-export const postIdempotent = (options: {
+export const postIdempotent = async (options: {
   gh: GhPort;
   endpoint: string;
   body: string;
   rootId?: number;
-}): CommentOutcome => {
+}): Promise<CommentOutcome> => {
   const { gh, endpoint, body, rootId } = options;
-  const existing = findComment(listComments(gh, endpoint), body, rootId);
+  const existing = findComment(await listComments(gh, endpoint), body, rootId);
   if (existing) return { status: 'already-present', url: existing.html_url ?? null };
   const args = ['api', '--method', 'POST', endpoint, '-f', `body=${body}`];
   if (rootId !== undefined) args.push('-F', `in_reply_to=${rootId}`);
-  gh.run(args);
-  const posted = findComment(listComments(gh, endpoint), body, rootId);
+  await gh.run(args);
+  const posted = findComment(await listComments(gh, endpoint), body, rootId);
   if (!posted)
     return { status: 'error', error: 'write exited 0 but the comment is missing on read-back' };
   return { status: 'verified', url: posted.html_url ?? null };
@@ -89,14 +89,14 @@ export const findThread = (
     .flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes)
     .find((thread) => thread.comments.nodes.some((comment) => comment.databaseId === numericId));
 
-export const lookupThread = (
+export const lookupThread = async (
   gh: GhPort,
   ref: { owner: string; repo: string; pr: number },
   numericId: number,
-): { id: string; isResolved: boolean } | undefined =>
+): Promise<{ id: string; isResolved: boolean } | undefined> =>
   findThread(
     parseJsonStream(
-      gh.run([
+      await gh.run([
         'api',
         'graphql',
         '--paginate',

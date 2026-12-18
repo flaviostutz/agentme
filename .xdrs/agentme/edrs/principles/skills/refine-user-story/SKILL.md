@@ -10,8 +10,8 @@ description: >
   work item or public web page); the refined story can be written back to its source.
 metadata:
   author: flaviostutz
-  version: "7.3.0"
-  updated: 2026-11-08
+  version: "7.3.1"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -213,6 +213,7 @@ Pending Questions are part of the story body, so a write-back publishes them: st
 
 ## References
 
+- [`agentme-edr-129`](../../../application/129-external-request-fair-use.md) -- fair-use cap of 2 requests per second per host for the skills this skill activates.
 - [`get-github-contents`](../../../application/skills/get-github-contents/SKILL.md) / [`get-azure-devops-contents`](../../../application/skills/get-azure-devops-contents/SKILL.md) / [`get-web-contents`](../../../application/skills/get-web-contents/SKILL.md) -- read the source item.
 - [`change-github-contents`](../../../application/skills/change-github-contents/SKILL.md) / [`change-azure-devops-contents`](../../../application/skills/change-azure-devops-contents/SKILL.md) -- write back and create placeholders.
 

@@ -124,22 +124,22 @@ describe('runIssueGet', () => {
 });
 
 describe('runPrMetadataGet', () => {
-  it('prints the gh pr view JSON', () => {
+  it('prints the gh pr view JSON', async () => {
     const world = createWorld({ gh: () => '{"number":482,"title":"t"}' });
     expect(
-      runPrMetadataGet(['--pr-url', 'https://github.com/acme/widgets/pull/482'], world.deps),
+      await runPrMetadataGet(['--pr-url', 'https://github.com/acme/widgets/pull/482'], world.deps),
     ).toBe(0);
     expect(JSON.parse(world.stdout.join(''))).toEqual({ number: 482, title: 't' });
     expect(world.ghCalls[0]?.slice(0, 5)).toEqual(['pr', 'view', '482', '--repo', 'acme/widgets']);
   });
 
-  it('fails without --pr-url', () => {
-    expect(() => runPrMetadataGet([], createWorld().deps)).toThrow(/Usage/);
+  it('fails without --pr-url', async () => {
+    await expect(runPrMetadataGet([], createWorld().deps)).rejects.toThrow(/Usage/);
   });
 });
 
 describe('runPrCommentsList', () => {
-  it('prints normalized records from the REST and GraphQL calls (regression)', () => {
+  it('prints normalized records from the REST and GraphQL calls (regression)', async () => {
     const world = createWorld({
       gh: (args) => {
         if (args.includes('graphql')) {
@@ -164,7 +164,7 @@ describe('runPrCommentsList', () => {
       },
     });
     expect(
-      runPrCommentsList(['--pr-url', 'https://github.com/acme/widgets/pull/482'], world.deps),
+      await runPrCommentsList(['--pr-url', 'https://github.com/acme/widgets/pull/482'], world.deps),
     ).toBe(0);
     const records = JSON.parse(world.stdout.join('')) as { id: string; status: string }[];
     expect(records.map((record) => `${record.id}:${record.status}`)).toEqual([

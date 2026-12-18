@@ -15,6 +15,31 @@ describe('open-browser CLI', () => {
     expect(world.stdout.join('')).toContain('RESULT: authenticated');
   });
 
+  it('waits on the throttle before each navigation to an external host (happy flow)', async () => {
+    const world = makeWorld();
+    await run(['s1', 'https://app.example.com/'], world.deps);
+    expect(world.waits.length).toBeGreaterThanOrEqual(2);
+    expect(world.waits.at(-1)).toBe('https://app.example.com/');
+  });
+
+  it('applies --max-rps to the throttle and hides it from the parser (acceptance)', async () => {
+    const world = makeWorld();
+    const setMaxRps = jest.fn();
+    world.deps.throttle.setMaxRps = setMaxRps;
+    await expect(
+      run(['s1', 'https://app.example.com/', '--max-rps', '5'], world.deps),
+    ).resolves.toBe(0);
+    expect(setMaxRps).toHaveBeenCalledWith(5);
+  });
+
+  it('exits 64 for an invalid --max-rps (adversarial/invalid)', async () => {
+    const world = makeWorld();
+    await expect(
+      main(['s1', 'https://app.example.com/', '--max-rps', '0'], world.deps),
+    ).resolves.toBe(64);
+    expect(world.stderr.join('')).toContain('--max-rps must be a number above 0');
+  });
+
   it('runs the wait command and reports a missing browser as exit 3', async () => {
     const world = makeWorld();
     await expect(main(['wait', 's1', 'https://app.example.com/'], world.deps)).resolves.toBe(3);

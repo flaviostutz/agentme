@@ -1,6 +1,6 @@
 ---
 skill: research-topic
-skill-version: "1.4.2"
+skill-version: "1.4.3"
 ---
 
 ## Test Scenarios

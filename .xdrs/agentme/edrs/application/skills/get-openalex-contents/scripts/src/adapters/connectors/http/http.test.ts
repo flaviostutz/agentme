@@ -1,7 +1,11 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { httpConnector } from './http';
+import { createThrottle } from '../../../shared/skill-commons';
+
+import { createHttpConnector } from './http';
+
+const httpConnector = createHttpConnector(createThrottle());
 
 describe('httpConnector', () => {
   let server: Server;
@@ -39,6 +43,20 @@ describe('httpConnector', () => {
     expect(response.status).toBe(200);
     expect(response.headers['x-ratelimit-cost-usd']).toBe('0.001');
     expect(response.body).toBe('{"ok":true}');
+  });
+
+  it('waits on the throttle before the request (happy flow)', async () => {
+    const waits: string[] = [];
+    const throttled = createHttpConnector({
+      wait: async (target): Promise<void> => {
+        waits.push(target);
+      },
+      setMaxRps: (): void => {
+        // Not used here.
+      },
+    });
+    await throttled.get(`${base}/works`);
+    expect(waits).toEqual([`${base}/works`]);
   });
 
   it('refuses a redirect to another host', async () => {

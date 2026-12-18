@@ -12,8 +12,8 @@ description: >
   scholarly sources use research-topic; for publishing an XDRS research document use write-research.
 metadata:
   author: flaviostutz
-  version: "1.2.0"
-  updated: 2026-12-09
+  version: "1.2.1"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -291,6 +291,7 @@ Consensus table, edge case (contested item, values from the script):
 
 ## References
 
+- [`agentme-edr-129`](../../../application/129-external-request-fair-use.md) -- fair-use cap of 2 requests per second per host for the skills this skill activates.
 - [`_core-adr-policy-006`](../../../../../_core/adrs/principles/006-research-standards.md) - Research standards (IMRAD sections and ratio)
 - [`_core-adr-policy-023`](../../../../../_core/adrs/principles/023-skill-runtime-standards.md) - Skill runtime standards
 - [`agentme-edr-001`](../../001-deferred-work-tracking.md) - Deferred work tracking

@@ -11,7 +11,7 @@ type RestOptions = {
 };
 
 // Calls `az rest`; a JSON body goes through a temp file so no text passes through a shell.
-export const rest = <T>(deps: Deps, options: RestOptions): T => {
+export const rest = async <T>(deps: Deps, options: RestOptions): Promise<T> => {
   const { method, uri, version = API_VERSION, body, contentType } = options;
   const sep = uri.includes('?') ? '&' : '?';
   const args = [
@@ -23,11 +23,11 @@ export const rest = <T>(deps: Deps, options: RestOptions): T => {
     '--uri',
     `${uri}${sep}api-version=${version}`,
   ];
-  if (body === undefined) return JSON.parse(deps.az.run(args) || 'null') as T;
+  if (body === undefined) return JSON.parse((await deps.az.run(args)) || 'null') as T;
   if (contentType) args.push('--headers', `Content-Type=${contentType}`);
   return deps.bodyFile.withFile(
     JSON.stringify(body),
-    (file) => JSON.parse(deps.az.run([...args, '--body', `@${file}`]) || 'null') as T,
+    async (file) => JSON.parse((await deps.az.run([...args, '--body', `@${file}`])) || 'null') as T,
   );
 };
 

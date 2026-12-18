@@ -1,4 +1,5 @@
 import { usageError } from '../shared/errors';
+import { RateLimitedError, retryAfterMs, withRateLimitRetry } from '../shared/skill-commons';
 
 import type { Deps, HttpResponse } from './ports';
 
@@ -152,7 +153,7 @@ const messageFor = (
     return 'OpenAlex budget exhausted for today; store a free API key with `make setup-secrets` or retry after the reset';
   }
   if (status === 'rate-limited') {
-    return 'OpenAlex rate limit hit (HTTP 429) with budget left; wait a few seconds and retry once';
+    return 'OpenAlex rate limit hit (HTTP 429) with budget left; retried once already, ask the user whether to wait longer';
   }
   return (apiMessage ?? `HTTP ${code}`).slice(0, 500);
 };
@@ -164,16 +165,38 @@ export const callApi = async (
 ): Promise<ApiResult> => {
   const apiKey = deps.key.apiKey();
   const url = buildUrl(validateBaseUrl(deps.baseUrl), path, params, apiKey);
-  const response = await deps.http.get(url);
-  const body = parseBody(response);
-  const budget = parseBudget(response.headers, apiKey !== undefined);
-  const status = statusFor(response.status, budget);
-  return {
-    status,
-    budget,
-    data: status === 'ok' ? body : undefined,
-    message: messageFor(status, response.status, body),
+  const build = (response: HttpResponse): ApiResult => {
+    const body = parseBody(response);
+    const budget = parseBudget(response.headers, apiKey !== undefined);
+    const status = statusFor(response.status, budget);
+    return {
+      status,
+      budget,
+      data: status === 'ok' ? body : undefined,
+      message: messageFor(status, response.status, body),
+    };
   };
+  // A short rate limit waits Retry-After (5 s when absent) and retries once (agentme-edr-129).
+  let last: ApiResult | undefined;
+  try {
+    return await withRateLimitRetry(
+      async () => {
+        const response = await deps.http.get(url);
+        last = build(response);
+        return { response, result: last };
+      },
+      ({ response, result }) =>
+        result.status === 'rate-limited'
+          ? retryAfterMs(response.headers['retry-after'], deps.clock.now())
+          : undefined,
+      deps.clock,
+    ).then(({ result }) => result);
+  } catch (error) {
+    if (error instanceof RateLimitedError && last !== undefined) {
+      return { ...last, message: `OpenAlex ${error.message}` };
+    }
+    throw error;
+  }
 };
 
 // ok and not-found are normal outcomes; invalid queries are caller errors; the rest are failures.

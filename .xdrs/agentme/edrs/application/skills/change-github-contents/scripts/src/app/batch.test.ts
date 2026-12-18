@@ -25,11 +25,11 @@ describe('requireFields', () => {
 });
 
 describe('runBatch', () => {
-  it('isolates failures, keeps the index and surfaces the gh stderr', () => {
+  it('isolates failures, keeps the index and surfaces the gh stderr', async () => {
     const world = createWorld();
-    const results = runBatch(
+    const results = await runBatch(
       [{ commentId: 'c/1' }, { ok: true }, {}],
-      (item) => {
+      async (item) => {
         if (item['commentId']) throw Object.assign(new Error('x'), { stderr: 'HTTP 403\n' });
         if (item['ok']) return { status: 'verified' };
         throw new Error('plain');
@@ -45,11 +45,13 @@ describe('runBatch', () => {
 });
 
 describe('runBatchCommand', () => {
-  it('returns 0 for success and an empty batch, and 1 when any item failed', () => {
+  it('returns 0 for success and an empty batch, and 1 when any item failed', async () => {
     const empty = createWorld({ input: '[]' });
-    expect(runBatchCommand([], () => ({ status: 'verified' }), empty.deps)).toBe(0);
+    expect(await runBatchCommand([], async () => ({ status: 'verified' }), empty.deps)).toBe(0);
     expect(empty.stdout.join('').trim()).toBe('[]');
     const failing = createWorld({ input: '[{}]' });
-    expect(runBatchCommand([], () => ({ status: 'error', error: 'e' }), failing.deps)).toBe(1);
+    expect(
+      await runBatchCommand([], async () => ({ status: 'error', error: 'e' }), failing.deps),
+    ).toBe(1);
   });
 });

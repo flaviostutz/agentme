@@ -2,39 +2,36 @@ SHELL := /bin/bash
 MISE := mise exec --
 TSX := npx -y tsx@4.23.15
 
-# Bundling dependencies per _core-adr-policy-021 (skill-bundling): skills activated in prose.
-DEPS := ../open-browser-playwright
-BUILD := dist/get-web-contents
+SCRIPT_DEPS := ../skill-commons
 
-.PHONY: build lint test clean
+# Guard of agentme-edr-005 rule 03: the sibling library exists and only shared/<dep>.ts imports it.
+check-script-deps:
+	@for d in $(SCRIPT_DEPS); do \
+		n=$$(basename $$d); \
+		[ -f $$d/scripts/src/index.ts ] || { echo "missing script dependency $$d"; exit 1; }; \
+		[ ! -f $$d/Makefile ] || ! grep -q '^SCRIPT_DEPS *:= *[^ ]' $$d/Makefile || { echo "$$d must not declare SCRIPT_DEPS"; exit 1; }; \
+		grep -q "$$n/scripts/src/index'" scripts/src/shared/$$n.ts || { echo "scripts/src/shared/$$n.ts must import $$n/scripts/src/index"; exit 1; }; \
+		if grep -rl "$$n/scripts" scripts/src --include='*.ts' | grep -v "scripts/src/shared/$$n.ts"; then \
+			echo "only scripts/src/shared/$$n.ts may import $$n"; exit 1; \
+		fi; \
+	done
+
+lint test: check-script-deps
+
+.PHONY: build lint test clean check-script-deps
 
 build: clean
-	@echo ">>> .xdrs/agentme/edrs/application/skills/get-web-contents: $@"
-	mkdir -p $(BUILD)/scripts
-	cp SKILL.md $(BUILD)/
-	cd scripts && find src -name '*.ts' ! -name '*.test.ts' ! -name '*_mock.ts' -exec sh -c 'mkdir -p ../$(BUILD)/scripts/$$(dirname {}) && cp {} ../$(BUILD)/scripts/{}' \;
-	@for d in $(DEPS); do \
-		name=$$(basename $$d); \
-		mkdir -p $(BUILD)/dist/$$name; \
-		if [ -f $$d/Makefile ]; then \
-			$(MAKE) -C $$d build; \
-			cp -R $$d/dist/$$name/. $(BUILD)/dist/$$name/; \
-		else \
-			cp $$d/SKILL.md $(BUILD)/dist/$$name/; \
-		fi; \
-		sed -i.bak "s#$$d/SKILL.md#dist/$$name/SKILL.md#g" $(BUILD)/SKILL.md && rm -f $(BUILD)/SKILL.md.bak; \
-	done
-	cd $(BUILD) && zip -rq ../get-web-contents.zip .
+	@echo ">>> .xdrs/agentme/edrs/application/skills/get-web-contents: not bundled (agentme-edr-005 rule 08), nothing to build"
 
 lint:
 	@echo ">>> .xdrs/agentme/edrs/application/skills/get-web-contents: $@"
 	$(MAKE) -C scripts lint
 
-test: build
+test:
 	@echo ">>> .xdrs/agentme/edrs/application/skills/get-web-contents: $@"
 	$(MAKE) -C scripts test
-	@$(MISE) $(TSX) $(BUILD)/scripts/src/adapters/cli/page-get.ts > /dev/null 2>&1; rc=$$?; \
-		if [ $$rc -ne 2 ]; then echo "bundled runner: expected exit 2, got $$rc"; exit 1; fi
+	@$(MISE) $(TSX) scripts/src/adapters/cli/page-get.ts > /dev/null 2>&1; rc=$$?; \
+		if [ $$rc -ne 2 ]; then echo "runner: expected exit 2, got $$rc"; exit 1; fi
 
 clean:
 	@echo ">>> .xdrs/agentme/edrs/application/skills/get-web-contents: $@"

@@ -1,3 +1,5 @@
+import type { Clock, Throttle } from '../shared/skill-commons';
+
 export type Output = {
   out: (text: string) => void;
   err: (text: string) => void;
@@ -22,6 +24,9 @@ export type KeyPort = {
 
 export type Deps = {
   http: HttpPort;
+  // Fair-use throttle (agentme-edr-129); the http connector waits on it before each request.
+  throttle: Throttle;
+  clock: Clock;
   key: KeyPort;
   output: Output;
   baseUrl: string;

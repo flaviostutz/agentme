@@ -42,6 +42,8 @@ Agents MUST attempt the following approaches in order, stopping at the first tha
 
 When a higher-priority approach fails, the failure reason MUST be stated before trying the next one.
 
+Every request sent to an external server under these approaches MUST follow the fair-use cap of [agentme-edr-129](129-external-request-fair-use.md) (2 requests per second per host, relaxed only when the user asks).
+
 #### 02-api-credential-handling
 
 API credentials MUST be stored and retrieved using the native OS keychain per [agentme-edr-124](124-secrets-management.md). Agents MUST NOT hardcode, log, print or persist credentials. When a credential is absent, agents MUST ask the user to store it via the `setup-secrets` Makefile target before proceeding.
@@ -77,7 +79,7 @@ Well-known flows MUST be implemented as TypeScript (or Python) scripts per [agen
 
 - print JSON to stdout, and allow overriding the CLI binary through an environment variable (e.g. `GH_BIN`, `AZ_BIN`);
 - run CLIs with argument arrays (`execFile`/`spawn`), never through a shell;
-- keep testable logic in the skill's own modules under `scripts/src/`, copied per skill with only what that skill uses.
+- keep testable logic in the skill's own modules under `scripts/src/`; code shared with other skills comes from a library skill per [agentme-edr-005](../principles/005-skill-scripts-and-composition.md) rule 02 (for example `skill-commons`), and other helpers are copied per skill with only what that skill uses.
 
 A flow that is a single CLI call with no output parsing MAY stay a code block in `SKILL.md`. A flow that needs subjective judgment or drives a UI prone to change MAY stay in prose.
 
@@ -135,5 +137,6 @@ Document the chosen integration approach (rule 01) in each skill's frontmatter d
 
 - [agentme-edr-005](../principles/005-skill-scripts-and-composition.md) - skill composition through prose activation
 - [agentme-edr-128](128-browser-automation-foundation.md) - browser automation foundation
+- [agentme-edr-129](129-external-request-fair-use.md) - fair-use cap on external requests
 - [agentme-edr-124](124-secrets-management.md) - secrets management
 - [agentme-edr-003](../principles/003-hitl-question-content.md) - HITL question content

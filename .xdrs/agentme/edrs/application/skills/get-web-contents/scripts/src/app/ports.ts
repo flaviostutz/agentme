@@ -1,3 +1,5 @@
+import type { Throttle } from '../shared/skill-commons';
+
 export type Output = {
   out: (text: string) => void;
   err: (text: string) => void;
@@ -22,6 +24,8 @@ export type DnsPort = {
 };
 
 export type Deps = {
+  // Fair-use throttle (agentme-edr-129); the http connector waits on it before each request.
+  throttle: Throttle;
   http: HttpPort;
   dns: DnsPort;
   output: Output;

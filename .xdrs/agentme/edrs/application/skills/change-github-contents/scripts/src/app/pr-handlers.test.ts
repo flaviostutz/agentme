@@ -1,7 +1,7 @@
 import { findRootId } from './comments';
 import { parseIssueUrl, parsePrUrl, parseRepoUrl } from './urls';
 import { prCommentCreate, prCommentReply, prThreadResolve } from './pr-handlers';
-import { createWorld } from './world_mock';
+import { createWorld, field } from './world_mock';
 
 const PR = 'https://github.com/acme/widgets/pull/7';
 
@@ -59,9 +59,9 @@ describe('findRootId', () => {
 });
 
 describe('prCommentReply', () => {
-  it('posts a review reply to the root and verifies it', () => {
+  it('posts a review reply to the root and verifies it', async () => {
     const world = createWorld({ reviewComments: [{ id: 1 }, { id: 2, in_reply_to_id: 1 }] });
-    const result = prCommentReply(
+    const result = await prCommentReply(
       { prUrl: PR, commentId: 'review-comment/2', body: 'Done' },
       world.deps,
     );
@@ -70,12 +70,12 @@ describe('prCommentReply', () => {
     expect(world.reviewComments.at(-1)?.in_reply_to_id).toBe(1);
   });
 
-  it('skips an identical existing reply', () => {
+  it('skips an identical existing reply', async () => {
     const world = createWorld({
       reviewComments: [{ id: 1 }, { id: 2, in_reply_to_id: 1, body: 'Done', html_url: 'u2' }],
     });
     expect(
-      prCommentReply({ prUrl: PR, commentId: 'review-comment/1', body: 'Done' }, world.deps),
+      await prCommentReply({ prUrl: PR, commentId: 'review-comment/1', body: 'Done' }, world.deps),
     ).toEqual({
       commentId: 'review-comment/1',
       status: 'already-present',
@@ -84,30 +84,31 @@ describe('prCommentReply', () => {
     expect(world.calls.some((call) => call.includes('POST'))).toBe(false);
   });
 
-  it('routes issue comments and review summaries to issue comments', () => {
+  it('routes issue comments and review summaries to issue comments', async () => {
     const world = createWorld();
-    expect(
-      prCommentReply({ prUrl: PR, commentId: 'review-summary/9', body: 'Thanks' }, world.deps)
-        .status,
-    ).toBe('verified');
+    const result = await prCommentReply(
+      { prUrl: PR, commentId: 'review-summary/9', body: 'Thanks' },
+      world.deps,
+    );
+    expect(result.status).toBe('verified');
     expect(world.issueComments).toHaveLength(1);
   });
 
-  it('validates the comment id and fields', () => {
+  it('validates the comment id and fields', async () => {
     const world = createWorld();
-    expect(() =>
+    await expect(
       prCommentReply({ prUrl: PR, commentId: 'thread-comment/1', body: 'x' }, world.deps),
-    ).toThrow(/kind/);
-    expect(() => prCommentReply({ prUrl: PR, commentId: 'issue-comment/1' }, world.deps)).toThrow(
-      /body/,
-    );
+    ).rejects.toThrow(/kind/);
+    await expect(
+      prCommentReply({ prUrl: PR, commentId: 'issue-comment/1' }, world.deps),
+    ).rejects.toThrow(/body/);
   });
 });
 
 describe('prCommentCreate', () => {
-  it('posts once and reports error when read-back misses the write', () => {
+  it('posts once and reports error when read-back misses the write', async () => {
     const world = createWorld({ dropWrites: true });
-    const result = prCommentCreate({ prUrl: PR, body: 'hello' }, world.deps);
+    const result = await prCommentCreate({ prUrl: PR, body: 'hello' }, world.deps);
     expect(result.status).toBe('error');
     expect(result['error']).toMatch(/read-back/);
   });
@@ -121,27 +122,36 @@ describe('prThreadResolve', () => {
     ],
   });
 
-  it('resolves, skips resolved and rejects non-review kinds', () => {
+  it('resolves, skips resolved and rejects non-review kinds', async () => {
     const world = createWorld(threads());
-    expect(prThreadResolve({ prUrl: PR, commentId: 'review-comment/6' }, world.deps).status).toBe(
-      'verified',
-    );
+    expect(
+      await field(
+        prThreadResolve({ prUrl: PR, commentId: 'review-comment/6' }, world.deps),
+        'status',
+      ),
+    ).toBe('verified');
     expect(world.threads[1]?.isResolved).toBe(true);
-    expect(prThreadResolve({ prUrl: PR, commentId: 'review-comment/5' }, world.deps).status).toBe(
-      'already-present',
-    );
-    expect(() => prThreadResolve({ prUrl: PR, commentId: 'issue-comment/5' }, world.deps)).toThrow(
-      /only review-comment/,
-    );
-    expect(() =>
+    expect(
+      await field(
+        prThreadResolve({ prUrl: PR, commentId: 'review-comment/5' }, world.deps),
+        'status',
+      ),
+    ).toBe('already-present');
+    await expect(
+      prThreadResolve({ prUrl: PR, commentId: 'issue-comment/5' }, world.deps),
+    ).rejects.toThrow(/only review-comment/);
+    await expect(
       prThreadResolve({ prUrl: PR, commentId: 'review-comment/77' }, world.deps),
-    ).toThrow(/no review thread/);
+    ).rejects.toThrow(/no review thread/);
   });
 
-  it('reports error when the thread stays unresolved', () => {
+  it('reports error when the thread stays unresolved', async () => {
     const world = createWorld({ ...threads(), dropWrites: true });
-    expect(prThreadResolve({ prUrl: PR, commentId: 'review-comment/1' }, world.deps).status).toBe(
-      'error',
-    );
+    expect(
+      await field(
+        prThreadResolve({ prUrl: PR, commentId: 'review-comment/1' }, world.deps),
+        'status',
+      ),
+    ).toBe('error');
   });
 });

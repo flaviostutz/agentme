@@ -1,3 +1,5 @@
+import type { Throttle } from '../shared/skill-commons';
+
 import type { PageCall } from './page-call';
 import type { BrowserPort, Deps, RunState } from './ports';
 
@@ -83,4 +85,13 @@ export const createWorld = (options: Options = {}): World => {
     },
   };
   return world;
+};
+
+export const noThrottle: Throttle = {
+  wait: async (): Promise<void> => {
+    // Never delays.
+  },
+  setMaxRps: (): void => {
+    // Never delays.
+  },
 };

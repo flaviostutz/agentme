@@ -161,10 +161,18 @@ export const createWorld = (options: Options = {}): World => {
     return result;
   };
   world.deps = {
-    az: { run },
+    throttle: {
+      wait: async (): Promise<void> => {
+        // The mock throttle never delays.
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
+      },
+    },
+    az: { run: async (args): Promise<string> => run(args) },
     input: { read: (): string => options.input ?? '[]' },
     bodyFile: {
-      withFile: (content, use): ReturnType<typeof use> => {
+      withFile: async (content, use): ReturnType<typeof use> => {
         const file = `body-${files.size}.json`;
         files.set(file, content);
         return use(file);
@@ -184,4 +192,13 @@ export const createWorld = (options: Options = {}): World => {
     },
   };
   return world;
+};
+
+// Reads one field of an async handler result without awaiting inside an expression.
+export const field = async (
+  call: Promise<Record<string, unknown>>,
+  name: string,
+): Promise<unknown> => {
+  const result = await call;
+  return result[name];
 };

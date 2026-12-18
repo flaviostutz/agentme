@@ -22,6 +22,10 @@ npx -y tsx@4.23.15 src/adapters/cli/budget-get.ts
 
 Environment: `OPENALEX_NO_KEY=1` forces keyless mode, `OPENALEX_KEYCHAIN_BIN` replaces the keychain CLI and `OPENALEX_BASE_URL` points to a local test server.
 
+## Fair use
+
+Every request waits on the per-host throttle from the `skill-commons` library skill (at most 2 requests per second per host, one at a time, per [agentme-edr-129](../../../129-external-request-fair-use.md)). The skill imports it only through `src/shared/skill-commons.ts` (`SCRIPT_DEPS` in the `Makefile`, per [agentme-edr-005](../../../../principles/005-skill-scripts-and-composition.md) rule 02); change it only through that policy. Add `--max-rps <n>` to any command to raise the rate for one run, only when the user asked for it; an invalid value exits with code 2. `rate-limit` of the same library waits `Retry-After` (5 s when absent) and retries a short rate limit once.
+
 ## Development
 
 - `make lint` runs `tsc --noEmit` and ESLint with zero warnings

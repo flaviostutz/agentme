@@ -1,26 +1,37 @@
 SHELL := /bin/bash
 MISE := mise exec --
-BUILD := dist/get-github-contents
 TSX := npx -y tsx@4.23.15
 
-.PHONY: build lint test clean
+SCRIPT_DEPS := ../skill-commons
+
+# Guard of agentme-edr-005 rule 03: the sibling library exists and only shared/<dep>.ts imports it.
+check-script-deps:
+	@for d in $(SCRIPT_DEPS); do \
+		n=$$(basename $$d); \
+		[ -f $$d/scripts/src/index.ts ] || { echo "missing script dependency $$d"; exit 1; }; \
+		[ ! -f $$d/Makefile ] || ! grep -q '^SCRIPT_DEPS *:= *[^ ]' $$d/Makefile || { echo "$$d must not declare SCRIPT_DEPS"; exit 1; }; \
+		grep -q "$$n/scripts/src/index'" scripts/src/shared/$$n.ts || { echo "scripts/src/shared/$$n.ts must import $$n/scripts/src/index"; exit 1; }; \
+		if grep -rl "$$n/scripts" scripts/src --include='*.ts' | grep -v "scripts/src/shared/$$n.ts"; then \
+			echo "only scripts/src/shared/$$n.ts may import $$n"; exit 1; \
+		fi; \
+	done
+
+lint test: check-script-deps
+
+.PHONY: build lint test clean check-script-deps
 
 build: clean
-	@echo ">>> .xdrs/agentme/edrs/application/skills/get-github-contents: $@"
-	mkdir -p $(BUILD)/scripts
-	cp SKILL.md $(BUILD)/
-	cd scripts && find src -name '*.ts' ! -name '*.test.ts' ! -name '*_mock.ts' -exec sh -c 'mkdir -p ../$(BUILD)/scripts/$$(dirname {}) && cp {} ../$(BUILD)/scripts/{}' \;
-	cd $(BUILD) && zip -rq ../get-github-contents.zip .
+	@echo ">>> .xdrs/agentme/edrs/application/skills/get-github-contents: not bundled (agentme-edr-005 rule 08), nothing to build"
 
 lint:
 	@echo ">>> .xdrs/agentme/edrs/application/skills/get-github-contents: $@"
 	$(MAKE) -C scripts lint
 
-test: build
+test:
 	@echo ">>> .xdrs/agentme/edrs/application/skills/get-github-contents: $@"
 	$(MAKE) -C scripts test
-	@$(MISE) $(TSX) $(BUILD)/scripts/src/adapters/cli/pr-comments-list.ts > /dev/null 2>&1; rc=$$?; \
-		if [ $$rc -ne 2 ]; then echo "bundled runner: expected exit 2, got $$rc"; exit 1; fi
+	@$(MISE) $(TSX) scripts/src/adapters/cli/pr-comments-list.ts > /dev/null 2>&1; rc=$$?; \
+		if [ $$rc -ne 2 ]; then echo "runner: expected exit 2, got $$rc"; exit 1; fi
 
 clean:
 	@echo ">>> .xdrs/agentme/edrs/application/skills/get-github-contents: $@"

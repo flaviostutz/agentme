@@ -1,16 +1,21 @@
 import type { Deps } from '../../app/ports';
-import { ExitError } from '../../shared/errors';
+import { ExitError, usageError } from '../../shared/errors';
+import { createThrottle, extractMaxRps } from '../../shared/skill-commons';
 import { createGh } from '../connectors/gh/gh';
 import { inputConnector } from '../connectors/input/input';
 
-export const defaultDeps = (): Deps => ({
-  gh: createGh(process.env),
-  input: inputConnector,
-  output: {
-    out: (text) => process.stdout.write(text),
-    err: (text) => process.stderr.write(text),
-  },
-});
+export const defaultDeps = (): Deps => {
+  const throttle = createThrottle();
+  return {
+    throttle,
+    gh: createGh(process.env, throttle),
+    input: inputConnector,
+    output: {
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    },
+  };
+};
 
 const failureText = (error: unknown): string => {
   const { stderr } = error as { stderr?: string };
@@ -24,7 +29,10 @@ export const runCli = async (
   deps: Deps,
 ): Promise<number> => {
   try {
-    return await command(argv, deps);
+    // --max-rps is only passed when the user asked for a faster rate in this task (agentme-edr-129).
+    const { maxRps, rest } = extractMaxRps(argv, usageError);
+    if (maxRps !== undefined) deps.throttle.setMaxRps(maxRps);
+    return await command(rest, deps);
   } catch (error) {
     deps.output.err(`Error: ${failureText(error)}\n`);
     return error instanceof ExitError ? error.code : 1;

@@ -6,7 +6,7 @@ import { defaultDeps, runCli } from './deps';
 
 const main = async (): Promise<void> => {
   process.exitCode = await runCli(
-    (argv, deps) => runBatchCommand(argv, issueUpdate, deps),
+    async (argv, deps) => runBatchCommand(argv, issueUpdate, deps),
     process.argv.slice(2),
     defaultDeps(),
   );

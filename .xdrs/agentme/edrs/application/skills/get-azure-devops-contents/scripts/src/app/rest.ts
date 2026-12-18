@@ -16,5 +16,11 @@ export const restArgs = (method: 'GET', uri: string, version: string): string[] 
   ];
 };
 
-export const restGet = <T>(az: AzPort, uri: string, version = API_VERSION): T =>
-  JSON.parse(az.run(restArgs('GET', uri, version))) as T;
+export const restGet = async <T>(az: AzPort, uri: string, version = API_VERSION): Promise<T> =>
+  JSON.parse(await az.run(restArgs('GET', uri, version))) as T;
+
+// Reads a `{ value: [...] }` list response; a missing value is an empty list.
+export const restValues = async <T>(az: AzPort, uri: string): Promise<T[]> => {
+  const found = await restGet<{ value?: T[] }>(az, uri);
+  return found.value ?? [];
+};

@@ -39,7 +39,7 @@ export const runWait = async (deps: Deps, opts: WaitOptions): Promise<number> =>
     const check = checkPageOf(opts.ssoCheckUrl);
     const current = opts.ssoCheckUrl ? await pageInfo(cdp, page) : undefined;
     if (current && hostOf(current.url) !== check.host) {
-      await navigate(cdp, page, check.url);
+      await navigate(cdp, page, check.url, deps.throttle);
     }
     const user = await waitForUser(cdp, page, check.host, opts.waitSeconds, deps.clock);
     if (!user) {
@@ -57,6 +57,7 @@ export const runWait = async (deps: Deps, opts: WaitOptions): Promise<number> =>
       opts.url,
       { checkHost: check.host, seconds: opts.ssoWaitSeconds, requireAuth: true },
       deps.clock,
+      deps.throttle,
     );
     const authenticated = !info.onCheckPage && isAuthenticatedPage(info.title, info.url);
     return finish(deps, scratch, state, {

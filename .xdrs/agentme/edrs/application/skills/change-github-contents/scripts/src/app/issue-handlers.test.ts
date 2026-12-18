@@ -1,6 +1,6 @@
 import { issueCommentCreate, issueCreate, issueUpdate } from './issue-handlers';
 import type { FakeIssue } from './world_mock';
-import { createWorld } from './world_mock';
+import { createWorld, field } from './world_mock';
 
 const ISSUE = 'https://github.com/acme/widgets/issues/5';
 const REPO = 'https://github.com/acme/widgets';
@@ -14,29 +14,35 @@ const issue = (extra: Partial<FakeIssue> = {}): FakeIssue => ({
 });
 
 describe('issueCommentCreate', () => {
-  it('posts the comment once and is idempotent', () => {
+  it('posts the comment once and is idempotent', async () => {
     const world = createWorld();
-    expect(issueCommentCreate({ issueUrl: ISSUE, body: 'Original text' }, world.deps).status).toBe(
-      'verified',
-    );
-    expect(issueCommentCreate({ issueUrl: ISSUE, body: 'Original text' }, world.deps).status).toBe(
-      'already-present',
-    );
+    expect(
+      await field(
+        issueCommentCreate({ issueUrl: ISSUE, body: 'Original text' }, world.deps),
+        'status',
+      ),
+    ).toBe('verified');
+    expect(
+      await field(
+        issueCommentCreate({ issueUrl: ISSUE, body: 'Original text' }, world.deps),
+        'status',
+      ),
+    ).toBe('already-present');
     expect(world.issueComments).toHaveLength(1);
     expect(world.calls.some((call) => call.includes('repos/acme/widgets/issues/5/comments'))).toBe(
       true,
     );
   });
 
-  it('rejects PR urls and missing fields', () => {
+  it('rejects PR urls and missing fields', async () => {
     const world = createWorld();
-    expect(() =>
+    await expect(
       issueCommentCreate(
         { issueUrl: 'https://github.com/acme/widgets/pull/5', body: 'x' },
         world.deps,
       ),
-    ).toThrow(/pull request/);
-    expect(() => issueCommentCreate({ issueUrl: ISSUE }, world.deps)).toThrow(/body/);
+    ).rejects.toThrow(/pull request/);
+    await expect(issueCommentCreate({ issueUrl: ISSUE }, world.deps)).rejects.toThrow(/body/);
   });
 });
 
@@ -48,9 +54,9 @@ describe('issueUpdate', () => {
     body: 'New body',
   };
 
-  it('updates title and body and verifies by read-back', () => {
+  it('updates title and body and verifies by read-back', async () => {
     const world = createWorld({ issues: [issue()] });
-    expect(issueUpdate(item, world.deps)).toEqual({
+    expect(await issueUpdate(item, world.deps)).toEqual({
       status: 'verified',
       url: ISSUE,
       updatedAt: '2026-02-01T00:00:00Z',
@@ -58,43 +64,50 @@ describe('issueUpdate', () => {
     expect(world.issues[0]).toMatchObject({ title: 'New title', body: 'New body' });
   });
 
-  it('updates only the given field', () => {
+  it('updates only the given field', async () => {
     const world = createWorld({ issues: [issue()] });
-    expect(issueUpdate({ ...item, title: undefined }, world.deps).status).toBe('verified');
+    expect(await field(issueUpdate({ ...item, title: undefined }, world.deps), 'status')).toBe(
+      'verified',
+    );
     expect(world.issues[0]).toMatchObject({ title: 'Old title', body: 'New body' });
     expect(world.calls.flat().some((value) => value.startsWith('title='))).toBe(false);
   });
 
-  it('refuses a stale issue without writing', () => {
+  it('refuses a stale issue without writing', async () => {
     const world = createWorld({ issues: [issue({ updated_at: '2026-01-05T00:00:00Z' })] });
-    const result = issueUpdate(item, world.deps);
+    const result = await issueUpdate(item, world.deps);
     expect(result.status).toBe('error');
     expect(result['error']).toMatch(/stale/);
     expect(world.calls.some((call) => call.includes('PATCH'))).toBe(false);
   });
 
-  it('returns already-present when the content is identical (line endings ignored)', () => {
+  it('returns already-present when the content is identical (line endings ignored)', async () => {
     const world = createWorld({ issues: [issue({ title: 'New title', body: 'New\r\nbody' })] });
-    expect(issueUpdate({ ...item, body: 'New\nbody' }, world.deps).status).toBe('already-present');
+    expect(await field(issueUpdate({ ...item, body: 'New\nbody' }, world.deps), 'status')).toBe(
+      'already-present',
+    );
     expect(world.calls.some((call) => call.includes('PATCH'))).toBe(false);
   });
 
-  it('reports a failed read-back and write errors', () => {
+  it('reports a failed read-back and write errors', async () => {
     expect(
-      issueUpdate(item, createWorld({ issues: [issue()], dropWrites: true }).deps).status,
+      await field(
+        issueUpdate(item, createWorld({ issues: [issue()], dropWrites: true }).deps),
+        'status',
+      ),
     ).toBe('error');
-    expect(() =>
+    await expect(
       issueUpdate(item, createWorld({ issues: [issue()], failWrites: true }).deps),
-    ).toThrow(/boom/);
+    ).rejects.toThrow(/boom/);
   });
 
-  it('validates the item', () => {
+  it('validates the item', async () => {
     const world = createWorld({ issues: [issue()] });
-    expect(() => issueUpdate({ issueUrl: ISSUE, expectedUpdatedAt: 'x' }, world.deps)).toThrow(
-      /title or body/,
-    );
-    expect(() => issueUpdate({ ...item, title: 3 }, world.deps)).toThrow(/title must be/);
-    expect(() => issueUpdate({ issueUrl: ISSUE, title: 'x' }, world.deps)).toThrow(
+    await expect(
+      issueUpdate({ issueUrl: ISSUE, expectedUpdatedAt: 'x' }, world.deps),
+    ).rejects.toThrow(/title or body/);
+    await expect(issueUpdate({ ...item, title: 3 }, world.deps)).rejects.toThrow(/title must be/);
+    await expect(issueUpdate({ issueUrl: ISSUE, title: 'x' }, world.deps)).rejects.toThrow(
       /expectedUpdatedAt/,
     );
   });
@@ -103,9 +116,9 @@ describe('issueUpdate', () => {
 describe('issueCreate', () => {
   const item = { repoUrl: REPO, title: '[NEEDS REFINING] Export "csv"', body: 'Context' };
 
-  it('creates the issue and verifies it by read-back', () => {
+  it('creates the issue and verifies it by read-back', async () => {
     const world = createWorld();
-    const result = issueCreate(item, world.deps);
+    const result = await issueCreate(item, world.deps);
     expect(result).toMatchObject({ status: 'verified', number: 100 });
     expect(world.issues[0]).toMatchObject({ title: item.title, body: 'Context' });
     const search = world.calls.flat().find((value) => value.startsWith('q=')) ?? '';
@@ -113,22 +126,25 @@ describe('issueCreate', () => {
     expect(search).not.toContain('"');
   });
 
-  it('skips creation when an issue with the same title exists', () => {
+  it('skips creation when an issue with the same title exists', async () => {
     const world = createWorld({
       issues: [issue({ title: item.title }), issue({ number: 6, title: 'PR', pull_request: {} })],
     });
-    expect(issueCreate(item, world.deps)).toMatchObject({ status: 'already-present', number: 5 });
+    expect(await issueCreate(item, world.deps)).toMatchObject({
+      status: 'already-present',
+      number: 5,
+    });
     expect(world.calls.some((call) => call.includes('POST'))).toBe(false);
   });
 
-  it('ignores pull requests with the same title', () => {
+  it('ignores pull requests with the same title', async () => {
     const world = createWorld({ issues: [issue({ title: item.title, pull_request: {} })] });
-    expect(issueCreate(item, world.deps).status).toBe('verified');
+    expect(await field(issueCreate(item, world.deps), 'status')).toBe('verified');
   });
 
-  it('reports a failed read-back', () => {
+  it('reports a failed read-back', async () => {
     const world = createWorld({ dropWrites: true });
-    const result = issueCreate(item, world.deps);
+    const result = await issueCreate(item, world.deps);
     expect(result.status).toBe('error');
   });
 });

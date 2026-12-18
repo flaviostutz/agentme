@@ -9,8 +9,8 @@ description: >
   drives a browser.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-16
+  version: "1.4.0"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -66,6 +66,7 @@ This skill is the only allowed way to open a browser for automation ([agentme-ed
 - Microsoft Edge, signed in for SSO sites
 - Node.js 22+ with `npx`
 - macOS or Linux; Windows is experimental
+- Sibling skill `skill-commons` in the same package (shared throttle); the skill is not bundled
 
 ## Instructions
 
@@ -174,6 +175,10 @@ npx --package=@playwright/cli@latest playwright-cli -s=<session>-attach detach
 
 `tidy` closes the tabs the task opened except the newest one, and keeps tabs that were open before the task. It prints `RESULT: tidied` (or `no-session`). Never run `close` or `Browser.close`: the window stays open until the user closes it.
 
+### Fair use
+
+Every page navigation to an external host (the sign-in check page and the target page, including retries) follows [agentme-edr-129](../../129-external-request-fair-use.md): at most 2 requests per second per host, enforced by the script; calls to the local CDP endpoint are not counted. Run the script once at a time. Add `--max-rps <n>` to the command only when the user asks for a faster rate in the current task, and never on your own; the next task starts at the default again. Skills that attach to the browser and navigate on their own wait at least 500 ms between navigations to the same host.
+
 ## Examples
 
 - "Show me https://example.com" → `SKIP_SSO=true npx -y tsx@4.23.15 scripts/src/adapters/cli/open-browser.ts example https://example.com`; report the `PAGE` line, then `tidy example` and `detach`.
@@ -219,6 +224,7 @@ npx --package=@playwright/cli@latest playwright-cli -s=<session>-attach detach
 
 ## References
 
+- [agentme-edr-129](../../129-external-request-fair-use.md) - fair-use cap of 2 requests per second per host
 - [scripts/src/adapters/cli/open-browser.ts](scripts/src/adapters/cli/open-browser.ts) - opens the browser, checks SSO, waits and tidies tabs
 - [agentme-edr-128](../../128-browser-automation-foundation.md) - browser automation foundation
 - [agentme-edr-127](../../127-external-system-adapter-skills.md) - external system adapter skills

@@ -5,12 +5,12 @@ import path from 'node:path';
 import type { BodyFilePort } from '../../../app/ports';
 
 export const bodyFileConnector: BodyFilePort = {
-  withFile: (content, use) => {
+  withFile: async (content, use) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'change-ado-'));
     try {
       const file = path.join(dir, 'body.json');
       writeFileSync(file, content);
-      return use(file);
+      return await use(file);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

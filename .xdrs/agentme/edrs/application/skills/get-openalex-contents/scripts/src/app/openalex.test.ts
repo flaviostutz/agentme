@@ -109,7 +109,7 @@ describe('callApi', () => {
   it.each([
     [404, 'not-found', /not found/],
     [402, 'budget-exhausted', /setup-secrets/],
-    [429, 'rate-limited', /retry once/],
+    [429, 'rate-limited', /rate-limited again/],
     [400, 'invalid-query', /foo is not a valid field/],
     [500, 'error', /HTTP 500/],
   ])('maps HTTP %p to %p', async (code, status, message) => {
@@ -157,6 +157,36 @@ describe('statusFor on HTTP 429', () => {
     const result = await callApi(world.deps, 'works', {});
     expect(result.status).toBe('rate-limited');
     expect(exitCodeFor(result.status)).toBe(1);
+  });
+});
+
+describe('callApi fair use (agentme-edr-129)', () => {
+  it('waits Retry-After and retries once on a short rate limit (integration)', async () => {
+    const answers = [
+      jsonResponse(429, {}, { 'retry-after': '3' }),
+      jsonResponse(200, { id: 'W1' }),
+    ];
+    const world = createWorld({ http: () => answers.shift() ?? jsonResponse(500, {}) });
+    const result = await callApi(world.deps, 'works/W1', {});
+    expect(result.status).toBe('ok');
+    expect(world.sleeps).toEqual([3000]);
+  });
+
+  it('does not wait when Retry-After is above 60 s (edge case)', async () => {
+    const world = createWorld({ http: () => jsonResponse(429, {}, { 'retry-after': '3600' }) });
+    const result = await callApi(world.deps, 'works/W1', {});
+    expect(result.status).toBe('rate-limited');
+    expect(result.message).toContain('retry after 3600 s');
+    expect(world.sleeps).toEqual([]);
+    expect(world.urls).toHaveLength(1);
+  });
+
+  it('does not retry a budget-exhausted 429 (edge case)', async () => {
+    const world = createWorld({
+      http: () => jsonResponse(429, {}, { 'x-ratelimit-remaining-usd': '0' }),
+    });
+    await callApi(world.deps, 'works/W1', {});
+    expect(world.urls).toHaveLength(1);
   });
 });
 

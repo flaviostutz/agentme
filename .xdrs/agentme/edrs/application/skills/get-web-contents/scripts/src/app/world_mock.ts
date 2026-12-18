@@ -6,6 +6,7 @@ export type World = {
   stderr: string[];
   httpCalls: string[];
   dnsCalls: string[];
+  waits: string[];
 };
 
 type Options = {
@@ -38,8 +39,17 @@ export const createWorld = (options: Options = {}): World => {
     stderr: [],
     httpCalls: [],
     dnsCalls: [],
+    waits: [],
   };
   world.deps = {
+    throttle: {
+      wait: async (target): Promise<void> => {
+        world.waits.push(target);
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
+      },
+    },
     http: {
       get: async (url): Promise<HttpResult> => {
         world.httpCalls.push(url);

@@ -38,28 +38,31 @@ const optionalString = (item: Item, name: string): string | undefined => {
 const workItemApi = (ref: { orgUrl: string; project: string }, id?: number): string =>
   `${ref.orgUrl}/${ref.project}/_apis/wit/workitems${id === undefined ? '' : `/${id}`}`;
 
-const getWorkItem = (deps: Deps, uri: string): WorkItem =>
+const getWorkItem = async (deps: Deps, uri: string): Promise<WorkItem> =>
   rest<WorkItem>(deps, { method: 'GET', uri });
 
 // A work item that cannot be read back counts as a failed write instead of aborting the batch item.
-const readBack = (deps: Deps, uri: string): WorkItem | undefined => {
+const readBack = async (deps: Deps, uri: string): Promise<WorkItem | undefined> => {
   try {
-    return getWorkItem(deps, uri);
+    return await getWorkItem(deps, uri);
   } catch {
     return undefined;
   }
 };
 
-const listComments = (deps: Deps, uri: string): WorkItemComment[] => {
+const listComments = async (deps: Deps, uri: string): Promise<WorkItemComment[]> => {
   const comments: WorkItemComment[] = [];
   let token: string | undefined;
   for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
     const suffix = token === undefined ? '' : `&continuationToken=${encodeURIComponent(token)}`;
-    const response = rest<{ comments?: WorkItemComment[]; continuationToken?: string }>(deps, {
-      method: 'GET',
-      uri: `${uri}?$top=200${suffix}`,
-      version: COMMENTS_API_VERSION,
-    });
+    const response = await rest<{ comments?: WorkItemComment[]; continuationToken?: string }>(
+      deps,
+      {
+        method: 'GET',
+        uri: `${uri}?$top=200${suffix}`,
+        version: COMMENTS_API_VERSION,
+      },
+    );
     comments.push(...(response.comments ?? []));
     token = response.continuationToken;
     if (!token) break;
@@ -67,23 +70,25 @@ const listComments = (deps: Deps, uri: string): WorkItemComment[] => {
   return comments;
 };
 
-export const workItemCommentCreate: Handler = (item, deps) => {
+export const workItemCommentCreate: Handler = async (item, deps) => {
   const { workItemUrl, body } = requireFields(item, ['workItemUrl', 'body']);
   const ref = parseWorkItemUrl(workItemUrl as string);
   const uri = `${workItemApi(ref, ref.id)}/comments`;
   const html = toHtml(deps, body as string);
-  const has = (): boolean =>
-    listComments(deps, uri).some((comment) => plainText(comment.text) === plainText(html));
-  if (has()) return { status: 'already-present', url: ref.webUrl };
-  rest(deps, { method: 'POST', uri, version: COMMENTS_API_VERSION, body: { text: html } });
+  const has = async (): Promise<boolean> => {
+    const comments = await listComments(deps, uri);
+    return comments.some((comment) => plainText(comment.text) === plainText(html));
+  };
+  if (await has()) return { status: 'already-present', url: ref.webUrl };
+  await rest(deps, { method: 'POST', uri, version: COMMENTS_API_VERSION, body: { text: html } });
   // A zero exit from `az rest` is not proof the write persisted; always read back.
-  if (!has())
+  if (!(await has()))
     return { status: 'error', error: 'write exited 0 but the comment is missing on read-back' };
   return { status: 'verified', url: ref.webUrl };
 };
 
 // Updates title and/or body unless the work item changed since it was read (stale guard on rev).
-export const workItemUpdate: Handler = (item, deps) => {
+export const workItemUpdate: Handler = async (item, deps) => {
   const { workItemUrl } = requireFields(item, ['workItemUrl']);
   const expectedRev = Number(item['expectedRev']);
   if (!Number.isInteger(expectedRev))
@@ -99,7 +104,7 @@ export const workItemUpdate: Handler = (item, deps) => {
   const matches = (workItem: WorkItem): boolean =>
     (title === undefined || title === field(workItem, 'System.Title')) &&
     (html === undefined || plainText(html) === plainText(field(workItem, bodyField)));
-  const current = getWorkItem(deps, uri);
+  const current = await getWorkItem(deps, uri);
   if (matches(current)) return { status: 'already-present', url: ref.webUrl, rev: current.rev };
   if (current.rev !== expectedRev) {
     return {
@@ -111,8 +116,8 @@ export const workItemUpdate: Handler = (item, deps) => {
   if (title !== undefined)
     operations.push({ op: 'add', path: '/fields/System.Title', value: title });
   if (html !== undefined) operations.push({ op: 'add', path: `/fields/${bodyField}`, value: html });
-  rest(deps, { method: 'PATCH', uri, body: operations, contentType: JSON_PATCH });
-  const after = getWorkItem(deps, uri);
+  await rest(deps, { method: 'PATCH', uri, body: operations, contentType: JSON_PATCH });
+  const after = await getWorkItem(deps, uri);
   if (!matches(after))
     return { status: 'error', error: 'write exited 0 but the work item differs on read-back' };
   return { status: 'verified', url: ref.webUrl, rev: after.rev };
@@ -121,7 +126,7 @@ export const workItemUpdate: Handler = (item, deps) => {
 const escapeWiql = (text: string): string => text.replaceAll("'", "''");
 
 // Creates a work item unless one with the same type and title exists in the project, then reads it back.
-export const workItemCreate: Handler = (item, deps) => {
+export const workItemCreate: Handler = async (item, deps) => {
   const { workItemUrl, type, title, body } = requireFields(item, [
     'workItemUrl',
     'type',
@@ -134,11 +139,12 @@ export const workItemCreate: Handler = (item, deps) => {
   const project = `${ref.orgUrl}/${ref.project}`;
   const html = toHtml(deps, body as string);
   const query = `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.WorkItemType] = '${escapeWiql(type as string)}' AND [System.Title] = '${escapeWiql(title as string)}'`;
-  const found = rest<{ workItems?: { id: number }[] }>(deps, {
+  const wiql = await rest<{ workItems?: { id: number }[] }>(deps, {
     method: 'POST',
     uri: `${project}/_apis/wit/wiql`,
     body: { query },
-  }).workItems?.[0];
+  });
+  const found = wiql.workItems?.[0];
   const webUrl = (id: number): string => `${project}/_workitems/edit/${id}`;
   if (found) return { status: 'already-present', id: found.id, url: webUrl(found.id) };
   const operations: Record<string, unknown>[] = [
@@ -149,13 +155,13 @@ export const workItemCreate: Handler = (item, deps) => {
     operations.push({ op: 'add', path: '/fields/System.AreaPath', value: areaPath });
   if (iterationPath !== undefined)
     operations.push({ op: 'add', path: '/fields/System.IterationPath', value: iterationPath });
-  const created = rest<WorkItem>(deps, {
+  const created = await rest<WorkItem>(deps, {
     method: 'POST',
     uri: `${project}/_apis/wit/workitems/$${encodeURIComponent(type as string)}`,
     body: operations,
     contentType: JSON_PATCH,
   });
-  const after = readBack(deps, workItemApi(ref, created.id));
+  const after = await readBack(deps, workItemApi(ref, created.id));
   if (
     !after ||
     field(after, 'System.Title') !== title ||

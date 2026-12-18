@@ -1,4 +1,4 @@
-import { createWorld } from '../../app/world_mock';
+import { createWorld, noThrottle } from '../../app/world_mock';
 import { ExitError } from '../../shared/errors';
 
 import { defaultWiring, runCli } from './deps';
@@ -6,12 +6,18 @@ import { defaultWiring, runCli } from './deps';
 describe('runCli', () => {
   it('returns the command exit code', async () => {
     const world = createWorld();
-    expect(await runCli(() => 0, [], { ...world.deps, connect: () => world.deps.browser })).toBe(0);
+    expect(
+      await runCli(() => 0, [], {
+        ...world.deps,
+        throttle: noThrottle,
+        connect: () => world.deps.browser,
+      }),
+    ).toBe(0);
   });
 
   it('maps usage errors to 2 and other failures to 1 and prints the message', async () => {
     const world = createWorld();
-    const wiring = { ...world.deps, connect: () => world.deps.browser };
+    const wiring = { ...world.deps, throttle: noThrottle, connect: () => world.deps.browser };
     expect(
       await runCli(
         () => {
@@ -31,6 +37,38 @@ describe('runCli', () => {
       ),
     ).toBe(1);
     expect(world.stderr.join('')).toBe('Error: bad usage\nError: boom\n');
+  });
+});
+
+describe('runCli --max-rps', () => {
+  it('applies --max-rps to the throttle and hides it from the command (acceptance)', async () => {
+    const world = createWorld();
+    const setMaxRps = jest.fn();
+    const wiring = {
+      ...world.deps,
+      throttle: { ...noThrottle, setMaxRps },
+      connect: () => world.deps.browser,
+    };
+    const seen: string[][] = [];
+    const code = await runCli(
+      (argv) => {
+        seen.push([...argv]);
+        return 0;
+      },
+      ['--query', 'x', '--max-rps', '5'],
+      wiring,
+    );
+    expect(code).toBe(0);
+    expect(setMaxRps).toHaveBeenCalledWith(5);
+    expect(seen).toEqual([['--query', 'x']]);
+  });
+
+  it('exits 2 for an invalid --max-rps (adversarial/invalid)', async () => {
+    const world = createWorld();
+    const command = jest.fn(() => 0);
+    const wiring = { ...world.deps, throttle: noThrottle, connect: () => world.deps.browser };
+    expect(await runCli(command, ['--max-rps', '0'], wiring)).toBe(2);
+    expect(command).not.toHaveBeenCalled();
   });
 });
 

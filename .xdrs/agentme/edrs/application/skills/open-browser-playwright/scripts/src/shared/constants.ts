@@ -47,7 +47,7 @@ export const SINGLETON_FILES = ['SingletonLock', 'SingletonCookie', 'SingletonSo
 
 export const USAGE = [
   'Usage:',
-  '  open-browser <session> <url> [WIDTHxHEIGHT] [--cdp-port=N]',
+  '  open-browser <session> <url> [WIDTHxHEIGHT] [--cdp-port=N] [--max-rps N]',
   '  open-browser wait <session> <url> [seconds]',
   '  open-browser tidy <session>',
 ].join('\n');

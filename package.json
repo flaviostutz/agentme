@@ -11,6 +11,8 @@
     "package.json",
     "bin/filedist.js",
     ".filedist-package.yml",
+    "AGENTS.md",
+    ".xdrs/_core/**",
     ".xdrs/agentme/**",
     "!.xdrs/agentme/**/dist/**",
     "!.xdrs/agentme/**/.cache/**",

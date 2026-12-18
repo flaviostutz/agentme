@@ -1,3 +1,5 @@
+import type { Throttle } from '../shared/skill-commons';
+
 export type Output = {
   out: (text: string) => void;
   err: (text: string) => void;
@@ -5,7 +7,7 @@ export type Output = {
 
 // Outbound connector to the GitHub CLI; returns stdout and throws with the CLI stderr on failure.
 export type GhPort = {
-  run: (args: readonly string[]) => string;
+  run: (args: readonly string[]) => Promise<string>;
 };
 
 export type HttpResult = {
@@ -27,6 +29,8 @@ export type FilesPort = {
 };
 
 export type Deps = {
+  // Fair-use throttle (agentme-edr-129); the gh and http connectors wait on it before each request.
+  throttle: Throttle;
   gh: GhPort;
   http: HttpPort;
   files: FilesPort;

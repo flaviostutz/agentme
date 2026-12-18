@@ -196,7 +196,7 @@ const checkSso = async (
   session: Session,
   check: CheckPage,
 ): Promise<{ session: Session; user: string }> => {
-  await navigate(session.cdp, session.page, check.url);
+  await navigate(session.cdp, session.page, check.url, deps.throttle);
   let user = await waitForUser(
     session.cdp,
     session.page,
@@ -210,7 +210,7 @@ const checkSso = async (
   session.cdp.close();
   await deps.browser.close(session.version, session.state.port);
   const retried = await launchSession(deps, opts, edge, scratch, session.state.port, true);
-  await navigate(retried.cdp, retried.page, check.url);
+  await navigate(retried.cdp, retried.page, check.url, deps.throttle);
   user = await waitForUser(retried.cdp, retried.page, check.host, opts.ssoWaitSeconds, deps.clock);
   return { session: retried, user };
 };
@@ -245,6 +245,7 @@ export const runOpen = async (deps: Deps, opts: OpenOptions): Promise<number> =>
         requireAuth: !opts.skipSso,
       },
       deps.clock,
+      deps.throttle,
     );
     if (session.launched) await closeOtherPages(session.cdp, session.page.targetId);
     if (opts.skipSso) {

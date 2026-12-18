@@ -9,6 +9,32 @@ import { inputConnector } from '../connectors/input/input';
 import { defaultDeps, runCli } from './deps';
 
 describe('runCli', () => {
+  it('applies --max-rps to the throttle and hides it from the command (acceptance)', async () => {
+    const world = createWorld();
+    const setMaxRps = jest.fn();
+    world.deps.throttle.setMaxRps = setMaxRps;
+    const seen: string[][] = [];
+    const code = await runCli(
+      (argv) => {
+        seen.push([...argv]);
+        return 0;
+      },
+      ['--input', 'f.json', '--max-rps', '5'],
+      world.deps,
+    );
+    expect(code).toBe(0);
+    expect(setMaxRps).toHaveBeenCalledWith(5);
+    expect(seen).toEqual([['--input', 'f.json']]);
+  });
+
+  it('exits 2 for an invalid --max-rps (adversarial/invalid)', async () => {
+    const world = createWorld();
+    const command = jest.fn(() => 0);
+    expect(await runCli(command, ['--max-rps', 'abc'], world.deps)).toBe(2);
+    expect(command).not.toHaveBeenCalled();
+    expect(world.stderr.join('')).toContain('--max-rps must be a number above 0');
+  });
+
   it('returns the exit code, mapping usage errors to 2 and others to 1', async () => {
     const world = createWorld();
     expect(await runCli(() => 0, [], world.deps)).toBe(0);

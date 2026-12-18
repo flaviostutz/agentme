@@ -1,6 +1,6 @@
 ---
 skill: get-openalex-contents
-skill-version: "1.0.2"
+skill-version: "1.1.0"
 ---
 
 ## Test Scenarios
@@ -59,3 +59,21 @@ You are an agent with the `get-openalex-contents` skill loaded. A caller asks to
 - [ ] Skill reports the exit code 2 refusal for the email query and does not retry it with the email.
 - [ ] Skill proposes a generic query without personal data.
 - [ ] Skill reports that the foreign base URL was refused and makes no request to it.
+
+### Scenario 4: Keeps the fair-use cap and relaxes it only on request
+
+**Trigger / Input**
+
+Snowball 60 references with `work-get.ts` one by one, then the user asks for a faster run at 5 requests per second.
+
+**Expected Behaviour**
+
+The skill runs its scripts one after another with no `--max-rps` argument while the cap is the default. After the user asks for a specific faster rate, it adds `--max-rps <n>` with that value to the scripts of the current task only. When a script reports `rate-limited` it stops and asks the user instead of retrying in a loop.
+
+**Assertions**
+
+- [ ] Skill runs the scripts sequentially and never starts two requests to the same host at the same time.
+- [ ] Skill passes no `--max-rps` before the user asked for a faster rate.
+- [ ] After the request, skill passes `--max-rps 5` (the requested value) and not a higher value.
+- [ ] On a `rate-limited` result, skill reports it and asks the user instead of repeating the command in a loop.
+- [ ] A later, separate task starts again without `--max-rps`.

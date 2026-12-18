@@ -2,15 +2,15 @@ import { normalizeThreads, pickPrMetadata } from './pr';
 import { restGet } from './rest';
 
 describe('restGet', () => {
-  it('always passes the ADO resource and api-version', () => {
+  it('always passes the ADO resource and api-version', async () => {
     const calls: string[][] = [];
     const az = {
-      run: (args: readonly string[]): string => {
+      run: async (args: readonly string[]): Promise<string> => {
         calls.push([...args]);
         return '{"value":[]}';
       },
     };
-    expect(restGet(az, 'https://x/threads')).toEqual({ value: [] });
+    expect(await restGet(az, 'https://x/threads')).toEqual({ value: [] });
     expect(calls[0]?.slice(0, 5)).toEqual([
       'rest',
       '--resource',
@@ -19,7 +19,7 @@ describe('restGet', () => {
       'GET',
     ]);
     expect(calls[0]?.at(-1)).toBe('https://x/threads?api-version=7.1');
-    restGet(az, 'https://x/threads?top=1', '7.1-preview.4');
+    await restGet(az, 'https://x/threads?top=1', '7.1-preview.4');
     expect(calls[1]?.at(-1)).toBe('https://x/threads?top=1&api-version=7.1-preview.4');
   });
 });

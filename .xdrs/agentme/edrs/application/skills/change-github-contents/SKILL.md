@@ -8,8 +8,8 @@ description: >
   agent or skill needs to write to a GitHub PR or issue.
 metadata:
   author: flaviostutz
-  version: "1.3.1"
-  updated: 2026-10-23
+  version: "1.4.0"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -43,6 +43,9 @@ Mutation contents skill for GitHub pull requests and issues, per
 - Script exits 2 (invalid input)
 - The target PR, issue or comment is ambiguous or does not match the items to write
 - Confidence is too low that the text to write is what the caller approved
+
+### Runtime Requirements
+- Sibling skill `skill-commons` in the same package (shared throttle); the skill is not bundled
 
 ## Instructions
 
@@ -163,6 +166,10 @@ Searches the repository for an issue (not a PR) with exactly the same title firs
 carries `url` and `number`. Labels, assignees and milestones are never set. Any title convention
 (e.g. a prefix) is the caller's choice.
 
+### Fair use
+
+Calls to GitHub follow [agentme-edr-129](../../129-external-request-fair-use.md): at most 2 requests per second per host (`api.github.com`, or `GH_HOST`), one request at a time. The scripts of this skill enforce it for every `gh` call, and items of a batch run one after another. A rate-limited response (HTTP 429 or a rate-limit error) is retried once after `Retry-After` (5 s when absent); a second one, or a `Retry-After` above 60 s, stops the script and is reported so the user decides. Run its scripts one after another, never in parallel. Add `--max-rps <n>` to a script only when the user asks for a faster rate in the current task, and never on your own; the next task starts at the default again.
+
 ## Examples
 
 **Input**: reply "Fixed in abc123" to `review-comment/12` on
@@ -214,6 +221,7 @@ reports both `verified` results.
 
 ## References
 
+- [agentme-edr-129](../../129-external-request-fair-use.md) - fair-use cap of 2 requests per second per host
 - [`get-github-contents`](../get-github-contents/SKILL.md) -- session setup and reads; activated first.
 - [`agentme-edr-127`](../../127-external-system-adapter-skills.md) -- contents skill rules.
 - [`agentme-edr-005`](../../../principles/005-skill-scripts-and-composition.md) -- skill composition.

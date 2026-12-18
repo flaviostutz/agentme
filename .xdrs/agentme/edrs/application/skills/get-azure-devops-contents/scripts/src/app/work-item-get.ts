@@ -46,23 +46,27 @@ const lastNumber = (url: string): number | null => {
   return match ? Number(match[1]) : null;
 };
 
-const projectVisibility = (deps: Deps, orgUrl: string, project: string): string => {
+const projectVisibility = async (deps: Deps, orgUrl: string, project: string): Promise<string> => {
   try {
-    return (
-      restGet<{ visibility?: string }>(deps.az, `${orgUrl}/_apis/projects/${project}`).visibility ??
-      'unknown'
+    const found = await restGet<{ visibility?: string }>(
+      deps.az,
+      `${orgUrl}/_apis/projects/${project}`,
     );
+    return found.visibility ?? 'unknown';
   } catch {
     return 'unknown';
   }
 };
 
-const readComments = (deps: Deps, base: string): NonNullable<CommentsPage['comments']> => {
+const readComments = async (
+  deps: Deps,
+  base: string,
+): Promise<NonNullable<CommentsPage['comments']>> => {
   const all: NonNullable<CommentsPage['comments']> = [];
   let token: string | undefined;
   for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
     const suffix = token ? `&continuationToken=${encodeURIComponent(token)}` : '';
-    const result = restGet<CommentsPage>(
+    const result = await restGet<CommentsPage>(
       deps.az,
       `${base}/comments?$top=200${suffix}`,
       COMMENTS_API_VERSION,
@@ -75,12 +79,12 @@ const readComments = (deps: Deps, base: string): NonNullable<CommentsPage['comme
 };
 
 // Reads one work item with comments, project visibility, downloaded attachments and linked URLs.
-export const runWorkItemGet = (argv: readonly string[], deps: Deps): number => {
+export const runWorkItemGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
   const parsed = parseArgs(argv);
   const ref = parseWorkItemUrl(requireString(parsed, 'work-item-url', USAGE));
   const base = `${ref.orgUrl}/${ref.project}/_apis/wit/workitems/${ref.id}`;
-  const item = restGet<WorkItem>(deps.az, `${base}?$expand=all`);
-  const comments = readComments(deps, base);
+  const item = await restGet<WorkItem>(deps.az, `${base}?$expand=all`);
+  const comments = await readComments(deps, base);
   const { fields } = item;
   const rich = (key: string): { html: string; markdown: string | null } | null => {
     const html = text(fields, key);
@@ -114,7 +118,7 @@ export const runWorkItemGet = (argv: readonly string[], deps: Deps): number => {
       : `.tmp/get-azure-devops-contents/${ref.org}-${ref.id}`;
   const assets = mergeAssets([...related, ...inline]);
   const attachments =
-    parsed['no-download'] === true ? [] : downloadAssets(assets, { dir, org: ref.org }, deps);
+    parsed['no-download'] === true ? [] : await downloadAssets(assets, { dir, org: ref.org }, deps);
   const hyperlinks = relations
     .filter((relation) => relation.rel === 'Hyperlink')
     .map((relation) => relation.url);
@@ -138,7 +142,7 @@ export const runWorkItemGet = (argv: readonly string[], deps: Deps): number => {
     areaPath: text(fields, 'System.AreaPath'),
     iterationPath: text(fields, 'System.IterationPath'),
     parentId: parent ? lastNumber(parent.url) : null,
-    projectVisibility: projectVisibility(deps, ref.orgUrl, ref.project),
+    projectVisibility: await projectVisibility(deps, ref.orgUrl, ref.project),
     description: rich('System.Description'),
     acceptanceCriteria: rich('Microsoft.VSTS.Common.AcceptanceCriteria'),
     reproSteps: rich('Microsoft.VSTS.TCM.ReproSteps'),

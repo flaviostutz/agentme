@@ -8,8 +8,8 @@ description: >
   literature review (papers, citations, state of the art) use perform-literature-review instead.
 metadata:
   author: flaviostutz
-  version: "1.4.2"
-  updated: 2026-12-09
+  version: "1.4.3"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -301,6 +301,7 @@ See [references/research-template.md](references/research-template.md) for the h
 
 ## References
 
+- [`agentme-edr-129`](../../../application/129-external-request-fair-use.md) -- fair-use cap of 2 requests per second per host for the skills this skill activates.
 - [`_core-adr-policy-003`](../../../../../_core/adrs/principles/003-skill-standards.md) — Skill standards
 - [`_core-adr-policy-023`](../../../../../_core/adrs/principles/023-skill-runtime-standards.md) — Skill runtime standards
 - [`agentme-edr-001`](../../001-deferred-work-tracking.md) — Deferred work tracking

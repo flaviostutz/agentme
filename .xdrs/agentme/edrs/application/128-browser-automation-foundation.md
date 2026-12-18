@@ -28,6 +28,7 @@ Any skill or agent that needs a browser, for scraping integrations or for showin
 - SSO mode is the default. `SKIP_SSO=true` MAY be used only for sites known to need no sign-in.
 - A skill from a locked or external scope (e.g. `_core`) that needs a browser MUST run on a browser opened through the foundation. The locked skill MUST NOT be edited to do so.
 - A skill that drives a browser, or activates a contents skill that does, MUST list the foundation in its `## References`.
+- Page navigations to external hosts, by the foundation and by attach sessions, count as requests and MUST follow the fair-use cap of [agentme-edr-129](129-external-request-fair-use.md).
 - A consuming scope MAY replace the foundation only through an explicit policy of its own that names the replacement skill and declares the override in its `## Conflicts` section.
 
 ---
@@ -96,4 +97,5 @@ The foundation is verified by its `SKILL.test.md` per [agentme-edr-017](../princ
 
 - [open-browser-playwright](skills/open-browser-playwright/SKILL.md) - the foundation skill
 - [agentme-edr-127](127-external-system-adapter-skills.md) - external system adapter skills
+- [agentme-edr-129](129-external-request-fair-use.md) - fair-use cap on external requests
 - [agentme-edr-017](../principles/017-skill-testing.md) - skill testing

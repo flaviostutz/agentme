@@ -7,9 +7,10 @@ import { parsePrUrl } from './urls';
 const USAGE = 'pr-comments-list --pr-url <url>';
 
 // Prints every human PR thread comment as one normalized JSON array.
-export const runPrCommentsList = (argv: readonly string[], deps: Deps): number => {
+export const runPrCommentsList = async (argv: readonly string[], deps: Deps): Promise<number> => {
   const { apiBase, webUrl } = parsePrUrl(requireString(parseArgs(argv), 'pr-url', USAGE));
-  const threads = restGet<{ value?: Thread[] }>(deps.az, `${apiBase}/threads`).value ?? [];
+  const page = await restGet<{ value?: Thread[] }>(deps.az, `${apiBase}/threads`);
+  const threads = page.value ?? [];
   deps.output.out(`${JSON.stringify(normalizeThreads(threads, webUrl), null, 2)}\n`);
   return 0;
 };

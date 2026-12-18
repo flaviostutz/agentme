@@ -5,3 +5,13 @@ export const API_VERSION = '7.1';
 export const COMMENTS_API_VERSION = '7.1-preview.4';
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 20;
+export const DEFAULT_RUNS = 20;
+// Each listed run costs one extra timeline request, so the cap bounds the run time under the 2 req/s fair-use cap.
+export const MAX_RUNS = 200;
+export const DEFAULT_SEARCH_LIMIT = 100;
+export const MAX_LOGS = 50;
+export const MAX_LOG_BYTES = 10 * 1024 * 1024;
+export const DEFAULT_RECORDS = 20;
+export const MAX_RECORDS = 200;
+// Size of the single page requested when listing environments (the server paginates through a response header that `az rest` hides).
+export const MAX_ENVIRONMENTS = 1000;

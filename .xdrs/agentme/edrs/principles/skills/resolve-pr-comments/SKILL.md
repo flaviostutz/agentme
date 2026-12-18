@@ -15,8 +15,8 @@ description: >
   to process its comments.
 metadata:
   author: flaviostutz
-  version: "4.8.1"
-  updated: 2026-12-09
+  version: "4.8.2"
+  updated: 2026-12-18
 ---
 
 ## Overview
@@ -709,10 +709,11 @@ mandatory apply confirmation.
 
 ## References
 
+- [`agentme-edr-129`](../../../application/129-external-request-fair-use.md) -- fair use.
 - [`refine-user-story`](../refine-user-story/SKILL.md) -- sibling HITL phase-gate style.
 - [`get-github-contents`](../../../application/skills/get-github-contents/SKILL.md) / [`change-github-contents`](../../../application/skills/change-github-contents/SKILL.md) -- GitHub reads / writes.
 - [`get-azure-devops-contents`](../../../application/skills/get-azure-devops-contents/SKILL.md) / [`change-azure-devops-contents`](../../../application/skills/change-azure-devops-contents/SKILL.md) -- Azure DevOps reads / writes.
-- [`agentme-edr-127`](../../../application/127-external-system-adapter-skills.md) -- external system adapter rules (two-stage confirmation, contents skill purity).
+- [`agentme-edr-127`](../../../application/127-external-system-adapter-skills.md) -- external system adapter rules.
 - [`agentme-edr-005`](../../005-skill-scripts-and-composition.md) -- skill composition.
 - [`agentme-edr-017`](../../017-skill-testing.md) -- skill testing mandate.
 - [`agentme-edr-003`](../../003-hitl-question-content.md) -- HITL question content.

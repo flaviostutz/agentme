@@ -136,7 +136,15 @@ export const createWorld = (options: Options = {}): World => {
     throw new Error(`unexpected gh call: ${args.join(' ')}`);
   };
   world.deps = {
-    gh: { run },
+    throttle: {
+      wait: async (): Promise<void> => {
+        // The mock throttle never delays.
+      },
+      setMaxRps: (): void => {
+        // The mock throttle never delays.
+      },
+    },
+    gh: { run: async (args): Promise<string> => run(args) },
     input: { read: (): string => options.input ?? '[]' },
     output: {
       out: (text): void => {
@@ -148,4 +156,13 @@ export const createWorld = (options: Options = {}): World => {
     },
   };
   return world;
+};
+
+// Reads one field of an async handler result without awaiting inside an expression.
+export const field = async (
+  call: Promise<Record<string, unknown>>,
+  name: string,
+): Promise<unknown> => {
+  const result = await call;
+  return result[name];
 };

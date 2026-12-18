@@ -59,9 +59,9 @@ const standard: Handler = (uri) => {
 };
 
 describe('runWorkItemGet', () => {
-  it('prints the work item with comments, visibility, attachments and links (happy flow)', () => {
+  it('prints the work item with comments, visibility, attachments and links (happy flow)', async () => {
     const world = createWorld({ az: azFor(standard) });
-    expect(runWorkItemGet(['--work-item-url', URL_], world.deps)).toBe(0);
+    expect(await runWorkItemGet(['--work-item-url', URL_], world.deps)).toBe(0);
     const record = JSON.parse(world.stdout.join('')) as Record<string, unknown>;
     expect(record).toMatchObject({
       url: 'https://dev.azure.com/contoso/My%20Project/_workitems/edit/321',
@@ -99,7 +99,7 @@ describe('runWorkItemGet', () => {
     expect(uris[1]).toContain('/comments?$top=200&api-version=7.1-preview.4');
   });
 
-  it('follows comment continuation tokens, honors --no-download and falls back when pandoc is missing', () => {
+  it('follows comment continuation tokens, honors --no-download and falls back when pandoc is missing', async () => {
     let page = 0;
     const world = createWorld({
       markdown: 'missing',
@@ -114,7 +114,7 @@ describe('runWorkItemGet', () => {
         return { id: 5, rev: 1, fields: { 'System.Description': '<p>x</p>' } };
       }),
     });
-    runWorkItemGet(['--work-item-url', URL_, '--no-download'], world.deps);
+    await runWorkItemGet(['--work-item-url', URL_, '--no-download'], world.deps);
     const record = JSON.parse(world.stdout.join('')) as Record<string, unknown>;
     expect(record).toMatchObject({
       projectVisibility: 'unknown',
@@ -133,7 +133,7 @@ describe('runWorkItemGet', () => {
     ).toBe(true);
   });
 
-  it('honors --download-dir and treats a missing visibility as unknown', () => {
+  it('honors --download-dir and treats a missing visibility as unknown', async () => {
     const world = createWorld({
       az: azFor((uri) => {
         if (uri.includes('/comments')) return {};
@@ -141,7 +141,7 @@ describe('runWorkItemGet', () => {
         return { ...workItem, relations: [workItem.relations[0]] };
       }),
     });
-    runWorkItemGet(['--work-item-url', URL_, '--download-dir', '.tmp/z'], world.deps);
+    await runWorkItemGet(['--work-item-url', URL_, '--download-dir', '.tmp/z'], world.deps);
     expect([...world.files.keys()]).toEqual(['.tmp/z/1-shot.png']);
     expect(JSON.parse(world.stdout.join(''))).toMatchObject({
       projectVisibility: 'unknown',
@@ -149,23 +149,23 @@ describe('runWorkItemGet', () => {
     });
   });
 
-  it('rejects pull request, board and missing URLs', () => {
+  it('rejects pull request, board and missing URLs', async () => {
     const world = createWorld();
-    expect(() =>
+    await expect(
       runWorkItemGet(
         ['--work-item-url', 'https://dev.azure.com/contoso/p/_git/r/pullrequest/1'],
         world.deps,
       ),
-    ).toThrow(/pull request URL/);
-    expect(() => runWorkItemGet([], world.deps)).toThrow(/Usage: work-item-get/);
+    ).rejects.toThrow(/pull request URL/);
+    await expect(runWorkItemGet([], world.deps)).rejects.toThrow(/Usage: work-item-get/);
   });
 });
 
 describe('runPrMetadataGet', () => {
-  it('prints metadata read through az repos pr show', () => {
+  it('prints metadata read through az repos pr show', async () => {
     const world = createWorld({ az: () => '{"pullRequestId":5,"title":"t","status":"active"}' });
     expect(
-      runPrMetadataGet(
+      await runPrMetadataGet(
         ['--pr-url', 'https://contoso.visualstudio.com/Widgets/_git/r/pullrequest/5'],
         world.deps,
       ),
@@ -184,20 +184,20 @@ describe('runPrMetadataGet', () => {
     ]);
   });
 
-  it('fails without --pr-url', () => {
-    expect(() => runPrMetadataGet([], createWorld().deps)).toThrow(/Usage/);
+  it('fails without --pr-url', async () => {
+    await expect(runPrMetadataGet([], createWorld().deps)).rejects.toThrow(/Usage/);
   });
 });
 
 describe('runPrCommentsList', () => {
-  it('prints normalized records from the threads endpoint', () => {
+  it('prints normalized records from the threads endpoint', async () => {
     const world = createWorld({
       az: azFor(() => ({
         value: [{ id: 1, status: 'active', comments: [{ id: 1, content: 'hi' }] }],
       })),
     });
     expect(
-      runPrCommentsList(
+      await runPrCommentsList(
         ['--pr-url', 'https://dev.azure.com/contoso/Widgets/_git/r/pullrequest/5'],
         world.deps,
       ),
@@ -207,9 +207,9 @@ describe('runPrCommentsList', () => {
     ]);
   });
 
-  it('tolerates a response without value', () => {
+  it('tolerates a response without value', async () => {
     const world = createWorld({ az: azFor(() => ({})) });
-    runPrCommentsList(
+    await runPrCommentsList(
       ['--pr-url', 'https://dev.azure.com/contoso/Widgets/_git/r/pullrequest/5'],
       world.deps,
     );
