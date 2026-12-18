@@ -11,6 +11,12 @@ export const MAX_RUNS = 200;
 export const DEFAULT_SEARCH_LIMIT = 100;
 export const MAX_LOGS = 50;
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
+export const DEFAULT_EXCERPT_LINES = 200;
+export const MAX_EXCERPT_LINES = 5000;
+export const MAX_REPO_FILE_BYTES = 10 * 1024 * 1024;
+// Tags per page of the refs API; tags-list follows the continuation token for more.
+export const TAGS_PAGE_SIZE = 1000;
+export const MIN_COMMIT_PREFIX = 7;
 export const DEFAULT_RECORDS = 20;
 export const MAX_RECORDS = 200;
 // Size of the single page requested when listing environments (the server paginates through a response header that `az rest` hides).

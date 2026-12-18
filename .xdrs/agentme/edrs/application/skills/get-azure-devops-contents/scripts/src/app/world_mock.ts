@@ -13,6 +13,8 @@ type Options = {
   az?: (args: readonly string[]) => string;
   // Bytes a download writes for a given `--output-file` path (default 4).
   downloadSize?: (path: string) => number | undefined;
+  // Text of a downloaded file (default empty).
+  fileText?: (path: string) => string;
   // Fake converter: undefined models a missing pandoc.
   markdown?: ((html: string) => string | undefined) | 'missing';
 };
@@ -56,6 +58,7 @@ export const createWorld = (options: Options = {}): World => {
         world.files.delete(file);
         world.removed.push(file);
       },
+      readText: (file): string => (options.fileText ? options.fileText(file) : ''),
     },
     markdown: {
       fromHtml: (html): string | undefined => (convert === 'missing' ? undefined : convert(html)),

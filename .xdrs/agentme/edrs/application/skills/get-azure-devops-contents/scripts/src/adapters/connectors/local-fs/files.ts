@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 
 import type { FilesPort } from '../../../app/ports';
 
@@ -16,4 +16,5 @@ export const filesConnector: FilesPort = {
   remove: (file) => {
     rmSync(file, { force: true });
   },
+  readText: (file) => readFileSync(file, 'utf8'),
 };

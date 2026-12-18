@@ -50,6 +50,24 @@ export const defaultDeps = (): Deps => ({
       );
       return files.sort((a, b) => b.mtime - a.mtime).at(0)?.path;
     },
+    newestNamed: async (dir, fileName): Promise<string | undefined> => {
+      const names = await readdir(dir).catch((): string[] => []);
+      const files = await Promise.all(
+        names.map(async (n) => {
+          const path = `${dir}/${n}/${fileName}`;
+          try {
+            const info = await stat(path);
+            return info.isFile() ? { path, mtime: info.mtimeMs } : undefined;
+          } catch {
+            return;
+          }
+        }),
+      );
+      return files
+        .filter((f): f is { path: string; mtime: number } => f !== undefined)
+        .sort((a, b) => b.mtime - a.mtime)
+        .at(0)?.path;
+    },
   },
 });
 

@@ -7,7 +7,7 @@ TypeScript scripts behind the `optimize-skill` skill. They turn a session log in
 Follows [agentme-edr-126](../../../../application/126-pragmatic-hexagonal-architecture.md) layering:
 
 - `src/adapters/cli/` - `analyze.ts` (digest) and `lint-skill.ts` (rules) entry points, plus `deps.ts` with the real file system
-- `src/adapters/harness/` - one adapter per harness log format; `claude-code.ts` converts Claude Code jsonl into the neutral trace
+- `src/adapters/harness/` - one adapter per harness log format; `claude-code.ts` and `copilot.ts` convert Claude Code and Copilot session logs into the neutral trace
 - `src/app/` - trace schema and validation, digest, skill lint and the commands, with every dependency injected
 - `src/shared/` - constants and the `ExitError` type
 - `*_mock.ts` - reusable in-memory world used by the tests
@@ -15,7 +15,7 @@ Follows [agentme-edr-126](../../../../application/126-pragmatic-hexagonal-archit
 ## Usage
 
 ```bash
-npx -y tsx@4.23.15 src/adapters/cli/analyze.ts [--file <session.jsonl> | --trace <trace.json>] [--target <skill>] [--skill-dir <dir>]
+npx -y tsx@4.23.15 src/adapters/cli/analyze.ts [--file <session.jsonl> | --trace <trace.json>] [--harness claude-code|copilot] [--target <skill>] [--skill-dir <dir>]
 npx -y tsx@4.23.15 src/adapters/cli/lint-skill.ts --skill-dir <dir>
 ```
 

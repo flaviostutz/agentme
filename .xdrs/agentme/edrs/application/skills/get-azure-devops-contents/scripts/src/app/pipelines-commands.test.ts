@@ -5,8 +5,10 @@ import { runPipelinesSearch } from './pipelines-search';
 import { runRunApprovalsList } from './run-approvals-list';
 import { runRunGet } from './run-get';
 import { runRunLogsGet } from './run-logs-get';
+import { runRepoFileGet } from './repo-file-get';
 import { runRunTimeline } from './run-timeline';
 import { runRunsList } from './runs-list';
+import { runTagsList } from './tags-list';
 import { createWorld } from './world_mock';
 
 const PROJECT = 'https://dev.azure.com/contoso/Widgets';
@@ -417,6 +419,281 @@ describe('run-timeline', () => {
     const world = createWorld({ az: azFor(() => timeline) });
     await runRunTimeline(['--run-url', RUN_URL, '--stage', 'deployprod'], world.deps);
     expect(json(world).records.map((item: { name: string }) => item.name)).toEqual(['DeployProd']);
+  });
+});
+
+describe('run-timeline table', () => {
+  it('prints one line per task with stage, job, result and log id (matches confirmed example)', async () => {
+    const world = createWorld({ az: azFor(() => timeline) });
+    await runRunTimeline(['--run-url', RUN_URL, '--format', 'table'], world.deps);
+    expect(world.stdout.join('')).toBe(
+      ['STAGE  JOB      STEP      RESULT  LOG', 'Build  Compile  npm test  failed  14', ''].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('rejects an unknown format', async () => {
+    const world = createWorld({ az: azFor(() => timeline) });
+    await expect(
+      runRunTimeline(['--run-url', RUN_URL, '--format', 'xml'], world.deps),
+    ).rejects.toThrow('--format must be one of');
+  });
+});
+
+describe('run-logs-get --step and excerpts', () => {
+  const folder = '.tmp/get-azure-devops-contents/contoso-Widgets-9001';
+  const task = (id: string, name: string, parentId: string, logId?: number) => ({
+    id,
+    parentId,
+    type: 'Task',
+    name,
+    ...(logId === undefined ? {} : { log: { id: logId } }),
+  });
+  const stepTimeline = {
+    records: [
+      { id: 's1', type: 'Stage', name: 'Build', order: 1 },
+      { id: 's2', type: 'Stage', name: 'Deploy', order: 2 },
+      { id: 'j1', parentId: 's1', type: 'Job', name: 'build' },
+      { id: 'j2', parentId: 's2', type: 'Job', name: 'deploy' },
+      task('t1', 'Checkout', 'j1', 12),
+      task('t2', 'Checkout', 'j2', 20),
+      task('t3', 'make deploy', 'j2', 21),
+      task('t4', 'Skipped step', 'j2'),
+    ],
+  };
+  const logText = ['\u001B[31mERROR timeout\u001B[0m', 'ok', 'Error rollback', 'done', ''].join(
+    '\r\n',
+  );
+  const stepAz = (args: readonly string[]): string =>
+    args.join(' ').includes('/timeline') ? JSON.stringify(stepTimeline) : '';
+
+  it('resolves the step, filters case-insensitively and strips ANSI from the excerpt only', async () => {
+    const world = createWorld({ az: stepAz, fileText: () => logText });
+    await runRunLogsGet(
+      ['--run-url', RUN_URL, '--step', 'MAKE DEPLOY', '--grep', 'error', '--tail', '1'],
+      world.deps,
+    );
+    expect(json(world).logs).toEqual([
+      {
+        id: 21,
+        step: 'MAKE DEPLOY',
+        path: `${folder}/log-21.txt`,
+        bytes: 4,
+        matches: 2,
+        truncated: true,
+        excerpt: ['Error rollback'],
+      },
+    ]);
+    expect(world.azCalls[1]?.join(' ')).toContain('/logs/21?');
+  });
+
+  it('caps the excerpt at 200 lines by default and reports the total', async () => {
+    const lines = Array.from({ length: 300 }, (_, index) => `warn ${index}`).join('\n');
+    const world = createWorld({ az: stepAz, fileText: () => lines });
+    await runRunLogsGet(['--run-url', RUN_URL, '--log-ids', '5', '--grep', 'warn'], world.deps);
+    const [log] = json(world).logs;
+    expect(log).toMatchObject({ matches: 300, truncated: true });
+    expect(log.excerpt).toHaveLength(200);
+    expect(log.excerpt[0]).toBe('warn 0');
+  });
+
+  it('keeps the first lines with --max-lines and counts all lines without --grep', async () => {
+    const world = createWorld({ az: stepAz, fileText: () => 'a\nb\nc\n' });
+    await runRunLogsGet(['--run-url', RUN_URL, '--log-ids', '5', '--max-lines', '2'], world.deps);
+    expect(json(world).logs[0]).toMatchObject({ lines: 3, truncated: true, excerpt: ['a', 'b'] });
+  });
+
+  it('lists the candidates when the step name matches several records, without downloading', async () => {
+    const world = createWorld({ az: stepAz });
+    await expect(
+      runRunLogsGet(['--run-url', RUN_URL, '--step', 'Checkout'], world.deps),
+    ).rejects.toThrow('matches 2 records: Build/build log 12; Deploy/deploy log 20');
+    expect(world.azCalls).toHaveLength(1);
+  });
+
+  it('narrows an ambiguous step with --stage', async () => {
+    const world = createWorld({ az: stepAz });
+    await runRunLogsGet(
+      ['--run-url', RUN_URL, '--step', 'Checkout', '--stage', 'build'],
+      world.deps,
+    );
+    expect(json(world).logs).toEqual([
+      { id: 12, step: 'Checkout', path: `${folder}/log-12.txt`, bytes: 4 },
+    ]);
+  });
+
+  it('reports a step without a log as an error entry', async () => {
+    const world = createWorld({ az: stepAz });
+    await runRunLogsGet(['--run-url', RUN_URL, '--step', 'Skipped step'], world.deps);
+    expect(json(world).logs).toEqual([{ step: 'Skipped step', error: 'step has no log' }]);
+  });
+
+  it.each([
+    [['--step', 'Missing'], 'no timeline record named'],
+    [['--step', 'make deploy', '--log-ids', '1'], 'Usage:'],
+    [['--log-ids', '1', '--grep', '('], 'not a valid regular expression'],
+    [['--log-ids', '1', '--tail', '2', '--max-lines', '3'], 'cannot be used together'],
+    [['--log-ids', '1', '--tail', '0'], '--tail must be an integer'],
+  ])('rejects %j', async (extra, message) => {
+    const world = createWorld({ az: stepAz });
+    await expect(runRunLogsGet(['--run-url', RUN_URL, ...extra], world.deps)).rejects.toThrow(
+      message,
+    );
+    expect(world.azCalls.filter((call) => call.join(' ').includes('/logs/'))).toHaveLength(0);
+  });
+});
+
+describe('tags-list', () => {
+  const sha = (char: string): string => char.repeat(40);
+  const pages = (list: Record<string, unknown>[][]) => {
+    let index = 0;
+    return (): string => {
+      const page = list[index] ?? [];
+      index += 1;
+      const next =
+        list[index] === undefined ? {} : { continuation_token: `refs/tags/next-${index}` };
+      return JSON.stringify({ count: page.length, value: page, ...next });
+    };
+  };
+
+  it('peels annotated tags, matches a commit prefix and follows the continuation token', async () => {
+    const world = createWorld({
+      az: pages([
+        [{ name: 'refs/tags/svc-a/1.0.0', objectId: sha('1'), peeledObjectId: sha('a') }],
+        [
+          { name: 'refs/tags/svc-a/1.1.0', objectId: sha('2'), peeledObjectId: sha('b') },
+          { name: 'refs/tags/svc-a/1.2.0', objectId: sha('b') },
+        ],
+      ]),
+    });
+    await runTagsList(
+      ['--repo-url', REPO_URL, '--prefix', 'svc-a/', '--commit', 'bbbbbbb'],
+      world.deps,
+    );
+    expect(json(world)).toMatchObject({
+      repo: 'widgets',
+      prefix: 'svc-a/',
+      pages: 2,
+      truncated: false,
+      count: 2,
+      tags: [
+        { name: 'svc-a/1.1.0', objectId: sha('2'), commit: sha('b'), annotated: true },
+        { name: 'svc-a/1.2.0', objectId: sha('b'), commit: sha('b'), annotated: false },
+      ],
+    });
+    const second = world.azCalls[1]?.join(' ') ?? '';
+    expect(second).toContain(
+      'filter=tags/svc-a/ peelTags=true $top=1000 continuationToken=refs/tags/next-1',
+    );
+    expect(world.azCalls[0]).toEqual(
+      expect.arrayContaining(['project=Widgets', 'repositoryId=widgets']),
+    );
+  });
+
+  it('returns count 0 and exit code 0 when nothing matches', async () => {
+    const world = createWorld({ az: pages([[{ name: 'refs/tags/x', objectId: sha('1') }]]) });
+    expect(await runTagsList(['--repo-url', REPO_URL, '--commit', sha('9')], world.deps)).toBe(0);
+    expect(json(world)).toMatchObject({ count: 0, tags: [], truncated: false });
+  });
+
+  it('flags a truncated listing after the page limit', async () => {
+    const endless = (): string =>
+      JSON.stringify({ count: 0, value: [], continuation_token: 'refs/tags/more' });
+    const world = createWorld({ az: endless });
+    await runTagsList(['--repo-url', REPO_URL, '--prefix', 'x'], world.deps);
+    expect(json(world)).toMatchObject({ pages: 50, truncated: true });
+  });
+
+  it.each([
+    [[], 'pass --prefix or --commit'],
+    [['--commit', 'abc'], '--commit must be 7 to 40'],
+    [['--commit', 'zzzzzzzz'], '--commit must be 7 to 40'],
+  ])('rejects %j', async (extra, message) => {
+    const world = createWorld({ az: () => '{}' });
+    await expect(runTagsList(['--repo-url', REPO_URL, ...extra], world.deps)).rejects.toThrow(
+      message,
+    );
+    expect(world.azCalls).toHaveLength(0);
+  });
+});
+
+describe('repo-file-get', () => {
+  const folder = '.tmp/get-azure-devops-contents/contoso-Widgets-widgets';
+  const fileAz =
+    (failFor: string[] = []) =>
+    (args: readonly string[]): string => {
+      const uri = args[args.indexOf('--uri') + 1] ?? '';
+      if (failFor.some((part) => uri.includes(part))) return failing('404 not found')();
+      return '';
+    };
+
+  it('keeps the repo path under the run folder (default branch)', async () => {
+    const world = createWorld({ az: fileAz() });
+    await runRepoFileGet(['--repo-url', REPO_URL, '--path', '/svc/pipeline-tst.yml'], world.deps);
+    expect(json(world)).toMatchObject({
+      path: 'svc/pipeline-tst.yml',
+      refType: 'default-branch',
+      file: `${folder}/svc/pipeline-tst.yml`,
+      bytes: 4,
+    });
+    expect(world.azCalls[0]?.join(' ')).toContain(
+      'items?path=%2Fsvc%2Fpipeline-tst.yml&download=true',
+    );
+  });
+
+  it('treats 40 hex characters as a commit', async () => {
+    const world = createWorld({ az: fileAz() });
+    await runRepoFileGet(
+      ['--repo-url', REPO_URL, '--path', 'a.md', '--ref', 'a'.repeat(40)],
+      world.deps,
+    );
+    expect(world.azCalls).toHaveLength(1);
+    expect(world.azCalls[0]?.join(' ')).toContain('versionType=commit');
+  });
+
+  it('tries a branch first and then a tag', async () => {
+    const world = createWorld({ az: fileAz(['versionType=branch']) });
+    await runRepoFileGet(
+      ['--repo-url', REPO_URL, '--path', 'a.md', '--ref', 'svc/1.0.0'],
+      world.deps,
+    );
+    expect(json(world)).toMatchObject({ refType: 'tag', ref: 'svc/1.0.0' });
+    expect(world.azCalls).toHaveLength(2);
+    expect(world.removed).toEqual([`${folder}/a.md`]);
+  });
+
+  it('names the repository when no ref can read the file', async () => {
+    const world = createWorld({ az: fileAz(['items?']) });
+    await expect(
+      runRepoFileGet(['--repo-url', REPO_URL, '--path', 'a.md', '--ref', 'nope'], world.deps),
+    ).rejects.toThrow('file not readable in widgets: a.md at nope (404 not found');
+  });
+
+  it('removes a file over 10 MB and fails', async () => {
+    const world = createWorld({ az: fileAz(), downloadSize: () => 11 * 1024 * 1024 });
+    await expect(
+      runRepoFileGet(['--repo-url', REPO_URL, '--path', 'big.bin'], world.deps),
+    ).rejects.toThrow('larger than 10 MB');
+    expect(world.removed).toEqual([`${folder}/big.bin`]);
+  });
+
+  it('fails when the download writes no file', async () => {
+    const world = createWorld({
+      az: fileAz(),
+      downloadSize: (file) => (file.endsWith('never') ? 1 : undefined),
+    });
+    await expect(
+      runRepoFileGet(['--repo-url', REPO_URL, '--path', 'a.md'], world.deps),
+    ).rejects.toThrow('download produced no file');
+  });
+
+  it.each([['../secret'], ['a/../../b'], ['/'], ['']])('rejects path %j', async (value) => {
+    const world = createWorld({ az: fileAz() });
+    await expect(
+      runRepoFileGet(['--repo-url', REPO_URL, '--path', value], world.deps),
+    ).rejects.toThrow();
+    expect(world.azCalls).toHaveLength(0);
   });
 });
 

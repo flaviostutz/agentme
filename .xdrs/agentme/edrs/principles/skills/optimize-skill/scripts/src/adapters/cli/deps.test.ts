@@ -32,6 +32,9 @@ describe('defaultDeps fs', () => {
     expect(await fs.exists(path.join(dir, 'missing'))).toBe(false);
     expect(await fs.newestJsonl(dir)).toBe(path.join(dir, 'new.jsonl'));
     expect(await fs.newestJsonl(path.join(dir, 'missing'))).toBeUndefined();
+    expect(await fs.newestNamed(dir, 'file.txt')).toBe(path.join(dir, 'a/file.txt'));
+    expect(await fs.newestNamed(dir, 'none.txt')).toBeUndefined();
+    expect(await fs.newestNamed(path.join(dir, 'missing'), 'file.txt')).toBeUndefined();
   });
 
   it('writes to process streams through the output port (smoke)', () => {

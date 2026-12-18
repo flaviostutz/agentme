@@ -1,4 +1,5 @@
 import { parseClaudeCode } from '../adapters/harness/claude-code';
+import { parseCopilot } from '../adapters/harness/copilot';
 import { notFoundError, usageError } from '../shared/errors';
 
 import { parseArgs } from './args';
@@ -8,7 +9,7 @@ import { countWords } from './skill-lint';
 import { parseTrace, type Trace } from './trace';
 
 const USAGE =
-  'analyze [--file <session.jsonl> | --trace <neutral-trace.json>] [--harness claude-code] [--target <skill>] [--skill-dir <dir>]';
+  'analyze [--file <session.jsonl> | --trace <neutral-trace.json>] [--harness claude-code|copilot] [--target <skill>] [--skill-dir <dir>]';
 
 const TEST_OR_CONFIG = /(\.test\.|_mock\.|eslint\.config|jest\.config|\.d\.ts$)/;
 const SCRIPT_EXT = /\.(ts|py|sh)$/;
@@ -33,22 +34,42 @@ const readSkillInfo = async (dir: string, deps: Deps): Promise<SkillInfo> => {
   };
 };
 
+const HARNESSES = ['claude-code', 'copilot'];
+
+// Copilot keeps one folder per session, each holding an events.jsonl.
+export const copilotSessionsDir = (home: string): string => `${home}/.copilot/session-state`;
+
+const findLog = async (harness: string, deps: Deps): Promise<{ file?: string; where: string }> =>
+  harness === 'copilot'
+    ? {
+        file: await deps.fs.newestNamed(copilotSessionsDir(deps.home), 'events.jsonl'),
+        where: copilotSessionsDir(deps.home),
+      }
+    : {
+        file: await deps.fs.newestJsonl(claudeProjectDir(deps.home, deps.cwd)),
+        where: claudeProjectDir(deps.home, deps.cwd),
+      };
+
 const loadTrace = async (args: Record<string, string>, deps: Deps): Promise<Trace> => {
   if (args.trace !== undefined) {
     return parseTrace(await deps.fs.readText(args.trace));
   }
-  if ((args.harness ?? 'claude-code') !== 'claude-code') {
+  const harness = args.harness ?? 'claude-code';
+  if (!HARNESSES.includes(harness)) {
     throw usageError(
-      `no packaged adapter for harness "${args.harness}"; write a throwaway adapter that emits the neutral trace and pass it with --trace`,
+      `no packaged adapter for harness "${harness}" (packaged: ${HARNESSES.join(', ')}); write a throwaway adapter that emits the neutral trace and pass it with --trace`,
     );
   }
-  const file = args.file ?? (await deps.fs.newestJsonl(claudeProjectDir(deps.home, deps.cwd)));
+  const found = await findLog(harness, deps);
+  const file = args.file ?? found.file;
   if (file === undefined || !(await deps.fs.exists(file))) {
     throw notFoundError(
-      `no session log found${args.file === undefined ? ` in ${claudeProjectDir(deps.home, deps.cwd)}` : `: ${args.file}`}; pass --file <session.jsonl>`,
+      `no session log found${args.file === undefined ? ` in ${found.where}` : `: ${args.file}`}; pass --file <session.jsonl>`,
     );
   }
-  return parseClaudeCode(deps.fs.lines(file));
+  return harness === 'copilot'
+    ? parseCopilot(deps.fs.lines(file))
+    : parseClaudeCode(deps.fs.lines(file));
 };
 
 export const runAnalyze = async (argv: readonly string[], deps: Deps): Promise<number> => {

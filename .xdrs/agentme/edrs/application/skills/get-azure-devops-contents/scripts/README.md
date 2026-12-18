@@ -22,11 +22,13 @@ npx -y tsx@4.23.15 src/adapters/cli/pipelines-search.ts (--repo-url <url> | --pr
 npx -y tsx@4.23.15 src/adapters/cli/pipeline-get.ts --pipeline-url <url>
 npx -y tsx@4.23.15 src/adapters/cli/runs-list.ts --pipeline-url <url> [--top <1-200>] [--branch <name>] [--result <r>] [--status <s>] [--since <date>]
 npx -y tsx@4.23.15 src/adapters/cli/run-get.ts --run-url <url>
-npx -y tsx@4.23.15 src/adapters/cli/run-timeline.ts --run-url <url> [--stage <name>]
+npx -y tsx@4.23.15 src/adapters/cli/run-timeline.ts --run-url <url> [--stage <name>] [--format json|table]
 npx -y tsx@4.23.15 src/adapters/cli/run-approvals-list.ts --run-url <url>
 npx -y tsx@4.23.15 src/adapters/cli/environments-list.ts --project-url <url> [--name <text>] [--limit <n>]
 npx -y tsx@4.23.15 src/adapters/cli/environment-deployments-list.ts --project-url <url> (--environment <name> | --environment-id <id>) [--top <1-200>]
-npx -y tsx@4.23.15 src/adapters/cli/run-logs-get.ts --run-url <url> --log-ids <id,id,...> [--output-dir <dir>]
+npx -y tsx@4.23.15 src/adapters/cli/run-logs-get.ts --run-url <url> (--log-ids <id,id,...> | --step <name> [--stage <name>]) [--output-dir <dir>] [--grep <regex>] [--tail <n> | --max-lines <n>]
+npx -y tsx@4.23.15 src/adapters/cli/repo-file-get.ts --repo-url <url> --path <repo-file-path> [--ref <branch|tag|sha>]
+npx -y tsx@4.23.15 src/adapters/cli/tags-list.ts --repo-url <url> (--prefix <text> | --commit <sha>)
 ```
 
 ## Fair use

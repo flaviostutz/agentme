@@ -1,4 +1,4 @@
-import { claudeProjectDir, runAnalyze } from './analyze';
+import { claudeProjectDir, copilotSessionsDir, runAnalyze } from './analyze';
 import { resolveDir, runLintSkill } from './lint-skill-cmd';
 import { parseArgs } from './args';
 import { call, trace, turn, world } from './world_mock';
@@ -28,6 +28,22 @@ describe('runAnalyze', () => {
       target: 'demo',
       harness: 'claude-code',
       skill: null,
+    });
+  });
+
+  it('analyses the newest Copilot session of the user home (acceptance)', async () => {
+    const dir = copilotSessionsDir('/home/u');
+    const events = JSON.stringify({
+      type: 'assistant.message',
+      timestamp: '2026-12-19T10:00:00.000Z',
+      data: { toolRequests: [{ toolCallId: 'a', name: 'skill', arguments: { skill: 'demo' } }] },
+    });
+    const w = world({ [`${dir}/s1/events.jsonl`]: events });
+    expect(await runAnalyze(['--harness', 'copilot'], w.deps)).toBe(0);
+    expect(JSON.parse(w.stdout.join(''))).toMatchObject({ target: 'demo', harness: 'copilot' });
+    await expect(runAnalyze(['--harness', 'copilot'], world({}).deps)).rejects.toMatchObject({
+      code: 3,
+      message: expect.stringContaining(dir),
     });
   });
 
@@ -66,8 +82,9 @@ describe('runAnalyze', () => {
   });
 
   it('rejects unsupported harnesses and unknown arguments with exit 2 (adversarial/invalid)', async () => {
-    await expect(runAnalyze(['--harness', 'copilot'], world({}).deps)).rejects.toMatchObject({
+    await expect(runAnalyze(['--harness', 'cursor'], world({}).deps)).rejects.toMatchObject({
       code: 2,
+      message: expect.stringContaining('claude-code, copilot'),
     });
     await expect(runAnalyze(['--nope'], world({}).deps)).rejects.toMatchObject({ code: 2 });
     await expect(runAnalyze(['positional'], world({}).deps)).rejects.toMatchObject({ code: 2 });

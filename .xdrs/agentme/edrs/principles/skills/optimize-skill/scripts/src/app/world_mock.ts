@@ -58,6 +58,13 @@ export const world = (files: Record<string, string>, over: Partial<Deps> = {}): 
           .map((k) => k.slice(dir.length + 1)),
       newestJsonl: async (dir) =>
         Object.keys(files).findLast((k) => k.startsWith(`${dir}/`) && k.endsWith('.jsonl')),
+      newestNamed: async (dir, fileName) =>
+        Object.keys(files).findLast(
+          (k) =>
+            k.startsWith(`${dir}/`) &&
+            k.endsWith(`/${fileName}`) &&
+            k.split('/').length === dir.split('/').length + 2,
+        ),
     },
     ...over,
   };

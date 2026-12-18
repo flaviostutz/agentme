@@ -15,6 +15,7 @@ export type FilesPort = {
   // Size in bytes of an existing file, or undefined when it does not exist.
   size: (file: string) => number | undefined;
   remove: (file: string) => void;
+  readText: (file: string) => string;
 };
 
 // Outbound connector that turns the HTML Azure DevOps stores into markdown; undefined when no converter is installed.

@@ -4,8 +4,8 @@ description: >
   Run right after a skill finishes in this session. Measures that run from the session log and chat, finds wasted tokens, round trips and trigger misses, reviews the skill against skill policies, and hands general fixes to refine-plan-mode.
 metadata:
   author: flaviostutz
-  version: "1.0.0"
-  updated: 2026-12-18
+  version: "1.1.0"
+  updated: 2026-12-19
 ---
 
 ## Overview
@@ -46,7 +46,7 @@ Policies applied: [`_core-adr-policy-003`](../../../../../_core/adrs/principles/
 
 ### Runtime Requirements
 - Node through mise, scripts run with `npx -y tsx@4.23.15`
-- Claude Code logs are read by the packaged adapter; other harnesses need a throwaway adapter
+- Claude Code and Copilot logs are read by packaged adapters; other harnesses need a throwaway adapter
 
 ## Instructions
 
@@ -62,10 +62,10 @@ Evidence has three modes, chosen in step 1. **Measured**: numbers come from the 
    npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/analyze.ts
    ```
 
-   Add `--file <session.jsonl>` for another session (judgement-only categories are then marked "not assessable", the chat is not in context). Add `--target <name>` when the user named the skill.
+   Add `--harness copilot` for a Copilot session (newest `~/.copilot/session-state/<id>/events.jsonl`). Add `--file <session.jsonl>` for another session (judgement-only categories are then marked "not assessable", the chat is not in context). Add `--target <name>` when the user named the skill.
 2. Exit 0: read `target` and `targetCandidates`. When there is more than one candidate, ask which to analyse, recommending the latest. A skill is detected by a `Skill` call or a read of its `SKILL.md`; the script excludes `optimize-skill` and `refine-plan-mode`.
 3. Exit 3 (no log): ask the user for the log path or export. When none exists, use the Qualitative mode and say so in the report.
-4. Exit 2 with "no packaged adapter" (other harness): write a throwaway adapter in the OS temp dir (TypeScript with `tsx`, or Python with `uv`) that reads that harness's log and writes the neutral trace below, run it, then call `analyze.ts --trace <trace.json>`. The script validates the trace and exits 2 with the broken field when it is wrong; fix the adapter and retry. Keep names, sizes and counts only. One turn is one model message; its calls are the batch issued together.
+4. Exit 2 with "no packaged adapter" (a harness other than `claude-code` or `copilot`): write a throwaway adapter in the OS temp dir (TypeScript with `tsx`, or Python with `uv`) that reads that harness's log and writes the neutral trace below, run it, then call `analyze.ts --trace <trace.json>`. The script validates the trace and exits 2 with the broken field when it is wrong; fix the adapter and retry. Keep names, sizes and counts only. One turn is one model message; its calls are the batch issued together.
 
    ```ts
    type Trace = { schemaVersion: 1; harness: string; malformedLines: number;
@@ -135,7 +135,7 @@ Test each fix with: "Would it still help if the next run used different inputs?"
 
 **Example 1**: "That went slowly, optimize the skill you just used." One skill ran. The digest shows 5 consecutive single-read turns and 3 identical failing Bash calls; the report proposes batching the reads (C05, Quick win) and a pre-flight validator (C09, Script candidate), both `general`. After the user approves, `refine-plan-mode` starts.
 
-**Example 2**: "Analyse the last skill in this Copilot session, log is at `~/logs/s.json`." No packaged adapter exists, so a throwaway adapter writes the neutral trace, `analyze.ts --trace` validates it, and the run continues in Adapter mode. The adapter is deleted at the end after offering to package it.
+**Example 2**: "Analyse the last skill in this Cursor session, log is at `~/logs/s.json`." No packaged adapter exists, so a throwaway adapter writes the neutral trace, `analyze.ts --trace` validates it, and the run continues in Adapter mode. The adapter is deleted at the end after offering to package it.
 
 **Example 3**: "Optimize the skill we ran earlier, no logs available." Qualitative mode: findings cite chat turns only, with no counts, and the report says "qualitative" at the top.
 

@@ -3,13 +3,15 @@ import path from 'node:path';
 import { MAX_LOGS, MAX_LOG_BYTES } from '../shared/constants';
 import { usageError } from '../shared/errors';
 
-import { optionalString, parseArgs, requireString } from './args';
-import { errorText } from './pipelines';
+import { optionalString, parseArgs, requireString, type ParsedArgs } from './args';
+import { excerptOf, parseExcerptOptions } from './log-excerpt';
+import { errorText, readTimeline, stageNameOf, type TimelineRecord } from './pipelines';
 import type { Deps } from './ports';
 import { restArgs } from './rest';
-import { parseRunUrl } from './urls';
+import { parseRunUrl, type RunRef } from './urls';
 
-const USAGE = 'run-logs-get --run-url <url> --log-ids <id,id,...> [--output-dir <dir>]';
+const USAGE =
+  'run-logs-get --run-url <url> (--log-ids <id,id,...> | --step <name> [--stage <name>]) [--output-dir <dir>] [--grep <regex>] [--tail <n> | --max-lines <n>]';
 const LOG_ROOT = '.tmp/get-azure-devops-contents';
 
 const parseLogIds = (raw: string): number[] => {
@@ -22,11 +24,55 @@ const parseLogIds = (raw: string): number[] => {
   return ids;
 };
 
-// Downloads the chosen logs of a run (ids come from run-timeline) into a folder under .tmp.
+type Target = { id?: number; step?: string; error?: string };
+
+// Resolves --step to one timeline record; several matches are an error, never a guess.
+const stepTarget = async (
+  parsed: ParsedArgs,
+  ref: RunRef,
+  step: string,
+  deps: Deps,
+): Promise<Target> => {
+  const stage = optionalString(parsed, 'stage')?.toLowerCase();
+  const records = await readTimeline(deps.az, ref, ref.runId);
+  const byId = new Map(records.map((record) => [record.id, record]));
+  const found = records.filter(
+    (record) =>
+      record.name.toLowerCase() === step.toLowerCase() &&
+      (stage === undefined || (stageNameOf(record, byId) ?? '').toLowerCase() === stage),
+  );
+  if (found.length === 0) throw usageError(`no timeline record named "${step}" in this run`);
+  if (found.length > 1) {
+    const list = found.map((record) => describeMatch(record, byId)).join('; ');
+    throw usageError(
+      `step "${step}" matches ${found.length} records: ${list}; narrow with --stage or use --log-ids`,
+    );
+  }
+  const logId = found[0]?.log?.id;
+  return logId === undefined ? { step, error: 'step has no log' } : { id: logId, step };
+};
+
+const describeMatch = (record: TimelineRecord, byId: Map<string, TimelineRecord>): string => {
+  const parent = record.parentId === null ? undefined : byId.get(record.parentId ?? '');
+  const where = [stageNameOf(record, byId), parent?.type === 'Job' ? parent.name : undefined]
+    .filter((part) => part !== undefined)
+    .join('/');
+  return `${where || record.type} log ${record.log?.id ?? 'none'}`;
+};
+
+const targetsOf = async (parsed: ParsedArgs, ref: RunRef, deps: Deps): Promise<Target[]> => {
+  const rawIds = optionalString(parsed, 'log-ids');
+  const step = optionalString(parsed, 'step');
+  if ((rawIds === undefined) === (step === undefined)) throw usageError(`Usage: ${USAGE}`);
+  if (rawIds !== undefined) return parseLogIds(rawIds).map((id) => ({ id }));
+  return [await stepTarget(parsed, ref, step ?? '', deps)];
+};
+
+// Downloads the chosen logs of a run (by id, or by step name) into a folder under .tmp; flags add a filtered excerpt.
 export const runRunLogsGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
   const parsed = parseArgs(argv);
   const ref = parseRunUrl(requireString(parsed, 'run-url', USAGE));
-  const ids = parseLogIds(requireString(parsed, 'log-ids', USAGE));
+  const excerptOptions = parseExcerptOptions(parsed);
   const dir = path.posix.normalize(
     optionalString(parsed, 'output-dir') ??
       `${LOG_ROOT}/${ref.org}-${ref.projectName}-${ref.runId}`,
@@ -35,9 +81,15 @@ export const runRunLogsGet = async (argv: readonly string[], deps: Deps): Promis
   if (!inside || dir.split('/').includes('..')) {
     throw usageError(`--output-dir must be inside ${LOG_ROOT}/`);
   }
+  const targets = await targetsOf(parsed, ref, deps);
   deps.files.mkdirp(dir);
   const logs: unknown[] = [];
-  for (const id of ids) {
+  for (const { id, step, error: targetError } of targets) {
+    const label = step === undefined ? {} : { step };
+    if (id === undefined) {
+      logs.push({ ...label, error: targetError });
+      continue;
+    }
     const file = `${dir}/log-${id}.txt`;
     try {
       await deps.az.run([
@@ -47,15 +99,22 @@ export const runRunLogsGet = async (argv: readonly string[], deps: Deps): Promis
       ]);
       const size = deps.files.size(file);
       if (size === undefined) {
-        logs.push({ id, error: 'download produced no file' });
+        logs.push({ id, ...label, error: 'download produced no file' });
       } else if (size > MAX_LOG_BYTES) {
         deps.files.remove(file);
-        logs.push({ id, error: 'log is larger than 10 MB' });
+        logs.push({ id, ...label, error: 'log is larger than 10 MB' });
       } else {
-        logs.push({ id, path: file, bytes: size });
+        const found = { id, ...label, path: file, bytes: size };
+        if (excerptOptions === undefined) {
+          logs.push(found);
+        } else {
+          const { count, lines, truncated } = excerptOf(deps.files.readText(file), excerptOptions);
+          const countKey = excerptOptions.grep === undefined ? 'lines' : 'matches';
+          logs.push({ ...found, [countKey]: count, truncated, excerpt: lines });
+        }
       }
     } catch (error) {
-      logs.push({ id, error: errorText(error) });
+      logs.push({ id, ...label, error: errorText(error) });
     }
   }
   deps.output.out(

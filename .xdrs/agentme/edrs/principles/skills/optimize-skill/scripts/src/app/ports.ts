@@ -7,6 +7,8 @@ export type Fs = {
   readonly listFiles: (dir: string) => Promise<readonly string[]>;
   // Newest *.jsonl directly inside dir, or undefined when none.
   readonly newestJsonl: (dir: string) => Promise<string | undefined>;
+  // Newest file called fileName inside a direct subfolder of dir, or undefined when none.
+  readonly newestNamed: (dir: string, fileName: string) => Promise<string | undefined>;
 };
 
 export type Output = {
