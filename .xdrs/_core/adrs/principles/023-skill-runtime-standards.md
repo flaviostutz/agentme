@@ -47,6 +47,10 @@ Generative skills — those producing a deliverable document (Policy, Skill, Art
 
 Skills MUST halt on missing required input, dubious/ambiguous input, or insufficient agent confidence, unless the user explicitly instructs the agent to proceed anyway. This override applies generally; a skill's own `## Halt Conditions` list does not need to restate it.
 
+**Pre-flight**
+
+A skill declaring runtime dependencies checks them in a Pre-flight first step and halts when any is missing, as defined in [`_core-adr-policy-025`](025-skill-dependencies.md).
+
 **Generated content caps**
 
 Every natural-language content a skill generates MUST declare a hard word cap written exactly as `<N words`, whether a human or an agent executes the skill. This covers files, templates, reports, intermediate chat messages, HITL questions, final summaries, and text posted to external systems (e.g., PR comments, commit messages).
@@ -61,3 +65,4 @@ Every natural-language content a skill generates MUST declare a hard word cap wr
 ## References
 
 - [_core-adr-policy-003 - Skill standards](003-skill-standards.md)
+- [_core-adr-policy-025 - Skill dependencies](025-skill-dependencies.md)

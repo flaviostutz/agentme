@@ -6,8 +6,10 @@ description: >
   Activate this skill when the user asks to create, add, or write a new skill, agent skill, or SKILL.md file.
 metadata:
   author: flaviostutz
-  version: "1.4.0"
-  updated: 2026-12-17
+  version: "1.5.0"
+  updated: 2026-12-21
+  deps-res: "../.assets/scope-placement.md, ../.assets/prerequisites-gate.md, ../.assets/scope-selection.md, ../.assets/meta-policy-compliance.md, ../.assets/lint-verification.md, ../../001-xdrs-standards.md, ../../003-skill-standards.md, ../../023-skill-runtime-standards.md, ../../025-skill-dependencies.md"
+  deps-bin: "npx"
 ---
 
 ## Overview
@@ -50,15 +52,19 @@ Guides the creation of a well-structured skill package by following `_core-adr-p
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
 
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../003-skill-standards.md`, `../../023-skill-runtime-standards.md`, `../../025-skill-dependencies.md`. Check that these binaries are on the PATH with `command -v`: `npx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
+
 ### Phase 0: Scope Placement and Prerequisites Gate — MUST complete before writing
 
-1. Run the scope placement analysis from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/scope-placement.md` to determine and confirm the target scope.
-2. Once the scope is confirmed, run the prerequisites gate from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md`. Substitute `[DOCUMENT TYPE]` with `skill`.
+1. Run the scope placement analysis from the shared module at [scope-placement.md](../.assets/scope-placement.md) to determine and confirm the target scope.
+2. Once the scope is confirmed, run the prerequisites gate from the shared module at [prerequisites-gate.md](../.assets/prerequisites-gate.md). Substitute `[DOCUMENT TYPE]` with `skill`.
 
 ### Phase 1: Understand the Skill Goal
 
-1. Read `.xdrs/_core/adrs/principles/003-skill-standards.md` and `.xdrs/_core/adrs/principles/023-skill-runtime-standards.md` in full to internalize the SKILL.md format, folder layout and runtime rules.
-2. Read `.xdrs/_core/adrs/principles/001-xdrs-standards.md` in full before defining any core element for the skill package. Treat it as the canonical source for type, scope, subject, naming constraints, and folder placement rules.
+1. Read [003-skill-standards.md](../../003-skill-standards.md) and [023-skill-runtime-standards.md](../../023-skill-runtime-standards.md) in full to internalize the SKILL.md format, folder layout and runtime rules.
+2. Read [001-xdrs-standards.md](../../001-xdrs-standards.md) in full before defining any core element for the skill package. Treat it as the canonical source for type, scope, subject, naming constraints, and folder placement rules.
 3. Identify what the skill must do, the concrete outcome it should produce, and the exact conditions under which an agent should activate it. Do NOT proceed without a clear goal, outcome, and activation trigger.
 
 ### Phase 2: Select Type, Scope, and Subject
@@ -75,9 +81,9 @@ Quick test:
 - "How to evaluate or decide on architecture?" → ADR
 - "How to execute a business process or policy?" → BDR
 
-**Scope** — confirmed in Phase 0. Follow the external-scope validation in `.xdrs/_core/adrs/principles/skills/.assets/scope-selection.md`.
+**Scope** — confirmed in Phase 0. Follow the external-scope validation in [scope-selection.md](../.assets/scope-selection.md).
 
-**Subject** — follow the subject selection guidance in `.xdrs/_core/adrs/principles/skills/.assets/scope-selection.md`.
+**Subject** — follow the subject selection guidance in [scope-selection.md](../.assets/scope-selection.md).
 
 **Skill name** — a short, descriptive, lowercase kebab-case name (e.g. `code-review`), max 64 characters total. The directory name matches the `name` field exactly. Check `.xdrs/[scope]/[type]/[subject]/skills/` first to avoid colliding with an existing skill name.
 
@@ -101,6 +107,10 @@ metadata:
   author: [author]
   version: "1.0.0"
   updated: [YYYY-MM-DD]
+  deps-skills: "[optional, comma-separated relative paths, e.g. ../other-skill/SKILL.md]"
+  deps-scripts: "[optional, e.g. ../other-skill/scripts/src/index.ts]"
+  deps-res: "[optional, e.g. ../../003-skill-standards.md]"
+  deps-bin: "[optional, bare command names, e.g. git, npx]"
 ---
 
 ## Overview
@@ -143,6 +153,9 @@ metadata:
 
 [Blanket cap line, e.g. "Keep every question and intermediate message <100 words and the final summary <150 words."]
 
+### Pre-flight
+[Only when any deps-* key is set; otherwise omit. First step. Name every declared entry exactly as written in the metadata, check that files exist (resolved from the real SKILL.md location, not a symlink) and binaries are on the PATH (`command -v`), and on any miss warn the user (<60 words) and halt unless the user explicitly says to proceed.]
+
 ### Phase 1: …
 [Step-by-step agent instructions organized into named phases. Use imperative language and include verification or acceptance criteria at the end of the task or major phases. State "<N words" in each step that produces natural-language content not covered by the blanket line or a template.]
 
@@ -163,7 +176,7 @@ metadata:
 [Links to related Policies and skills.]
 ```
 
-If the skill needs to be distributed as a standalone package outside the full `xdrs-core` package, it MAY also add a bundling `Makefile` following the optional mechanism in [`_core-adr-policy-021`](../../021-skill-bundling.md). This is not required for skills that are always consumed as part of the full package.
+Declare runtime dependencies with the optional `deps-*` metadata keys following [`_core-adr-policy-025`](../../025-skill-dependencies.md), and omit the keys and the Pre-flight step when the skill has none. Links and citations in `SKILL.md` are authoring references; a resource the skill needs while running must be linked in the prose of `## Instructions` where it is used and listed in `deps-res`.
 
 Rules:
 - Use imperative language ("Read …", "Ask …", "Create …").
@@ -191,9 +204,10 @@ Before writing files, verify:
 5. **References**: Are all related XDRs and skills linked, including the cases where the skill operationalizes multiple XDRs?
 6. **Anti-Patterns**: Does the skill include at least 3 genuine, domain-specific `## Anti-Patterns` entries (not generic filler)?
 7. **Required sections**: Does `## Overview` contain nested `### Inputs` (Required/Optional bullets), `### Outputs` (Contents/Changes bullets), and `### Halt Conditions` listing this skill's specific stop triggers — each bullet under 20 words or a single "None"?
-8. **Meta-policy compliance**: Run the shared module at `.xdrs/_core/adrs/principles/skills/.assets/meta-policy-compliance.md`. Substitute `[DOCUMENT]` with `skill`.
+8. **Meta-policy compliance**: Run the shared module at [meta-policy-compliance.md](../.assets/meta-policy-compliance.md). Substitute `[DOCUMENT]` with `skill`.
 9. **Output caps**: Does every natural-language content the skill generates (files, messages, questions, summaries, external posts) have exactly one "<N words" cap or "(uncapped: <reason>)" marker, with code and structured data unmarked?
 10. **Work files**: If the skill creates files at runtime, do its Instructions restate the run folder, `.work/`, OS temp dir and `results-path:` rules from `_core-adr-policy-023`, or an explicit alternative location?
+11. **Dependencies**: Are runtime needs declared in `deps-*` (existing relative paths, bare binary names, each linked in `## Instructions` where applicable), is Pre-flight the first step only when a key is set and does it name every entry, and are authoring-only references kept out of `deps-res`?
 
 If any check fails, revise before continuing.
 
@@ -209,7 +223,7 @@ If any check fails, revise before continuing.
 
 ### Phase 7: Verify with Lint
 
-Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.assets/lint-verification.md`.
+Follow the lint verification steps in [lint-verification.md](../.assets/lint-verification.md).
 
 ### Constraints
 
@@ -263,5 +277,5 @@ Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.asset
 - [_core-adr-policy-003 - Skill standards](../../003-skill-standards.md)
 - [_core-adr-policy-023 - Skill runtime standards](../../023-skill-runtime-standards.md)
 - [_core-adr-policy-001 - XDRS standards](../../001-xdrs-standards.md)
-- [_core-adr-policy-021 - Skill bundling](../../021-skill-bundling.md)
+- [_core-adr-policy-025 - Skill dependencies](../../025-skill-dependencies.md)
 - [write-policy skill](../write-policy/SKILL.md)

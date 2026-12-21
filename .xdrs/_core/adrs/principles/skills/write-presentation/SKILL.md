@@ -5,8 +5,10 @@ description: >
   Activate this skill when the user asks to create slides, a presentation, or a slide deck for an XDRS document.
 metadata:
   author: flaviostutz
-  version: "1.1.0"
-  updated: 2026-09-24
+  version: "1.2.0"
+  updated: 2026-12-21
+  deps-res: "../.assets/prerequisites-gate.md, ../.assets/lint-verification.md, ../../001-xdrs-standards.md, ../../009-presentation-standards.md"
+  deps-bin: "npx"
 ---
 
 ## Overview
@@ -49,14 +51,18 @@ Guides the creation of a Marp Markdown slide presentation that supports an exist
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
 
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/prerequisites-gate.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../009-presentation-standards.md`. Check that these binaries are on the PATH with `command -v`: `npx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
+
 ### Phase 0: Prerequisites Gate — MUST complete before writing
 
-Identify the target scope from the parent document's path or the user's request; use `_local` if none is specified. Then run the prerequisites gate from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md`. Substitute `[DOCUMENT TYPE]` with `presentation`.
+Identify the target scope from the parent document's path or the user's request; use `_local` if none is specified. Then run the prerequisites gate from the shared module at [prerequisites-gate.md](../.assets/prerequisites-gate.md). Substitute `[DOCUMENT TYPE]` with `presentation`.
 
 ### Phase 1: Identify the Parent Document
 
-1. Read `.xdrs/_core/adrs/principles/009-presentation-standards.md` in full to internalize all presentation rules.
-2. Read `.xdrs/_core/adrs/principles/001-xdrs-standards.md` for `.assets/` placement rules and general framework structure.
+1. Read [009-presentation-standards.md](../../009-presentation-standards.md) in full to internalize all presentation rules.
+2. Read [001-xdrs-standards.md](../../001-xdrs-standards.md) for `.assets/` placement rules and general framework structure.
 3. Identify the parent document (policy, research, article, or initiative) that the slides will support. The parent document must already exist. If no parent document exists, inform the user that slides cannot be standalone and suggest creating the parent document first.
 4. If the user wants slides covering content from multiple documents, check whether an article already exists that synthesizes those documents. If not, suggest creating an article first (using the `write-article` skill) and then creating slides for that article.
 
@@ -161,7 +167,7 @@ Rules:
 
 ### Phase 8: Verify with Lint
 
-Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.assets/lint-verification.md`.
+Follow the lint verification steps in [lint-verification.md](../.assets/lint-verification.md).
 
 ### Constraints
 

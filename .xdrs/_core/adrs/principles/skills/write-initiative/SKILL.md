@@ -6,8 +6,10 @@ description: >
   Activate this skill when the user asks to create, add, or write an initiative, plan, project plan, roadmap, or execution plan within an XDRS project.
 metadata:
   author: flaviostutz
-  version: "1.2.0"
-  updated: 2026-12-17
+  version: "1.3.0"
+  updated: 2026-12-21
+  deps-res: "../.assets/scope-placement.md, ../.assets/prerequisites-gate.md, ../.assets/scope-selection.md, ../.assets/meta-policy-compliance.md, ../.assets/lint-verification.md, ../../001-xdrs-standards.md, ../../007-initiative-standards.md"
+  deps-bin: "npx"
 ---
 
 ## Overview
@@ -46,15 +48,19 @@ Guides the creation of a well-structured initiative document by following `_core
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
 
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../007-initiative-standards.md`. Check that these binaries are on the PATH with `command -v`: `npx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
+
 ### Phase 0: Scope Placement and Prerequisites Gate — MUST complete before writing
 
-1. Run the scope placement analysis from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/scope-placement.md` to determine and confirm the target scope.
-2. Once the scope is confirmed, run the prerequisites gate from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md`. Substitute `[DOCUMENT TYPE]` with `initiative`.
+1. Run the scope placement analysis from the shared module at [scope-placement.md](../.assets/scope-placement.md) to determine and confirm the target scope.
+2. Once the scope is confirmed, run the prerequisites gate from the shared module at [prerequisites-gate.md](../.assets/prerequisites-gate.md). Substitute `[DOCUMENT TYPE]` with `initiative`.
 
 ### Phase 1: Understand the Initiative Goal
 
-1. Read `.xdrs/_core/adrs/principles/007-initiative-standards.md` in full to internalize the template, placement rules, numbering rules, and the constraint that initiatives are ephemeral and must be deleted after implementation.
-2. Read `.xdrs/_core/adrs/principles/001-xdrs-standards.md` in full before defining the initiative's core elements. Treat it as the canonical source for how to choose and write type, scope, subject, numbering, naming, and folder placement.
+1. Read [007-initiative-standards.md](../../007-initiative-standards.md) in full to internalize the template, placement rules, numbering rules, and the constraint that initiatives are ephemeral and must be deleted after implementation.
+2. Read [001-xdrs-standards.md](../../001-xdrs-standards.md) in full before defining the initiative's core elements. Treat it as the canonical source for how to choose and write type, scope, subject, numbering, naming, and folder placement.
 3. Identify the problem being solved, the proposed solution, and the expected timeline from user input or context. Do NOT proceed without a clear problem statement and proposed solution.
 4. Ask the user clarifying questions to fill any gaps before writing the initiative. Use the following rules:
    - Ask all initial questions in a single batch so the user can answer them together.
@@ -67,7 +73,7 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 Consult `001-xdrs-standards` while making each choice in this phase. The summaries below are orientation only; when any detail is unclear, the standard decides.
 
-**Scope** — confirmed in Phase 0. Follow the external-scope validation in `.xdrs/_core/adrs/principles/skills/.assets/scope-selection.md`.
+**Scope** — confirmed in Phase 0. Follow the external-scope validation in [scope-selection.md](../.assets/scope-selection.md).
 
 **Type** — match the type of the Policies the initiative primarily implements or relates to (`adrs`, `bdrs`, or `edrs`).
 - **BDR**: business process, product policy, strategic rule, operational procedure
@@ -159,11 +165,11 @@ Rules to apply while drafting:
 2. Add a link to the initiative in the canonical index for that scope+type (`.xdrs/[scope]/[type]/index.md`), with a description <15 words.
 3. Add back-references (<15 words each) in the Policies, Research documents, and Skills that the initiative relates to, under their `## References` section.
 4. Evaluate whether the scope index at `.xdrs/[scope]/index.md` should be updated to reflect the new initiative. If the scope index does not exist, create it following article standards and the scope index rules in `_core-adr-policy-001`.
-5. **Meta-policy compliance**: Run the shared module at `.xdrs/_core/adrs/principles/skills/.assets/meta-policy-compliance.md`. Substitute `[DOCUMENT]` with `initiative`.
+5. **Meta-policy compliance**: Run the shared module at [meta-policy-compliance.md](../.assets/meta-policy-compliance.md). Substitute `[DOCUMENT]` with `initiative`.
 
 ### Phase 7: Verify with Lint
 
-Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.assets/lint-verification.md`.
+Follow the lint verification steps in [lint-verification.md](../.assets/lint-verification.md).
 
 ## Examples
 

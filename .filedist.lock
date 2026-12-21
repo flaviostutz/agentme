@@ -1,6 +1,6 @@
 version: 1
 packages:
-  git:https://github.com/flaviostutz/xdrs-core.git@main: 9e4a43823d6a
+  git:https://github.com/flaviostutz/xdrs-core.git@main: 0716795f550a
 sets:
   - package: git:https://github.com/flaviostutz/xdrs-core.git@main
     selector: {}
@@ -25,11 +25,7 @@ files:
     - AGENTS.md|https://github.com/flaviostutz/xdrs-core.git|32957912dc47|file|a5dda68d515c|0
     - .xdrs/_core/adrs/principles/skills/.assets/lint-verification.md|https://github.com/flaviostutz/xdrs-core.git|489f1b0526c7|file|72f101226c2b|0
     - .xdrs/_core/adrs/principles/008-policy-structured-standards.md|https://github.com/flaviostutz/xdrs-core.git|d3ca6b8a3e23|file|6bb5970162cb|0
-    - .xdrs/_core/adrs/principles/skills/write-presentation/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|d3ca6b8a3e23|file|8e730cf3999c|0
     - .xdrs/_core/adrs/principles/articles/001-xdrs-overview.md|https://github.com/flaviostutz/xdrs-core.git|cacf6eb0ce82|file|5265b2a13dd5|0
-    - .xdrs/_core/adrs/principles/023-skill-runtime-standards.md|https://github.com/flaviostutz/xdrs-core.git|5fb4931f6ed0|file|337dcfa7034e|0
-    - .xdrs/_core/adrs/principles/skills/write-xdrs-doc/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|5fb4931f6ed0|file|b1dada50bb39|0
-    - .xdrs/_core/index.md|https://github.com/flaviostutz/xdrs-core.git|5fb4931f6ed0|file|2167e2b35a0d|0
     - .xdrs/_core/adrs/principles/024-sync-date-frontmatter.md|https://github.com/flaviostutz/xdrs-core.git|7f54f0eea96c|file|78c638269a66|0
     - .xdrs/_core/adrs/principles/002-policy-standards.md|https://github.com/flaviostutz/xdrs-core.git|7f54f0eea96c|file|24a1e1fddef5|0
     - .xdrs/_core/adrs/principles/004-article-standards.md|https://github.com/flaviostutz/xdrs-core.git|7f54f0eea96c|file|d2093407f8a1|0
@@ -38,20 +34,24 @@ files:
     - .xdrs/_core/adrs/principles/010-scope-governance.md|https://github.com/flaviostutz/xdrs-core.git|7f54f0eea96c|file|45505aa763f4|0
     - .xdrs/_core/adrs/principles/011-core-scope-type.md|https://github.com/flaviostutz/xdrs-core.git|7f54f0eea96c|file|f55d02650605|0
     - .xdrs/_core/adrs/principles/019-compiled-scope-type.md|https://github.com/flaviostutz/xdrs-core.git|90ae02f01cb1|file|6dbb8f2d7f96|0
-    - .xdrs/_core/adrs/principles/skills/compile-scope/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|90ae02f01cb1|file|be531c448ff8|0
-    - .xdrs/_core/adrs/principles/003-skill-standards.md|https://github.com/flaviostutz/xdrs-core.git|3bbe871c4ef9|file|bf10765f937a|0
-    - .xdrs/_core/adrs/principles/021-skill-bundling.md|https://github.com/flaviostutz/xdrs-core.git|3bbe871c4ef9|file|36800f490120|0
-    - .xdrs/_core/adrs/index.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|a66d7f6fc2c8|0
     - .xdrs/_core/adrs/principles/001-xdrs-standards.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|737a466eabdf|0
     - .xdrs/_core/adrs/principles/022-scope-activation.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|711f04188751|0
     - .xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|60d44c878f10|0
     - .xdrs/_core/adrs/principles/skills/.assets/scope-placement.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|a99a55203b38|0
     - .xdrs/_core/adrs/principles/skills/.assets/scope-selection.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|421dc79374b5|0
-    - .xdrs/_core/adrs/principles/skills/review/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|df3e446cf010|0
-    - .xdrs/_core/adrs/principles/skills/write-article/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|e00e5fbfd375|0
-    - .xdrs/_core/adrs/principles/skills/write-initiative/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|741f86689737|0
-    - .xdrs/_core/adrs/principles/skills/write-policy/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|2849f818eaff|0
-    - .xdrs/_core/adrs/principles/skills/write-research/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|64bc903229f4|0
-    - .xdrs/_core/adrs/principles/skills/write-skill/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|14cb99005c28|file|ddf39b4db760|0
-checksum: 90b683af5beb
+    - .xdrs/_core/adrs/principles/025-skill-dependencies.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|be75875b642d|0
+    - .xdrs/_core/adrs/index.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|8e318af03450|0
+    - .xdrs/_core/adrs/principles/003-skill-standards.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|4e36241afcd3|0
+    - .xdrs/_core/adrs/principles/023-skill-runtime-standards.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|21d4486d06b1|0
+    - .xdrs/_core/adrs/principles/skills/compile-scope/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|8790e891c12b|0
+    - .xdrs/_core/adrs/principles/skills/review/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|2c2f3bcdfb8d|0
+    - .xdrs/_core/adrs/principles/skills/write-article/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|e2f8d45e0719|0
+    - .xdrs/_core/adrs/principles/skills/write-initiative/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|e2798e0f2280|0
+    - .xdrs/_core/adrs/principles/skills/write-policy/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|a7f693cafeb7|0
+    - .xdrs/_core/adrs/principles/skills/write-presentation/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|fd1cd9b94c2b|0
+    - .xdrs/_core/adrs/principles/skills/write-research/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|0e8bed818b6f|0
+    - .xdrs/_core/adrs/principles/skills/write-skill/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|113c17b6f411|0
+    - .xdrs/_core/adrs/principles/skills/write-xdrs-doc/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|a48bd530397d|0
+    - .xdrs/_core/index.md|https://github.com/flaviostutz/xdrs-core.git|0716795f550a|file|560553cce63a|0
+checksum: ee3e67f788df
 

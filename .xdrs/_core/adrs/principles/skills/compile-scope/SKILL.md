@@ -4,8 +4,11 @@ description: >
   Compiles or updates any scope declaring `scope-type: compiled` from its configured external sources. Reads compilation meta-policies to discover sources, fetches content (git clone, local copy, or web scrape), plans policy changes, migrates policies one at a time with structured format, `## Source` sections, and `**compilation-note:**` markers, then runs lint and review. Documents source inconsistencies without inventing fixes. Activate when the user asks to compile, update, sync, refresh, or recompile a compiled scope.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-03
+  version: "1.6.0"
+  updated: 2026-12-21
+  deps-skills: "../review/SKILL.md"
+  deps-res: "../../019-compiled-scope-type.md, ../../008-policy-structured-standards.md"
+  deps-bin: "git, npx, uvx"
 ---
 
 ## Overview
@@ -52,6 +55,10 @@ Performs a full compilation cycle for any scope declaring `scope-type: compiled`
 ## Instructions
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
+
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../review/SKILL.md`, `../../019-compiled-scope-type.md`, `../../008-policy-structured-standards.md`. Check that these binaries are on the PATH with `command -v`: `git`, `npx`, `uvx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 0: Prerequisites Gate
 
@@ -107,7 +114,7 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 For each TODO item marked CREATE or UPDATE, in sequence:
 
-1. **Write the policy file** (<2600 words, per `_core-adr-policy-002`) following `_core-adr-policy-019` and `_core-adr-policy-008`:
+1. **Write the policy file** (<2600 words, per `_core-adr-policy-002`) following [`_core-adr-policy-019`](../../019-compiled-scope-type.md) and [`_core-adr-policy-008`](../../008-policy-structured-standards.md):
    - Use standard policy frontmatter: `name`, `description`, `apply-to` (<40 words), `valid-from`. Generate these from the source text; they are exempt from the no-invented-content rule per policy-019 rule 05. Do NOT add `sync-date` to compiled policies; it lives only in the scope `index.md` (`_core-adr-policy-024.07-compiled-scopes`).
    - Use structured numbered rule blocks for all claims (per `_core-adr-policy-008`).
    - Transcribe source content faithfully. Do NOT invent, infer beyond what the source states, or fill gaps. Preserve ambiguities as-is.
@@ -147,7 +154,7 @@ After writing each policy:
 
 ### Phase 7: Review
 
-1. Read and follow `.xdrs/_core/adrs/principles/skills/review/SKILL.md` fully, scoped to the compiled scope.
+1. Read and follow [review](../review/SKILL.md) fully, scoped to the compiled scope.
 2. Apply any review notes from the meta-policy's `## Review Notes` section as additional mandatory conventions during this review.
 3. Fix only mechanical and structural findings from the review. Do NOT invent content to resolve content-level findings.
 4. Any review findings that require inventing or guessing content MUST be recorded as inconsistencies in Phase 8.

@@ -5,8 +5,11 @@ description: >
   Activate this skill when the user asks to create or write any XDRS element.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-10-08
+  version: "1.4.0"
+  updated: 2026-12-21
+  deps-skills: "../write-policy/SKILL.md, ../write-skill/SKILL.md, ../write-article/SKILL.md, ../write-research/SKILL.md, ../write-initiative/SKILL.md, ../write-presentation/SKILL.md"
+  deps-res: "../.assets/prerequisites-gate.md, ../../016-policy-subjects.md, ../../017-policy-numbering-ranges.md"
+  deps-bin: "npx"
 ---
 
 ## Overview
@@ -49,6 +52,10 @@ Routes the request to the appropriate XDRS authoring skill based on the type of 
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
 
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../write-policy/SKILL.md`, `../write-skill/SKILL.md`, `../write-article/SKILL.md`, `../write-research/SKILL.md`, `../write-initiative/SKILL.md`, `../write-presentation/SKILL.md`, `../.assets/prerequisites-gate.md`, `../../016-policy-subjects.md`, `../../017-policy-numbering-ranges.md`. Check that these binaries are on the PATH with `command -v`: `npx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
+
 ### Phase 1: Infer Document Type
 
 1. Infer the target document type from the user's request and context using the mapping below. Do not ask the user unless the type is genuinely ambiguous after reading the request.
@@ -63,7 +70,7 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 ### Phase 1.5: Prerequisites Gate — MUST complete before writing
 
-For the target scope where the document will be created, run the prerequisites gate from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md`. Substitute `[DOCUMENT TYPE]` with `document`. When routing to the policy skill, apply all local meta-policies found during the gate as mandatory conventions.
+For the target scope where the document will be created, run the prerequisites gate from the shared module at [prerequisites-gate.md](../.assets/prerequisites-gate.md). Substitute `[DOCUMENT TYPE]` with `document`. When routing to the policy skill, apply all local meta-policies found during the gate as mandatory conventions.
 
 ### Phase 2: Load and Follow Target Skill
 
@@ -71,12 +78,12 @@ Read the full content of the skill file for the inferred type, then follow all i
 
 | Document type | Skill file to read and follow |
 |---|---|
-| Policy (ADR / BDR / EDR) | `.xdrs/_core/adrs/principles/skills/write-policy/SKILL.md` |
-| Skill | `.xdrs/_core/adrs/principles/skills/write-skill/SKILL.md` |
-| Article | `.xdrs/_core/adrs/principles/skills/write-article/SKILL.md` |
-| Research | `.xdrs/_core/adrs/principles/skills/write-research/SKILL.md` |
-| Initiative | `.xdrs/_core/adrs/principles/skills/write-initiative/SKILL.md` |
-| Presentation | `.xdrs/_core/adrs/principles/skills/write-presentation/SKILL.md` |
+| Policy (ADR / BDR / EDR) | [write-policy](../write-policy/SKILL.md) |
+| Skill | [write-skill](../write-skill/SKILL.md) |
+| Article | [write-article](../write-article/SKILL.md) |
+| Research | [write-research](../write-research/SKILL.md) |
+| Initiative | [write-initiative](../write-initiative/SKILL.md) |
+| Presentation | [write-presentation](../write-presentation/SKILL.md) |
 
 ### Phase 3: Validate Mermaid Diagrams
 
@@ -93,8 +100,8 @@ Read the full content of the skill file for the inferred type, then follow all i
 - MUST read the full target SKILL.md before proceeding — do not rely on summaries or prior knowledge of the target skill.
 - MUST follow all phases of the target skill from Phase 1 onward; do not skip any phase.
 - MUST NOT create documents of a type not listed in the routing table above.
-- When routing to the Policy skill, MUST also read `_core-adr-policy-016` (`.xdrs/_core/adrs/principles/016-policy-subjects.md`) before choosing a subject — it contains the allowed subject list, descriptions, and disambiguation tiebreaker rules.
-- When routing to the Policy skill, MUST also read `_core-adr-policy-017` (`.xdrs/_core/adrs/principles/017-policy-numbering-ranges.md`) before choosing a policy number — it defines the subject-based block ranges that determine valid numbers for each subject.
+- When routing to the Policy skill, MUST also read `_core-adr-policy-016` ([016-policy-subjects.md](../../016-policy-subjects.md)) before choosing a subject — it contains the allowed subject list, descriptions, and disambiguation tiebreaker rules.
+- When routing to the Policy skill, MUST also read `_core-adr-policy-017` ([017-policy-numbering-ranges.md](../../017-policy-numbering-ranges.md)) before choosing a policy number — it defines the subject-based block ranges that determine valid numbers for each subject.
 
 ## Anti-Patterns
 
