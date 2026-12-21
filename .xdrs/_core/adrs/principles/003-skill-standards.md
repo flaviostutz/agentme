@@ -79,7 +79,7 @@ A skill's own `.assets/` folder and the shared `skills/.assets/` folder are exem
 
 **Skill dependencies**
 
-A skill declares what it needs at runtime in optional `metadata` keys (`deps-skills`, `deps-scripts`, `deps-res`, `deps-bin`) and checks them in a Pre-flight first step. Links in `SKILL.md` are authoring references unless declared as dependencies. The rules, including linting, are defined in [`_core-adr-policy-025`](025-skill-dependencies.md). Bundling or distributing skills with their dependencies is outside this repository's standards.
+A skill declares what it needs at runtime in optional `metadata` keys (`deps-skills`, `deps-scripts`, `deps-res`, `deps-bin`) and checks them in a Pre-flight first step; binaries may carry a `>=` minimum version, and script packages with dependencies add their package manager (`npm`, `pnpm` or `uv`) and its install step. Links in `SKILL.md` are authoring references unless declared as dependencies. The rules, including linting, are defined in [`_core-adr-policy-025`](025-skill-dependencies.md). Bundling or distributing skills with their dependencies is outside this repository's standards.
 
 **Directory roles**
 
@@ -110,7 +110,7 @@ metadata:                 # required
   deps-skills: "../other-skill/SKILL.md"   # optional: runtime dependencies, comma-separated strings (see _core-adr-policy-025)
   deps-scripts: "../other-skill/scripts/src/index.ts"   # optional
   deps-res: "../../003-skill-standards.md"   # optional
-  deps-bin: "git, npx"             # optional
+  deps-bin: "git>=2.30, npx"       # optional: binaries on the PATH, each with an optional >= minimum version
 ---
 
 ## Overview
@@ -186,6 +186,7 @@ Rules:
 - Key recommendations MAY be tagged `[PROVEN]`, `[RECOMMENDED]`, or `[EXPERIMENTAL]` when a skill offers several viable approaches at different confidence levels.
 - For diagram format preferences and non-Markdown asset rules, see [`_core-adr-policy-020`](020-media-and-asset-standards.md).
 - `SKILL.md` MUST stay under 7000 words. Move lengthy reference material to `references/`; each `references/*.md` file MUST stay under 4000 words, splitting further when a single file grows unwieldy.
+- A `SKILL.md` reaching 6300 words and a `references/*.md` file reaching 3600 words (90% of each hard cap, body without frontmatter) MUST be split instead of squeezed under the cap: an edit that does not reduce the word count MUST first move content to a new `references/` file or a new skill, updating every inbound link. Each resulting file SHOULD end well below the threshold.
 - Use relative paths for all links; MUST NOT use absolute paths starting with `/`.
 - File names MUST be lowercase.
 - MUST NOT use emojis in skill content.

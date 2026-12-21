@@ -6,10 +6,10 @@ description: >
   Activate this skill when the user asks to create, add, or write a research document that backs a decision.
 metadata:
   author: flaviostutz
-  version: "1.7.0"
+  version: "1.9.0"
   updated: 2026-12-21
   deps-res: "../.assets/scope-placement.md, ../.assets/prerequisites-gate.md, ../.assets/scope-selection.md, ../.assets/meta-policy-compliance.md, ../.assets/lint-verification.md, ../../001-xdrs-standards.md, ../../006-research-standards.md"
-  deps-bin: "npx"
+  deps-bin: "npx>=7"
 ---
 
 ## Overview
@@ -56,7 +56,7 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 ### Pre-flight
 
-Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../006-research-standards.md`. Check that these binaries are on the PATH with `command -v`: `npx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../006-research-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `npx>=7`. If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 0: Scope Placement and Prerequisites Gate — MUST complete before writing
 
@@ -208,6 +208,7 @@ Before the final review, run a word-count pass over the draft and verify that th
 3. Use these target shares of the main body: `Introduction = 16.7%`, `Methods = 27.8%`, `Results = 33.3%`, `Discussion = 22.2%`.
 4. Treat any section as out of ratio when its share differs by more than 25% from its target share, unless the `## Introduction` explicitly justifies a very detailed or intentionally unbalanced analysis.
 5. If the ratio check fails, rebalance the draft before final review instead of accepting the imbalance silently.
+   If the total reaches 90% of the hard cap (`_core-adr-policy-006`) and the `## Introduction` does not declare a lengthy study, split the content into a new research document instead of trimming in rounds.
 6. Use this Python script when you need a fast deterministic check:
 
 ```python

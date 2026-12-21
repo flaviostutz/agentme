@@ -6,10 +6,10 @@ description: >
    Also activate when you identify a need to check compliance with Policies during implementation.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
+  version: "1.7.0"
   updated: 2026-12-21
   deps-res: "../.assets/conflict-detection.md, ../../001-xdrs-standards.md, ../../002-policy-standards.md, ../../003-skill-standards.md, ../../020-media-and-asset-standards.md, ../../023-skill-runtime-standards.md"
-  deps-bin: "git, npx"
+  deps-bin: "git>=2.30, npx>=7"
 ---
 
 ## Overview
@@ -54,7 +54,7 @@ Keep every question and intermediate message <100 words.
 
 ### Pre-flight
 
-Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/conflict-detection.md`, `../../001-xdrs-standards.md`, `../../002-policy-standards.md`, `../../003-skill-standards.md`, `../../020-media-and-asset-standards.md`, `../../023-skill-runtime-standards.md`. Check that these binaries are on the PATH with `command -v`: `git`, `npx`. If any is missing, warn the user listing the missing items (<60 words) and halt unless the user explicitly says to proceed anyway.
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/conflict-detection.md`, `../../001-xdrs-standards.md`, `../../002-policy-standards.md`, `../../003-skill-standards.md`, `../../020-media-and-asset-standards.md`, `../../023-skill-runtime-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `git>=2.30`, `npx>=7`. If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 1: Code Gathering
 
@@ -102,6 +102,7 @@ Check that these files exist, resolved from the real location of this SKILL.md (
    - Include: location, description, Policy reference (file + line), suggestion.
    - **Document-type standards:** Apply [`_core-adr-policy-002`](../../002-policy-standards.md) to Policy documents, [`_core-adr-policy-003`](../../003-skill-standards.md) and [`_core-adr-policy-023`](../../023-skill-runtime-standards.md) to skills, and [`_core-adr-policy-020`](../../020-media-and-asset-standards.md) to diagrams and non-Markdown assets.
    - **Normative language check (Policy documents only):** For every Policy document in scope, verify that normative statements use uppercase BCP 14 keywords as required by [`_core-adr-policy-001`](../../001-xdrs-standards.md). Flag as ERROR when a lowercase `must`, `must not`, `always`, or `never` is used in a normative requirement context (Details or Decision Outcome sections). Flag as WARNING when lowercase `should`, `should not`, `recommended`, `advised`, `may`, `possibly`, or `optionally` appear in a normative or permissive context where the uppercase form is expected. Context sections and question statements are exempt.
+   - **Split threshold check:** For each Policy, Skill (SKILL.md and `references/` files), Article, or Research in scope that has uncommitted git changes or a modification time under 2 hours old, count body words (frontmatter excluded). Flag as WARNING when the count is at or above 90% of the hard cap defined in [`_core-adr-policy-002`](../../002-policy-standards.md), [`_core-adr-policy-003`](../../003-skill-standards.md), [`_core-adr-policy-004`](../../004-article-standards.md) or [`_core-adr-policy-006`](../../006-research-standards.md), suggesting a split before adding content. Skip every other file, and skip Research whose Introduction declares a lengthy study.
    - **Extends chain conflict check:** If the reviewed scope has an `extends:` field, check for undeclared semantic conflicts in the following combinations (use AI judgment; report as ERROR citing `[_core-adr-policy-010.34-extends-conflict-declaration]` for each undeclared conflict found):
      - Between the reviewing scope's own policies and policies from any extended scope (where the same topic is addressed differently and no `## Conflicts` section declares the override).
      - Between two or more extended scopes that address the same topic differently without documented resolution.

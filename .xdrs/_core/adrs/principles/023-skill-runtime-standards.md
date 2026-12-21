@@ -49,7 +49,7 @@ Skills MUST halt on missing required input, dubious/ambiguous input, or insuffic
 
 **Pre-flight**
 
-A skill declaring runtime dependencies checks them in a Pre-flight first step and halts when any is missing, as defined in [`_core-adr-policy-025`](025-skill-dependencies.md).
+A skill declaring runtime dependencies checks them in a Pre-flight first step and halts when any is missing or a binary is below its minimum version, and installs the dependencies of its script packages (`npm install`, `pnpm install` or `uv sync`) when missing, as defined in [`_core-adr-policy-025`](025-skill-dependencies.md).
 
 **Generated content caps**
 

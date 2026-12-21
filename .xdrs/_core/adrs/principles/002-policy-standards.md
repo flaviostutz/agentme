@@ -89,6 +89,9 @@ Policy documents are the authoritative source of truth for their scope, type, an
 - Policies SHOULD be under 1300 words long as a rule of thumb.
   - This is important to make them focused on a clear decision
   - Exceptions can reach under 2600 words (templates, more elaborate decision implementations etc)
+- Policies MUST be split once they reach 90% of the hard cap (2340 words of body, frontmatter excluded as lint counts; `wc -w` on the file is an acceptable over-estimate), instead of being squeezed under 2600 in repeated trimming rounds.
+  - An edit that does not reduce the word count of such a Policy MUST first move the rules of a distinct concern to a new linked Policy, and procedures, templates and long examples to a co-located Skill or guide.
+  - Every inbound link and rule citation of moved content MUST be updated, and each resulting document SHOULD end well below 2340 words.
 - MUST use `_local` scope if the user doesn't explicitly indicate a specific scope while creating a policy or skill.
 
 #### 01-freeze-reference-exemption
