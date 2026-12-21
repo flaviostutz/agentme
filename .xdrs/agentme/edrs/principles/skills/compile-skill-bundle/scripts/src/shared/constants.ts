@@ -1,5 +1,5 @@
-export const COMPILER_VERSION = '1.0.0';
-export const BUNDLING_SCHEMA = 1;
+export const COMPILER_VERSION = '2.0.0';
+export const BUNDLING_SCHEMA = 2;
 export const BUNDLING_FILE = 'bundling.json';
 export const SKILL_FILE = 'SKILL.md';
 export const TOOL_NAME = 'compile-skill-bundle';
@@ -15,17 +15,15 @@ export const IGNORED_DIRS: readonly string[] = [
   '.tmp',
 ];
 
-// Frontmatter keys defined by agentme-edr-006 rule 02.
-export const KEY_SKILL_DEPS = 'skill-deps';
-export const KEY_SCRIPT_DEPS = 'script-deps';
-export const KEY_BINARY_DEPS = 'binary-deps';
+// Frontmatter keys defined by _core-adr-policy-025.
+export const KEY_SKILLS = 'deps-skills';
+export const KEY_SCRIPTS = 'deps-scripts';
+export const KEY_RES = 'deps-res';
+export const KEY_BIN = 'deps-bin';
 
-// Install names per command when they differ from the command (mise and Homebrew use the same names here).
-export const PACKAGE_NAMES: Readonly<Record<string, string>> = {
-  az: 'azure-cli',
-  rg: 'ripgrep',
-  python3: 'python',
-  uvx: 'uv',
-  npx: 'node',
-  npm: 'node',
+// Keys retired by agentme-edr-006 rule 02, with the key that replaces each.
+export const RETIRED_KEYS: Readonly<Record<string, string>> = {
+  'skill-deps': KEY_SKILLS,
+  'script-deps': KEY_SCRIPTS,
+  'binary-deps': KEY_BIN,
 };

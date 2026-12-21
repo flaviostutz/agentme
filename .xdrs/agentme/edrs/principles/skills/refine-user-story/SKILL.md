@@ -10,8 +10,10 @@ description: >
   work item or public web page); the refined story can be written back to its source.
 metadata:
   author: flaviostutz
-  version: "7.3.1"
-  updated: 2026-12-18
+  version: "7.4.0"
+  updated: 2026-12-21
+  deps-skills: "../create-svg-design/SKILL.md, ../../../application/skills/get-github-contents/SKILL.md, ../../../application/skills/get-azure-devops-contents/SKILL.md, ../../../application/skills/get-web-contents/SKILL.md, ../../../application/skills/change-github-contents/SKILL.md, ../../../application/skills/change-azure-devops-contents/SKILL.md"
+  deps-res: "../../003-hitl-question-content.md"
 ---
 
 ## Overview
@@ -53,8 +55,16 @@ Activate when:
 - Source item changed during refinement (`stale:` on write-back) and the human has not decided
 - The input is dubious (contradictory, or unrelated to a story) and the human does not clarify it
 - Confidence is too low to split or scope the story and the human gives no direction
+- A declared dependency is missing and the user does not say to proceed
 
 ## Instructions
+
+### Pre-flight
+
+Run this check before any other step and resolve paths from the real location of this `SKILL.md`. The skill needs no command-line binary and no script installation.
+
+1. Files: these must exist: `../create-svg-design/SKILL.md`, `../../../application/skills/get-github-contents/SKILL.md`, `../../../application/skills/get-azure-devops-contents/SKILL.md`, `../../../application/skills/get-web-contents/SKILL.md`, `../../../application/skills/change-github-contents/SKILL.md`, `../../../application/skills/change-azure-devops-contents/SKILL.md`, `../../003-hitl-question-content.md`.
+2. When a file is missing, warn the user in under 60 words with the missing files and that proceeding may not work properly. Halt, running nothing else, unless the user explicitly says to proceed anyway.
 
 ### Core Rules
 

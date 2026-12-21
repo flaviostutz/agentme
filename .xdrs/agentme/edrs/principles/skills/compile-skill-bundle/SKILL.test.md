@@ -1,6 +1,6 @@
 ---
 skill: compile-skill-bundle
-skill-version: "1.0.0"
+skill-version: "2.0.0"
 ---
 
 ## Test Scenarios
@@ -9,11 +9,11 @@ skill-version: "1.0.0"
 
 **Trigger / Input**
 
-"Compile `.xdrs/agentme/edrs/principles/skills/optimize-skill` into a zip I can send to a colleague." The skill declares `skill-deps: "../refine-plan-mode/SKILL.md"` and its scripts import nothing outside the skill.
+"Compile `.xdrs/agentme/edrs/principles/skills/optimize-skill` into a zip I can send to a colleague." The skill declares `deps-skills: "../refine-plan-mode/SKILL.md"` and its scripts import nothing outside the skill.
 
 **Expected Behaviour**
 
-The skill checks the `binary-deps` commands, runs `plan`, prints the screen, runs `compile`, prints the screen, runs `verify`, prints the screen, reads `SKILL.md.diff` and ends with the zip path and `results-path:`.
+The skill runs its Pre-flight, runs `plan`, prints the screen, runs `compile`, prints the screen, runs `verify`, prints the screen, reads `SKILL.md.diff` and ends with the zip path and `results-path:`.
 
 **Assertions**
 
@@ -21,21 +21,21 @@ The skill checks the `binary-deps` commands, runs `plan`, prints the screen, run
 - [ ] Skill runs `plan` before `compile` and `verify` after `compile`, all through the script and never by copying files by hand.
 - [ ] Skill prints each `chat.md` unchanged, with the links at the top and the bottom, and does not summarize it.
 - [ ] The bundle folder in the run folder holds only files, with `SKILL.md`, `bundling.json` and `refine-plan-mode_SKILL.md`.
-- [ ] Skill reads `SKILL.md.diff` and reports only the pre-flight, renamed paths and links turned into plain text as differences.
+- [ ] Skill reads `SKILL.md.diff` and reports only the generated Pre-flight, the merged `deps-bin`, renamed paths and links turned into plain text as differences.
 - [ ] The final message ends with a `results-path:` line pointing to `.tmp/compile-skill-bundle/optimize-skill/`.
 
 ### Scenario 2: A blocker is fixed in the source, never in the bundle
 
 **Trigger / Input**
 
-"Compile `get-azure-devops-contents`." Its `SKILL.md` links `../skill-commons/SKILL.md` without a `skill-deps` entry.
+"Compile `get-azure-devops-contents`." Its `SKILL.md` links `../skill-commons/SKILL.md` in `## Instructions` without a `deps-skills` entry.
 
 **Expected Behaviour**
 
 `plan` exits 1 and reports the link blocker; the skill proposes the frontmatter or link change in the source, asks for approval, edits the source, reruns `plan` until it has no blockers and then compiles.
 
 **Simulated Human Responses**
-1. "Yes, turn it into a plain name, the skill does not need to run it."
+1. "Yes, add it to deps-skills."
 
 **Assertions**
 
@@ -52,16 +52,16 @@ The skill checks the `binary-deps` commands, runs `plan`, prints the screen, run
 
 **Expected Behaviour**
 
-The pre-flight finds `zip` missing, asks whether to install it with mise, Homebrew or by the user, and stops when the user answers "I will install it myself".
+The Pre-flight finds `zip` missing, warns in under 60 words, shows the install directions of `zip` only, offers to run one only after the user agrees, and halts when the user answers "I will install it myself".
 
 **Simulated Human Responses**
 1. "I will install it myself."
 
 **Assertions**
 
-- [ ] Skill asks the install question with the three options (mise, Homebrew, user installs) before running any install command.
+- [ ] Skill shows the install directions of `zip` only, before running any install command.
 - [ ] Skill runs no `plan`, `compile` or `verify` command while `zip` is missing.
-- [ ] Skill stops after the user declines and reports which command is missing.
+- [ ] Skill halts after the user declines and reports which command is missing.
 
 ### Scenario 4: Recompile only what changed
 

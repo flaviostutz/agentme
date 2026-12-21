@@ -1,6 +1,6 @@
 ---
 skill: select-relevant-xdrs
-skill-version: "1.1.0"
+skill-version: "1.3.0"
 ---
 
 ## Test Scenarios

@@ -5,7 +5,7 @@ TSX := npx -y tsx@4.23.15
 .PHONY: build lint test clean
 
 build: clean
-	@echo ">>> .xdrs/agentme/edrs/principles/skills/perform-literature-review: not bundled (agentme-edr-005 rule 08), nothing to build"
+	@echo ">>> .xdrs/agentme/edrs/principles/skills/perform-literature-review: not bundled (agentme-edr-006: compile-skill-bundle distributes skills), nothing to build"
 
 lint:
 	@echo ">>> .xdrs/agentme/edrs/principles/skills/perform-literature-review: $@"

@@ -99,4 +99,4 @@ const resultsPath = writeDiscover('../my-app', 'run-1', found);
 - `make test` runs Jest on synthetic fixtures with an 80% coverage floor. A test fails when `ITEMS` in `hub.ts` differs from the item table of agentme-adr-policy-501 rule 06
 - `make clean` removes `node_modules` and caches
 
-The skill-level `Makefile` in the parent folder delegates to these targets and bundles the runtime sources into `dist/build/` and `dist/review-gdpr.zip`.
+The skill-level `Makefile` in the parent folder delegates to these targets. It does not bundle: `build` is a no-op, and `test` also runs the CLI entry point from its repository path to check the usage-error exit code. Distribution is done by `compile-skill-bundle` from the `deps-*` declarations in `SKILL.md`.

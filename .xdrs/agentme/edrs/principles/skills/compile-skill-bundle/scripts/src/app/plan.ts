@@ -1,12 +1,19 @@
 import path from 'node:path';
 
-import { SKILL_FILE, KEY_BINARY_DEPS, KEY_SCRIPT_DEPS, KEY_SKILL_DEPS } from '../shared/constants';
+import {
+  SKILL_FILE,
+  KEY_BIN,
+  KEY_RES,
+  KEY_SCRIPTS,
+  KEY_SKILLS,
+  RETIRED_KEYS,
+} from '../shared/constants';
 import { usageError } from '../shared/errors';
 import { sha256 } from '../shared/hash';
 
-import { type BinaryDep, mergeBinaryDeps, parseBinaryDep } from './binary-deps';
-import { type AppliedEdit, applyEdits } from './edits';
-import { parseFrontmatter, splitList } from './frontmatter';
+import { type BinaryDep, formatBinaryDep, mergeBinaryDeps, parseBinaryDep } from './binary-deps';
+import { type AppliedEdit, type Edit, applyEdits } from './edits';
+import { dropMetadataKeys, parseFrontmatter, setMetadataKeys, splitList } from './frontmatter';
 import {
   type NodeManifest,
   type PyManifest,
@@ -31,7 +38,12 @@ import { processMarkdown } from './plan-md';
 import { processPython } from './plan-py';
 import { processTypescript } from './plan-ts';
 import type { Deps } from './ports';
-import { renderPreflight } from './preflight';
+import {
+  DEFAULT_DIRECTIONS,
+  findPreflight,
+  renderEmbeddedPreflight,
+  renderPreflight,
+} from './preflight';
 
 export type PlannedFile = {
   target: string;
@@ -81,34 +93,78 @@ type Discovery = { skills: SkillInfo[]; scriptIndexes: string[]; blockers: strin
 const listPaths = (value: string | undefined, base: string): string[] =>
   splitList(value).map((item) => path.resolve(base, item));
 
-// Reads the frontmatter dependency keys of the primary skill and, transitively, of every skill-dep (agentme-edr-006 rule 02).
+// Parses deps-bin; each entry needs an install-direction item in the skill's own Pre-flight step (agentme-edr-006 rule 08).
+const binariesOf = (
+  value: string | undefined,
+  preflight: SkillInfo['preflight'],
+  here: string,
+  blockers: string[],
+): BinaryDep[] =>
+  splitList(value).flatMap((entry) => {
+    try {
+      const binary = parseBinaryDep(entry);
+      if (!preflight?.directions.has(binary.command))
+        blockers.push(
+          `${here}: ${KEY_BIN} entry ${entry} has no install-direction item in its Pre-flight step (agentme-edr-006 rule 08)`,
+        );
+      return [binary];
+    } catch (error) {
+      blockers.push(`${here}: ${(error as Error).message}`);
+      return [];
+    }
+  });
+
+// deps-scripts entries must be existing index files of the repository.
+const validIndexes = (
+  deps: Deps,
+  repoRoot: string,
+  indexes: readonly string[],
+  here: string,
+  blockers: string[],
+): string[] =>
+  indexes.filter((index) => {
+    const valid =
+      isInside(repoRoot, index) &&
+      deps.fs.kind(index) === 'file' &&
+      /^index\.[cm]?[jt]s$/.test(path.basename(index));
+    if (!valid)
+      blockers.push(
+        `${here}: ${KEY_SCRIPTS} entry ${path.relative(repoRoot, index)} is not an existing index.ts or index.js inside the repository`,
+      );
+    return valid;
+  });
+
+// Reads the core dependency keys of the primary skill and, transitively, of every deps-skills entry (_core-adr-policy-025).
 const discover = (deps: Deps, repoRoot: string, primaryDir: string): Discovery => {
   const result: Discovery = { skills: [], scriptIndexes: [], blockers: [] };
   const visit = (dir: string, role: SkillInfo['role'], from: string): void => {
     if (result.skills.some((skill) => skill.dir === dir)) return;
     const skillFile = path.join(dir, SKILL_FILE);
     const where = path.relative(repoRoot, from);
+    const here = path.relative(repoRoot, skillFile);
     if (!isInside(repoRoot, dir) || deps.fs.kind(skillFile) !== 'file') {
       result.blockers.push(
-        `${where}: skill-deps entry does not point to a SKILL.md inside the repository`,
+        `${where}: ${KEY_SKILLS} entry does not point to a SKILL.md inside the repository`,
       );
       return;
     }
-    const frontmatter = parseFrontmatter(deps.fs.readText(skillFile));
+    const text = deps.fs.readText(skillFile);
+    const frontmatter = parseFrontmatter(text);
     if (!frontmatter) {
-      result.blockers.push(`${path.relative(repoRoot, skillFile)}: missing frontmatter`);
+      result.blockers.push(`${here}: missing frontmatter`);
       return;
     }
-    const binaries = splitList(frontmatter.metadata[KEY_BINARY_DEPS]).flatMap((entry) => {
-      try {
-        return [parseBinaryDep(entry)];
-      } catch (error) {
-        result.blockers.push(`${path.relative(repoRoot, skillFile)}: ${(error as Error).message}`);
-        return [];
-      }
-    });
-    const skillDeps = listPaths(frontmatter.metadata[KEY_SKILL_DEPS], dir);
-    const scriptDeps = listPaths(frontmatter.metadata[KEY_SCRIPT_DEPS], dir);
+    for (const [old, replacement] of Object.entries(RETIRED_KEYS)) {
+      if (frontmatter.metadata[old] !== undefined)
+        result.blockers.push(
+          `${here}: metadata key ${old} is retired, rename it to ${replacement}`,
+        );
+    }
+    const preflight = findPreflight(text);
+    const binaries = binariesOf(frontmatter.metadata[KEY_BIN], preflight, here, result.blockers);
+    const skillDeps = listPaths(frontmatter.metadata[KEY_SKILLS], dir);
+    const scriptDeps = listPaths(frontmatter.metadata[KEY_SCRIPTS], dir);
+    const resDeps = listPaths(frontmatter.metadata[KEY_RES], dir);
     result.skills.push({
       dir,
       name: path.basename(dir),
@@ -117,22 +173,20 @@ const discover = (deps: Deps, repoRoot: string, primaryDir: string): Discovery =
       binaryDeps: binaries,
       skillDeps,
       scriptDeps,
+      resDeps,
+      preflight,
     });
-    for (const index of scriptDeps) {
-      const valid =
-        isInside(repoRoot, index) &&
-        deps.fs.kind(index) === 'file' &&
-        /^index\.[cm]?[jt]s$/.test(path.basename(index));
-      if (valid) result.scriptIndexes.push(index);
-      else
+    for (const resource of resDeps) {
+      if (!isInside(repoRoot, resource) || deps.fs.kind(resource) !== 'file')
         result.blockers.push(
-          `${path.relative(repoRoot, skillFile)}: script-deps entry ${path.relative(dir, index)} is not an existing index.ts or index.js inside the repository`,
+          `${here}: ${KEY_RES} entry ${path.relative(dir, resource)} is not an existing file inside the repository`,
         );
     }
+    result.scriptIndexes.push(...validIndexes(deps, repoRoot, scriptDeps, here, result.blockers));
     for (const dep of skillDeps) {
       if (path.basename(dep) !== SKILL_FILE) {
         result.blockers.push(
-          `${path.relative(repoRoot, skillFile)}: skill-deps entry ${path.relative(dir, dep)} must point to a SKILL.md`,
+          `${here}: ${KEY_SKILLS} entry ${path.relative(dir, dep)} must point to a SKILL.md`,
         );
         continue;
       }
@@ -143,32 +197,39 @@ const discover = (deps: Deps, repoRoot: string, primaryDir: string): Discovery =
   return result;
 };
 
-const miseMinimum = (deps: Deps, repoRoot: string, tool: string): string | undefined => {
-  const file = path.join(repoRoot, '.mise.toml');
-  if (deps.fs.kind(file) !== 'file') return undefined;
-  const match = new RegExp(`^\\s*${tool}\\s*=\\s*"?(\\d+)(?:\\.(\\d+))?`, 'm').exec(
-    deps.fs.readText(file),
-  );
-  if (!match) return undefined;
-  // 0.x versions are only compatible within the same minor.
-  return match[1] === '0' && match[2] ? `0.${match[2]}` : match[1];
-};
-
-const autoBinaries = (
-  deps: Deps,
-  repoRoot: string,
+// Commands the bundle layout needs and the merged list may lack: npm replaces the pnpm of the sources, uv comes with a Python bundle.
+const withLayoutBinaries = (
+  merged: readonly BinaryDep[],
   typescript: boolean,
   python: boolean,
 ): readonly BinaryDep[] => {
-  const dep = (command: string, pkg: string, tool: string): BinaryDep => {
-    const min = miseMinimum(deps, repoRoot, tool);
-    return { command, pkg, ...(min ? { minVersion: min } : {}) };
-  };
-  return [
-    ...(typescript ? [dep('node', 'node', 'node'), { command: 'npm', pkg: 'node' }] : []),
-    ...(python ? [dep('uv', 'uv', 'uv')] : []),
-  ];
+  const base = typescript ? merged.filter((dep) => dep.command !== 'pnpm') : merged;
+  return mergeBinaryDeps([
+    base,
+    ...(typescript ? [[{ command: 'node' }, { command: 'npm' }]] : []),
+    ...(python ? [[{ command: 'uv', minVersion: '0.3' }]] : []),
+  ]);
 };
+
+// The install direction of a merged entry: from the skill that declares the same minimum, else any skill, else the compiler default.
+const directionsFor = (
+  skills: readonly SkillInfo[],
+  merged: readonly BinaryDep[],
+): ReadonlyMap<string, string> =>
+  new Map(
+    merged.flatMap((dep) => {
+      const candidates = skills.flatMap((skill) => {
+        const text = skill.preflight?.directions.get(dep.command);
+        const own = skill.binaryDeps.find((item) => item.command === dep.command);
+        return text && own ? [{ text, same: own.minVersion === dep.minVersion }] : [];
+      });
+      const text =
+        candidates.find((item) => item.same)?.text ??
+        candidates[0]?.text ??
+        DEFAULT_DIRECTIONS[dep.command];
+      return text ? [[dep.command, text] as const] : [];
+    }),
+  );
 
 const listUnused = (ctx: Ctx, dirs: readonly string[]): Exclusion[] =>
   dirs.flatMap((dir) => {
@@ -199,7 +260,62 @@ const drain = (ctx: Ctx, pythonBundle: boolean): void => {
   }
 };
 
-const finalize = (ctx: Ctx, preflight: string): readonly PlannedFile[] =>
+const DEPS_KEYS = [KEY_SKILLS, KEY_SCRIPTS, KEY_RES, KEY_BIN];
+
+// Compiled frontmatter: the deps-* keys are dropped (the bundle embeds what they named); the primary keeps the merged deps-bin.
+const embeddedPointer = (skill: SkillInfo): string | undefined =>
+  skill.preflight ? renderEmbeddedPreflight() : undefined;
+
+const frontmatterEdit = (text: string, bin: string | undefined): Edit | undefined => {
+  const frontmatter = parseFrontmatter(text);
+  if (!frontmatter) return undefined;
+  const dropped = dropMetadataKeys(text, DEPS_KEYS);
+  const next = bin ? setMetadataKeys(dropped, { [KEY_BIN]: bin }) : dropped;
+  const after = next.slice(0, parseFrontmatter(next)?.end ?? 0);
+  if (after === text.slice(0, frontmatter.end)) return undefined;
+  return {
+    start: 0,
+    end: frontmatter.end,
+    after,
+    kind: 'frontmatter',
+    comment: bin
+      ? 'deps-skills, deps-scripts and deps-res dropped; deps-bin merged over every embedded skill (agentme-edr-006 rule 08)'
+      : 'deps-* keys dropped, the primary SKILL.md of the bundle holds the merged deps-bin (agentme-edr-006 rule 08)',
+  };
+};
+
+// Replaces the source Pre-flight step, or inserts the generated one as the first step of Instructions.
+const preflightEdit = (
+  text: string,
+  source: SkillInfo['preflight'],
+  generated: string | undefined,
+  comment: string,
+): Edit | undefined => {
+  if (source) {
+    const trailing = /\s*$/.exec(text.slice(source.start, source.end))?.[0] ?? '';
+    return {
+      start: source.start,
+      end: source.end,
+      after: generated === undefined ? '' : `${generated}${trailing}`,
+      kind: 'preflight',
+      comment,
+    };
+  }
+  if (generated === undefined) return undefined;
+  const instructions = /^## Instructions[ \t]*\n/im.exec(text);
+  const at = instructions
+    ? instructions.index + instructions[0].length
+    : (parseFrontmatter(text)?.end ?? 0);
+  return { start: at, end: at, after: `\n${generated}\n`, kind: 'preflight', comment };
+};
+
+type Generated = { primary: (heading: '##' | '###') => string | undefined };
+
+const finalize = (
+  ctx: Ctx,
+  generated: Generated,
+  bin: string | undefined,
+): readonly PlannedFile[] =>
   [...ctx.pending.values()].map((pending): PlannedFile => {
     const sourceRel = rel(ctx, pending.source);
     if (pending.text === undefined) {
@@ -216,20 +332,29 @@ const finalize = (ctx: Ctx, preflight: string): readonly PlannedFile[] =>
         edits: [],
       };
     }
+    const skill = ctx.skills.find((item) => path.join(item.dir, SKILL_FILE) === pending.source);
     const isPrimarySkill = pending.role === 'primary' && pending.kind === 'skill';
-    const frontmatter = isPrimarySkill ? parseFrontmatter(pending.text) : undefined;
-    const edits = frontmatter
-      ? [
-          ...pending.edits,
-          {
-            start: frontmatter.end,
-            end: frontmatter.end,
-            after: preflight,
-            kind: 'preflight' as const,
-            comment: 'generated pre-flight section (agentme-edr-006 rule 08)',
-          },
-        ]
-      : pending.edits;
+    const extra: Edit[] =
+      skill && pending.kind === 'skill'
+        ? [
+            frontmatterEdit(pending.text, isPrimarySkill ? bin : undefined),
+            preflightEdit(
+              pending.text,
+              skill.preflight,
+              isPrimarySkill
+                ? generated.primary(/^## Instructions[ \t]*$/im.test(pending.text) ? '###' : '##')
+                : embeddedPointer(skill),
+              isPrimarySkill
+                ? 'generated merged Pre-flight (agentme-edr-006 rule 08)'
+                : 'Pre-flight of an embedded skill replaced by a pointer (agentme-edr-006 rule 08)',
+            ),
+          ].filter((edit): edit is Edit => edit !== undefined)
+        : [];
+    const frontmatterEnd = extra.some((edit) => edit.kind === 'frontmatter')
+      ? (parseFrontmatter(pending.text)?.end ?? 0)
+      : 0;
+    // A path-like mention inside the frontmatter would overlap the rewritten frontmatter.
+    const edits = [...pending.edits.filter((edit) => edit.start >= frontmatterEnd), ...extra];
     const applied = applyEdits(pending.text, edits);
     return {
       target: pending.target,
@@ -265,8 +390,12 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
     warnings: [],
     external: [],
   };
-  for (const skill of found.skills)
+  for (const skill of found.skills) {
     includeFile(ctx, path.join(skill.dir, SKILL_FILE), path.join(primaryDir, SKILL_FILE));
+    for (const resource of skill.resDeps)
+      if (deps.fs.kind(resource) === 'file')
+        includeFile(ctx, resource, path.join(skill.dir, SKILL_FILE));
+  }
   for (const index of found.scriptIndexes)
     includeFile(ctx, index, path.join(primaryDir, SKILL_FILE));
   const pyFiles = found.skills.flatMap((skill) => pyProjectsOf(ctx, skill));
@@ -276,10 +405,11 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
   const included = [...ctx.pending.values()];
   const node = planNodeManifest(ctx, included);
   const typescript = node !== undefined;
-  const binaries = mergeBinaryDeps([
-    found.skills.flatMap((skill) => skill.binaryDeps),
-    autoBinaries(deps, repoRoot, typescript, python !== undefined),
-  ]);
+  const binaries = withLayoutBinaries(
+    mergeBinaryDeps(found.skills.map((skill) => skill.binaryDeps)),
+    typescript,
+    python !== undefined,
+  );
   const owners = [
     ...new Set(
       included
@@ -287,13 +417,26 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
         .filter((root) => deps.fs.kind(path.join(root, SKILL_FILE)) === 'file'),
     ),
   ];
-  const preflight = renderPreflight({
-    skillName: primary.name,
-    sourcePath: rel(ctx, primaryDir),
-    binaries,
-    typescript,
-  });
-  const files = finalize(ctx, preflight);
+  const directions = directionsFor(found.skills, binaries);
+  const generated: Generated = {
+    primary: (heading) =>
+      binaries.length === 0
+        ? undefined
+        : renderPreflight({
+            skillName: primary.name,
+            sourcePath: rel(ctx, primaryDir),
+            binaries,
+            directions,
+            typescript,
+            python: python !== undefined,
+            heading,
+          }),
+  };
+  const files = finalize(
+    ctx,
+    generated,
+    binaries.length > 0 ? binaries.map((binary) => formatBinaryDep(binary)).join(', ') : undefined,
+  );
   const pythonModules = files
     .filter((file) => file.kind === 'python')
     .map((file) => file.target.slice(0, -'.py'.length))

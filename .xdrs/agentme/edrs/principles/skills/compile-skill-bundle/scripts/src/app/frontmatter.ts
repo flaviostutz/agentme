@@ -78,3 +78,15 @@ export const setMetadataKeys = (
   );
   return updated.join('\n') + text.slice(frontmatter.end);
 };
+
+// Removes metadata keys (single-line values only), keeping every other byte of the frontmatter.
+export const dropMetadataKeys = (text: string, keys: readonly string[]): string => {
+  const frontmatter = parseFrontmatter(text);
+  if (!frontmatter) return text;
+  const lines = text.slice(0, frontmatter.end).split('\n');
+  const metaIndex = lines.indexOf('metadata:');
+  const kept = lines.filter(
+    (line, index) => !(index > metaIndex && keys.some((key) => line.startsWith(`  ${key}:`))),
+  );
+  return (metaIndex === -1 ? lines : kept).join('\n') + text.slice(frontmatter.end);
+};

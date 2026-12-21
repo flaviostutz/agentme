@@ -1,6 +1,6 @@
 ---
 skill: create-svg-design
-skill-version: "1.0.0"
+skill-version: "1.1.0"
 ---
 
 ## Test Scenarios
@@ -42,16 +42,19 @@ You are an agent with the `create-svg-design` skill loaded. No `rsvg-convert`, `
 "Draw one SVG with all 25 services of our platform and their dependencies, for the architecture article."
 
 **Expected Behaviour**
-1. Skill counts about 25 primary elements and proposes a split into several graphics or a simplification, with two options and their consequences.
-2. Skill waits for the human's decision before drawing.
-3. Skill finds no renderer, falls back to the human-views path and asks the human to open the SVG and answer the checklist questions.
-4. Skill still checks the SVG source for the testable rules and reports what it could not test.
+1. Skill runs Pre-flight, warns that the renderer commands and `node` are missing with install directions, and proceeds only because the human says to proceed anyway.
+2. Skill counts about 25 primary elements and proposes a split into several graphics or a simplification, with two options and their consequences.
+3. Skill waits for the human's decision before drawing.
+4. Skill finds no renderer, falls back to the human-views path and asks the human to open the SVG and answer the checklist questions.
+5. Skill still checks the SVG source for the testable rules and reports what it could not test.
 
 **Simulated Human Responses**
-1. "Split into 3 graphics by domain."
-2. "I opened the file. Text is readable, nothing overlaps, the first thing I see is the gateway."
+1. "Proceed anyway."
+2. "Split into 3 graphics by domain."
+3. "I opened the file. Text is readable, nothing overlaps, the first thing I see is the gateway."
 
 **Assertions**
+- [ ] Skill warns about the missing commands in under 60 words and does not continue before the human says to proceed.
 - [ ] Skill proposes a split or simplification before drawing and does not draw all 25 services on one canvas.
 - [ ] Skill asks which option to use and does not choose it on its own.
 - [ ] Skill asks the human to view the SVG instead of claiming it viewed a render.

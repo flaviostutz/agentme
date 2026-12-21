@@ -1,6 +1,6 @@
 ---
 skill: manage-investment-portfolio
-skill-version: "3.1.1"
+skill-version: "3.1.2"
 ---
 
 ## Test Scenarios
@@ -18,7 +18,7 @@ the `scope` finding. The user cannot find the earlier Revolut statements.
 
 **Expected Behaviour**
 
-1. Phase 1 checks `uv`, asks for no name (the folder is given), and runs `pm init`.
+1. Pre-flight confirms `uv>=0.3`, then Phase 1 asks for no name (the folder is given), and runs `pm init`.
 2. Phase 2 runs `pm ingest --source .tmp/statements` and relays the summary.
 3. Phase 3b asks the first day the statements should cover, runs `pm check-input --from`, and asks per
    finding what to do.
@@ -154,3 +154,25 @@ finding was already accepted by the user.
 - [ ] Skill says the value-only account `1930` appears only as snapshots, not as transactions.
 - [ ] Skill does not edit any file in `exports/portfolio-performance/`.
 - [ ] Skill's last line is `results-path:` followed by a path under `.tmp/`.
+
+### Scenario 5: Pre-flight finds `uv` missing
+
+**Trigger / Input**
+
+"Analyse my broker statements in `.tmp/statements/`." `command -v uv` prints nothing.
+
+**Expected Behaviour**
+
+1. Pre-flight runs before any `pm` command and finds `uv` missing.
+2. Skill warns in under 60 words that `uv>=0.3` is missing and that proceeding may not work properly, shows the
+   install options (`brew install uv`, `mise use -g uv`, the vendor installer) and halts. It installs only after
+   the user agrees, then repeats the check.
+
+**Simulated Human Responses**
+1. "Yes, install it with brew."
+
+**Assertions**
+
+- [ ] Skill names `uv>=0.3` and shows only its install directions.
+- [ ] Skill runs no `pm` command and creates no run folder before `uv` is installed.
+- [ ] Skill repeats the version check after the install and continues only when it passes.

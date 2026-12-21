@@ -44,9 +44,7 @@ describe('verify', () => {
     const result = verifyBundle(kit.deps, skill, runDir, true);
     expect(result.checks.filter((check) => check.status === 'fail')).toEqual([]);
     expect(statusOfCheck('unzipped run', result.checks)).toBe('skipped');
-    expect(fs.readFileSync(result.skillDiff ?? '', 'utf8')).toContain(
-      'Pre-flight (compiled bundle)',
-    );
+    expect(fs.readFileSync(result.skillDiff ?? '', 'utf8')).toContain('compile-note');
   });
 
   it('installs from the unzipped copy and runs each entry point', () => {
@@ -117,6 +115,15 @@ describe('verify', () => {
       verifyBundle(kit.deps, path.join(kit.root, 'skills/main'), path.join(kit.root, 'none'), true),
     ).toThrow(/run compile first/);
   });
+
+  it('rejects a bundle of an older schema and asks to compile from scratch', () => {
+    const { kit, runDir, skill } = compiled();
+    const file = path.join(runDir, 'main/bundling.json');
+    const bundling = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...bundling, schema: 1 }));
+    expect(() => verifyBundle(kit.deps, skill, runDir, true)).toThrow(/compile again from scratch/);
+    expect(() => bundleStatus(kit.deps, skill, runDir)).toThrow(/compile again from scratch/);
+  });
 });
 
 describe('status', () => {
@@ -158,24 +165,26 @@ describe('status', () => {
 });
 
 const repoWithProblems = (): Record<string, string> => ({
-  'skills/good/SKILL.md': skillMd('good', {
-    'script-deps': '../lib/index.ts',
-    'binary-deps': 'gh>=2',
-  }),
+  'skills/good/SKILL.md': skillMd(
+    'good',
+    { 'deps-scripts': '../lib/scripts/src/index.ts', 'deps-bin': 'gh>=2' },
+    '# good\n\n## Instructions\n\n### Pre-flight\n\n- `gh>=2`: installed as `gh`. Options: `brew install gh`.\n\n### Steps\n\nGo.\n',
+  ),
   'skills/lib/SKILL.md': skillMd('lib'),
-  'skills/lib/index.ts': 'export {};\n',
+  'skills/lib/scripts/src/index.ts': 'export {};\n',
+  'skills/good/scripts/src/shared/lib.ts': "export * from '../../../../lib/scripts/src/index';\n",
   'skills/good/Makefile': 'build:\n\ttrue\n',
   'skills/bad/SKILL.md': skillMd(
     'bad',
     {
       'skill-deps': '../missing/SKILL.md',
-      'script-deps': '../lib/other.ts',
-      'binary-deps': 'gh >= 2',
+      'deps-scripts': '../lib/other.ts',
+      'deps-bin': 'gh >= 2',
     },
-    'See [good](../good/SKILL.md) and [ref](../lib/index.ts).\n\n```bash\ngh pr list\njq .\n```\n',
+    '# bad\n\n## Instructions\n\nSee [good](../good/SKILL.md).\n\n```bash\ngh pr list\njq .\n```\n',
   ),
-  'skills/bad/scripts/a.ts': "import { x } from '../../lib/index';\nexport const a = x;\n",
-  'skills/bad/Makefile': 'DEPS := ../lib\nSCRIPT_DEPS := ../lib\n',
+  'skills/bad/scripts/a.ts':
+    "import { x } from '../../lib/scripts/src/index';\nexport const a = x;\n",
   '_core/skills/ignored/SKILL.md': skillMd('ignored', { 'skill-deps': '../nope/SKILL.md' }),
 });
 
@@ -189,27 +198,56 @@ describe('check', () => {
       .map((item) => item.message);
     expect(messages).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('invalid binary-deps entry'),
-        expect.stringContaining('skill-deps entry ../missing/SKILL.md is not an existing SKILL.md'),
-        expect.stringContaining('script-deps entry ../lib/other.ts is not an existing index'),
+        expect.stringContaining('metadata key skill-deps is retired, rename it to deps-skills'),
+        expect.stringContaining('invalid deps-bin entry'),
+        expect.stringContaining('deps-scripts entry ../lib/other.ts is not an existing index'),
         expect.stringContaining(
-          '../good/SKILL.md links to a skill that is not listed in skill-deps',
+          'Instruction link ../good/SKILL.md points outside the skill and is not listed in deps-skills',
         ),
-        expect.stringContaining('../lib/index.ts points to a file of another skill'),
-        expect.stringContaining('DEPS must be derived'),
+        expect.stringContaining('imports ../../lib/scripts/src/index'),
       ]),
     );
     expect(result.findings.filter((item) => item.skill === 'good')).toEqual([]);
   });
 
-  it('accepts imports of a listed script-dep index', () => {
+  it('accepts imports of a listed deps-scripts index through the re-export file', () => {
     const kit = kitOf({
-      'skills/a/SKILL.md': skillMd('a', { 'script-deps': '../lib/index.ts' }),
-      'skills/a/scripts/a.ts': "import { x } from '../../lib/index';\nexport const a = x;\n",
+      'skills/a/SKILL.md': skillMd('a', { 'deps-scripts': '../lib/scripts/src/index.ts' }),
+      'skills/a/scripts/src/shared/lib.ts':
+        "export { x } from '../../../../lib/scripts/src/index';\n",
       'skills/lib/SKILL.md': skillMd('lib'),
-      'skills/lib/index.ts': 'export const x = 1;\n',
+      'skills/lib/scripts/src/index.ts': 'export const x = 1;\n',
     });
     expect(checkRepository(kit.deps, kit.root).findings).toEqual([]);
+  });
+
+  it('flags a script library layering that breaks the re-export rule', () => {
+    const kit = kitOf({
+      'skills/a/SKILL.md': skillMd('a', { 'deps-scripts': '../lib/scripts/src/index.ts' }),
+      'skills/a/scripts/src/main.ts':
+        "import { x } from '../../../lib/scripts/src/index';\nexport const a = x;\n",
+      'skills/lib/SKILL.md': skillMd('lib', { 'deps-scripts': '../base/scripts/src/index.ts' }),
+      'skills/lib/scripts/src/index.ts': 'export const x = 1;\n',
+      'skills/base/SKILL.md': skillMd('base'),
+      'skills/base/scripts/src/index.ts': 'export const y = 1;\n',
+    });
+    const messages = checkRepository(kit.deps, kit.root).findings.map((item) => item.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        'must exist and import lib/scripts/src/index',
+        'only scripts/src/shared/lib.ts may import lib',
+        'script library lib must not declare deps-scripts',
+      ]),
+    );
+  });
+
+  it('flags a deps-bin entry without an install-direction item', () => {
+    const kit = kitOf({ 'skills/a/SKILL.md': skillMd('a', { 'deps-bin': 'az>=2.60' }) });
+    expect(checkRepository(kit.deps, kit.root).findings).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining('deps-bin entry az>=2.60 has no install-direction item'),
+      }),
+    ]);
   });
 
   it('flags a skill without frontmatter', () => {
@@ -225,49 +263,30 @@ describe('suggest-metadata', () => {
     'skills/a/SKILL.md': skillMd(
       'a',
       {},
-      'See [b](../b/SKILL.md).\n\n```bash\ngh pr list\ncd x\nnpx tsx y.ts\n```\n',
+      '# a\n\n## Instructions\n\nSee [b](../b/SKILL.md) and [p](../../docs/p.md).\n\n```bash\ngh pr list\ncd x\nnpx tsx y.ts\n```\n',
     ),
-    'skills/a/Makefile': 'DEPS := ../b\nSCRIPT_DEPS := ../lib\n',
+    'skills/a/scripts/pnpm-lock.yaml': '\n',
+    'skills/a/scripts/package.json': '{}\n',
+    'skills/a/scripts/src/shared/lib.ts':
+      "export { x } from '../../../../lib/scripts/src/index';\n",
     'skills/b/SKILL.md': skillMd('b'),
     'skills/lib/SKILL.md': skillMd('lib'),
-    'skills/lib/scripts/src/index.ts': 'export {};\n',
+    'skills/lib/scripts/src/index.ts': 'export const x = 1;\n',
+    'docs/p.md': '# p\n',
   });
 
-  it('suggests without writing by default', () => {
+  it('proposes deps-* values from Instruction links, script imports and lockfiles', () => {
     const kit = kitOf(files());
     const before = kit.read('skills/a/SKILL.md');
-    const suggestion = suggestMetadata(kit.deps, kit.root, false).find(
-      (item) => item.skill === 'a',
-    );
+    const suggestion = suggestMetadata(kit.deps, kit.root).find((item) => item.skill === 'a');
     expect(suggestion).toMatchObject({
-      skillDeps: ['../b/SKILL.md'],
-      scriptDeps: ['../lib/scripts/src/index.ts'],
-      linkedSkills: [],
+      depsSkills: ['../b/SKILL.md'],
+      depsScripts: ['../lib/scripts/src/index.ts'],
+      depsRes: ['../../docs/p.md'],
+      manager: 'pnpm',
       binaryCandidates: ['gh'],
-      written: false,
     });
     expect(kit.read('skills/a/SKILL.md')).toBe(before);
-  });
-
-  it('writes only the Makefile-derived keys with --write and is idempotent', () => {
-    const kit = kitOf(files());
-    suggestMetadata(kit.deps, kit.root, true);
-    const written = kit.read('skills/a/SKILL.md');
-    expect(written).toContain('  skill-deps: "../b/SKILL.md"');
-    expect(written).toContain('  script-deps: "../lib/scripts/src/index.ts"');
-    expect(written).not.toContain('binary-deps');
-    const again = suggestMetadata(kit.deps, kit.root, true).find((item) => item.skill === 'a');
-    expect(again?.written).toBe(false);
-    expect(kit.read('skills/a/SKILL.md')).toBe(written);
-  });
-
-  it('lists prose-linked skills that are not declared', () => {
-    const kit = kitOf({
-      'skills/a/SKILL.md': skillMd('a', {}, 'See [b](../b/SKILL.md).\n'),
-      'skills/b/SKILL.md': skillMd('b'),
-    });
-    const found = suggestMetadata(kit.deps, kit.root, false).find((item) => item.skill === 'a');
-    expect(found?.linkedSkills).toEqual(['../b/SKILL.md']);
   });
 });
 
@@ -319,16 +338,16 @@ describe('cli', () => {
     expect(run(good, 'check')).toBe(0);
   });
 
-  it('runs suggest-metadata with and without --write', () => {
+  it('runs suggest-metadata and writes nothing', () => {
     const kit = kitOf({
-      'skills/a/SKILL.md': skillMd('a'),
-      'skills/a/Makefile': 'DEPS := ../b\n',
+      'skills/a/SKILL.md': skillMd('a', {}, '# a\n\n## Instructions\n\nSee [b](../b/SKILL.md).\n'),
       'skills/b/SKILL.md': skillMd('b'),
     });
+    const before = kit.read('skills/a/SKILL.md');
     expect(run(kit, 'suggest-metadata')).toBe(0);
-    expect(kit.stdout.join('')).toContain('dry run');
-    expect(run(kit, 'suggest-metadata', '--write')).toBe(0);
-    expect(kit.read('skills/a/SKILL.md')).toContain('skill-deps: "../b/SKILL.md"');
+    expect(kit.stdout.join('')).toContain('nothing is written');
+    expect(run(kit, 'suggest-metadata', '--write')).toBe(2);
+    expect(kit.read('skills/a/SKILL.md')).toBe(before);
   });
 
   it('reports unexpected failures with exit code 1', () => {

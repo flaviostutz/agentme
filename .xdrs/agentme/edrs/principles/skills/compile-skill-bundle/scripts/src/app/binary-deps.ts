@@ -1,32 +1,31 @@
-import { PACKAGE_NAMES } from '../shared/constants';
 import { usageError } from '../shared/errors';
 
 export type BinaryDep = {
   command: string;
   minVersion?: string;
-  // Install name for mise and Homebrew.
-  pkg: string;
 };
 
-const BINARY_PATTERN = /^([\w.+-]+)(?:>=([\d][\w.]*))?(?:=([\w.@/+-]+))?$/;
+const BINARY_PATTERN = /^([A-Za-z0-9][\w.+-]*)(?:>=(\d+(?:\.\d+){0,2}))?$/;
 
-// Syntax: `command`, `command>=version`, `command=package` or both (agentme-edr-006 rule 02).
+// Syntax of _core-adr-policy-025 rule 05: `command` or `command>=version` (one to three numeric parts).
 export const parseBinaryDep = (entry: string): BinaryDep => {
   const match = BINARY_PATTERN.exec(entry.trim());
   if (!match)
-    throw usageError(`invalid binary-deps entry "${entry}": expected command[>=version][=package]`);
-  const [, command, minVersion, pkg] = match;
-  return {
-    command,
-    ...(minVersion ? { minVersion } : {}),
-    pkg: pkg ?? PACKAGE_NAMES[command] ?? command,
-  };
+    throw usageError(
+      `invalid deps-bin entry "${entry}": expected command[>=MAJOR[.MINOR[.PATCH]]]`,
+    );
+  const [, command, minVersion] = match;
+  return { command, ...(minVersion ? { minVersion } : {}) };
 };
+
+// The entry as written in the metadata, for the generated Pre-flight.
+export const formatBinaryDep = (dep: BinaryDep): string =>
+  dep.minVersion ? `${dep.command}>=${dep.minVersion}` : dep.command;
 
 const versionParts = (version: string): readonly number[] =>
   version.split('.').map((part) => Number.parseInt(part, 10) || 0);
 
-// Keeps the highest minimum version per command; the first package name wins.
+// Keeps the highest minimum version per command (core rule 05: unique per command inside one skill, merged across skills).
 export const mergeBinaryDeps = (lists: readonly (readonly BinaryDep[])[]): readonly BinaryDep[] => {
   const merged = lists.flat().reduce((acc, dep) => {
     const known = acc.get(dep.command);

@@ -42,4 +42,4 @@ Follows agentme-edr-126:
 - `make lock` refreshes `uv.lock`
 - `make clean` removes caches
 
-The skill-level `Makefile` in the parent folder delegates to these targets and bundles the skill.
+The skill-level `Makefile` in the parent folder delegates to these targets and runs every `cvs-*` entry point from this folder with `uvx`. The skill is not bundled here; `compile-skill-bundle` distributes it.

@@ -8,6 +8,8 @@ export type MdLink = {
   hrefStart: number;
   hrefEnd: number;
   inReferences: boolean;
+  // True inside the `## Instructions` section, where runtime dependencies are linked (_core-adr-policy-025 rule 08).
+  inInstructions: boolean;
   image: boolean;
 };
 
@@ -26,6 +28,8 @@ export type MdScan = {
 };
 
 type Range = { start: number; end: number };
+
+export type { Range };
 
 const LINK_PATTERN = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g;
 const MENTION_PATTERN =
@@ -55,15 +59,15 @@ const fenceRanges = (text: string): readonly Range[] => {
     : [...result.ranges, { start: result.open, end: text.length }];
 };
 
-// Offsets where a `## References` section starts and ends, so links inside can become plain text.
-const referenceRanges = (text: string): readonly Range[] => {
+// Offsets where a `## <title>` section starts and ends (it ends at the next heading of the same or a higher level).
+export const sectionRanges = (text: string, wanted: string): readonly Range[] => {
   const headings = [...text.matchAll(/^(#{1,6})\s+(.*?)\s*$/gm)].map((match) => ({
     level: match[1].length,
     title: match[2],
     start: match.index,
   }));
   return headings.flatMap((heading, index) => {
-    if (heading.title.toLowerCase() !== 'references') return [];
+    if (heading.title.toLowerCase() !== wanted) return [];
     const next = headings.slice(index + 1).find((candidate) => candidate.level <= heading.level);
     return [{ start: heading.start, end: next?.start ?? text.length }];
   });
@@ -78,7 +82,8 @@ const overlaps = (ranges: readonly Range[], start: number, end: number): boolean
 // Finds links (outside fenced blocks) and path-like mentions (anywhere outside links). Existence is decided by the caller.
 export const scanMarkdown = (text: string): MdScan => {
   const fences = fenceRanges(text);
-  const references = referenceRanges(text);
+  const references = sectionRanges(text, 'references');
+  const instructions = sectionRanges(text, 'instructions');
   const links = [...text.matchAll(LINK_PATTERN)]
     .filter((match) => !inside(fences, match.index))
     .map((match): MdLink => {
@@ -91,6 +96,7 @@ export const scanMarkdown = (text: string): MdScan => {
         hrefStart,
         hrefEnd: hrefStart + match[3].length,
         inReferences: inside(references, match.index),
+        inInstructions: inside(instructions, match.index),
         image: match[1] === '!',
       };
     });

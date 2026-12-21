@@ -23,8 +23,8 @@ const planSections = (plan: Plan): Report['sections'] => [
   },
   {
     heading: 'Binary dependencies',
-    columns: ['command', 'minimum version', 'package'],
-    rows: plan.binaryDeps.map((dep) => [dep.command, dep.minVersion ?? 'any', dep.pkg]),
+    columns: ['command', 'minimum version'],
+    rows: plan.binaryDeps.map((dep) => [dep.command, dep.minVersion ?? 'any']),
   },
   {
     heading: 'Files',
@@ -90,8 +90,8 @@ export const compileReport = (result: CompileResult): Report => {
       { heading: 'Removed stale files', lines: result.removed },
       {
         heading: 'Binary dependencies',
-        columns: ['command', 'minimum version', 'package'],
-        rows: result.plan.binaryDeps.map((dep) => [dep.command, dep.minVersion ?? 'any', dep.pkg]),
+        columns: ['command', 'minimum version'],
+        rows: result.plan.binaryDeps.map((dep) => [dep.command, dep.minVersion ?? 'any']),
       },
       {
         heading: 'Files',
@@ -172,51 +172,56 @@ export const checkReport = (skills: number, findings: readonly Finding[]): Repor
   ],
 });
 
-export const suggestReport = (suggestions: readonly SkillSuggestion[], write: boolean): Report => {
+export const suggestReport = (suggestions: readonly SkillSuggestion[]): Report => {
   const withHints = suggestions.filter(
     (item) =>
-      item.skillDeps.length +
-        item.scriptDeps.length +
-        item.linkedSkills.length +
+      item.depsSkills.length +
+        item.depsScripts.length +
+        item.depsRes.length +
         item.binaryCandidates.length >
-      0,
+        0 || item.manager !== undefined,
   );
+  const rowsFor = (
+    pick: (item: SkillSuggestion) => readonly string[],
+  ): readonly (readonly string[])[] =>
+    suggestions
+      .filter((item) => pick(item).length > 0)
+      .map((item) => [item.skillFile, pick(item).join(', ')]);
   return {
     command: 'suggest-metadata',
     title: 'Dependency metadata suggestions',
     status: 'ok',
     summary: [
       `${count(suggestions.length, 'skill')} scanned, ${count(withHints.length, 'skill')} with suggestions`,
-      write
-        ? `${suggestions.filter((item) => item.written).length} SKILL.md files updated from their Makefiles`
-        : 'dry run: pass --write to apply the Makefile-derived values',
+      'nothing is written: review each value and edit the SKILL.md frontmatter by hand',
     ],
     sections: [
       {
-        heading: 'Derived from the Makefile (applied by --write)',
-        columns: ['skill', 'skill-deps', 'script-deps', 'written'],
-        rows: suggestions
-          .filter((item) => item.skillDeps.length + item.scriptDeps.length > 0)
-          .map((item) => [
-            item.skillFile,
-            item.skillDeps.join(', '),
-            item.scriptDeps.join(', '),
-            item.written ? 'yes' : 'no',
-          ]),
+        heading: 'Instruction links to other skills (deps-skills)',
+        columns: ['skill', 'SKILL.md files'],
+        rows: rowsFor((item) => item.depsSkills),
       },
       {
-        heading: 'Skills linked in prose (review, add to skill-deps if activated)',
-        columns: ['skill', 'linked'],
-        rows: suggestions
-          .filter((item) => item.linkedSkills.length > 0)
-          .map((item) => [item.skillFile, item.linkedSkills.join(', ')]),
+        heading: 'Script libraries imported from other skills (deps-scripts)',
+        columns: ['skill', 'index files'],
+        rows: rowsFor((item) => item.depsScripts),
       },
       {
-        heading: 'Commands found in shell blocks (review, add to binary-deps)',
+        heading: 'Instruction links to other files (deps-res)',
+        columns: ['skill', 'files'],
+        rows: rowsFor((item) => item.depsRes),
+      },
+      {
+        heading: 'Script package manager from the lockfile (deps-bin)',
+        columns: ['skill', 'manager'],
+        rows: suggestions
+          .filter((item) => item.manager !== undefined)
+          .map((item) => [item.skillFile, item.manager ?? '']),
+      },
+      {
+        heading: 'Commands found in shell blocks (review, add to deps-bin)',
         columns: ['skill', 'commands'],
-        rows: suggestions
-          .filter((item) => item.binaryCandidates.length > 0)
-          .map((item) => [item.skillFile, item.binaryCandidates.join(', ')]),
+        rows: rowsFor((item) => item.binaryCandidates),
       },
     ],
   };

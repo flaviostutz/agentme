@@ -6,7 +6,8 @@ export type EditKind =
   | 'path-mention'
   | 'python-import'
   | 'entry-point'
-  | 'preflight';
+  | 'preflight'
+  | 'frontmatter';
 
 export type Edit = {
   start: number;

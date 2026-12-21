@@ -36,46 +36,68 @@ const ownerHasSkill = (ctx: Ctx, file: string): string | undefined => {
   return walk(path.dirname(file));
 };
 
-// Decides what happens to a reference from `md` to an existing file (agentme-edr-006 rules 03 and 06).
-const outcomeFor = (
-  ctx: Ctx,
-  md: Pending,
-  target: string,
-  inReferences: boolean,
-  isLink: boolean,
-): Outcome => {
+// Where a reference sits, which decides what an undeclared target means (agentme-edr-006 rule 02).
+type Scope = 'instructions' | 'authoring' | 'file' | 'mention';
+
+const isDeclaredRes = (ctx: Ctx, md: Pending, target: string): boolean =>
+  skillAt(ctx, md.source)?.resDeps.includes(target) ?? false;
+
+// Outcome of a link or mention that targets a file of another skill.
+const foreignSkillOutcome = (ctx: Ctx, md: Pending, target: string, scope: Scope): Outcome => {
   const where = `${rel(ctx, md.source)} -> ${rel(ctx, target)}`;
-  const targetSkillDir = ownerHasSkill(ctx, target);
   const isSkillFile = path.basename(target) === 'SKILL.md';
+  if (isSkillFile && skillAt(ctx, target)) {
+    const included = includeFile(ctx, target, md.source);
+    return included ? { kind: 'rewrite', name: included.target } : { kind: 'ignore' };
+  }
+  const index = ctx.pending.get(target);
+  if (scope === 'mention' && index?.role === 'script-dep')
+    return { kind: 'rewrite', name: index.target };
+  if (scope === 'instructions') {
+    ctx.blockers.push(
+      isSkillFile
+        ? `${where}: link in Instructions to a skill that is not listed in deps-skills`
+        : `${where}: references a file of another skill; only its SKILL.md or index.ts may be referenced (agentme-edr-006 rule 03)`,
+    );
+    return { kind: 'ignore' };
+  }
+  if (scope === 'mention') return { kind: 'ignore' };
+  return {
+    kind: 'text',
+    reason: 'authoring link to another skill stays plain text',
+    external: true,
+  };
+};
+
+// Decides what happens to a reference from `md` to an existing file (agentme-edr-006 rules 02, 03 and 06).
+const outcomeFor = (ctx: Ctx, md: Pending, target: string, scope: Scope): Outcome => {
+  const where = `${rel(ctx, md.source)} -> ${rel(ctx, target)}`;
+  const isLink = scope !== 'mention';
+  const targetSkillDir = ownerHasSkill(ctx, target);
   if (targetSkillDir === md.ownerRoot) {
     const included = includeFile(ctx, target, md.source);
     return included
       ? { kind: 'rewrite', name: included.target }
       : { kind: 'text', reason: 'target is excluded from the bundle', external: false };
   }
-  if (targetSkillDir) {
-    const known = skillAt(ctx, target);
-    if (isSkillFile && known) {
-      const included = includeFile(ctx, target, md.source);
-      return included ? { kind: 'rewrite', name: included.target } : { kind: 'ignore' };
-    }
-    const index = ctx.pending.get(target);
-    if (!isLink && index?.role === 'script-dep') return { kind: 'rewrite', name: index.target };
-    ctx.blockers.push(
-      isSkillFile
-        ? `${where}: link to a skill that is not listed in skill-deps`
-        : `${where}: references a file of another skill; only its SKILL.md or index.ts may be referenced (agentme-edr-006 rule 03)`,
-    );
-    return { kind: 'ignore' };
+  if (isLink && isDeclaredRes(ctx, md, target)) {
+    const included = includeFile(ctx, target, md.source);
+    return included ? { kind: 'rewrite', name: included.target } : { kind: 'ignore' };
   }
+  if (targetSkillDir) return foreignSkillOutcome(ctx, md, target, scope);
   if (!isLink) {
     const known = ctx.pending.get(target);
     return known ? { kind: 'rewrite', name: known.target } : { kind: 'ignore' };
   }
-  if (inReferences || path.extname(target) !== '.md')
-    return { kind: 'text', reason: 'external reference kept as plain text', external: true };
-  const included = includeFile(ctx, target, md.source);
-  return included ? { kind: 'rewrite', name: included.target } : { kind: 'ignore' };
+  if (scope === 'instructions') {
+    ctx.blockers.push(
+      `${where}: link in Instructions to a resource that is not listed in deps-res`,
+    );
+    return { kind: 'ignore' };
+  }
+  if (scope === 'file')
+    ctx.warnings.push(`${where}: linked resource is not declared in deps-res, kept as plain text`);
+  return { kind: 'text', reason: 'authoring reference kept as plain text', external: true };
 };
 
 const linkEdit = (link: MdLink, outcome: Outcome, fragment: string): Edit | undefined => {
@@ -100,9 +122,23 @@ const linkEdit = (link: MdLink, outcome: Outcome, fragment: string): Edit | unde
   return undefined;
 };
 
+// Links inside the replaced Pre-flight step are not followed: the generated Pre-flight takes its place.
+const preflightRange = (ctx: Ctx, md: Pending): { start: number; end: number } | undefined =>
+  md.kind === 'skill' ? skillAt(ctx, md.source)?.preflight : undefined;
+
+const inRange = (range: { start: number; end: number } | undefined, offset: number): boolean =>
+  range !== undefined && offset >= range.start && offset < range.end;
+
+const scopeOf = (md: Pending, link: MdLink): Scope => {
+  if (md.kind !== 'skill') return 'file';
+  return link.inInstructions ? 'instructions' : 'authoring';
+};
+
 const processLinks = (ctx: Ctx, md: Pending, text: string): void => {
   const dir = path.dirname(md.source);
+  const skipped = preflightRange(ctx, md);
   for (const link of scanMarkdown(text).links) {
+    if (inRange(skipped, link.start)) continue;
     const parsed = parseHref(link.href);
     if (!parsed) continue;
     const target = path.resolve(dir, parsed.path);
@@ -120,7 +156,7 @@ const processLinks = (ctx: Ctx, md: Pending, text: string): void => {
       }
       if (kind === 'dir')
         return { kind: 'text', reason: 'link to a folder is not bundled', external: false };
-      return outcomeFor(ctx, md, target, link.inReferences, true);
+      return outcomeFor(ctx, md, target, scopeOf(md, link));
     })();
     if (outcome.kind === 'text' && outcome.external)
       ctx.external.push({ from: rel(ctx, md.source), text: link.text, href: link.href });
@@ -132,11 +168,13 @@ const processLinks = (ctx: Ctx, md: Pending, text: string): void => {
 const processMentions = (ctx: Ctx, md: Pending, text: string): void => {
   if (md.role === 'policy') return;
   const dir = path.dirname(md.source);
+  const skipped = preflightRange(ctx, md);
   for (const mention of scanMarkdown(text).mentions) {
+    if (inRange(skipped, mention.start)) continue;
     const base = mention.path.startsWith('../') || mention.prefix === './' ? dir : md.ownerRoot;
     const target = path.resolve(base, mention.path);
     if (ctx.deps.fs.kind(target) !== 'file') continue;
-    const outcome = outcomeFor(ctx, md, target, false, false);
+    const outcome = outcomeFor(ctx, md, target, 'mention');
     if (outcome.kind === 'rewrite') {
       md.edits.push({
         start: mention.start + mention.prefix.length,
@@ -154,8 +192,13 @@ const processMentions = (ctx: Ctx, md: Pending, text: string): void => {
 };
 
 // `uvx --from <skill-dir>/scripts` becomes `<skill-dir>` because the flat bundle keeps its pyproject at the root.
-const processUvx = (md: Pending, text: string): void => {
+const processUvx = (
+  md: Pending,
+  text: string,
+  skipped: { start: number; end: number } | undefined,
+): void => {
   for (const match of text.matchAll(/(--from\s+\S*?)(\/scripts)\/?(?=[\s"'`]|$)/g)) {
+    if (inRange(skipped, match.index)) continue;
     const start = match.index + match[1].length;
     md.edits.push({
       start,
@@ -171,5 +214,5 @@ export const processMarkdown = (ctx: Ctx, md: Pending, pythonBundle: boolean): v
   const text = md.text ?? '';
   processLinks(ctx, md, text);
   processMentions(ctx, md, text);
-  if (pythonBundle && md.role !== 'policy') processUvx(md, text);
+  if (pythonBundle && md.role !== 'policy') processUvx(md, text, preflightRange(ctx, md));
 };

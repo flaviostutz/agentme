@@ -47,10 +47,12 @@ describe('compile a TypeScript skill with a skill dependency, a script library a
     ]);
   });
 
-  it('rewrites links, mentions, frontmatter dependency paths and imports', () => {
+  it('rewrites links, mentions, imports and drops the deps-* declarations that the bundle resolved', () => {
     const skill = fs.readFileSync(path.join(bundle, 'SKILL.md'), 'utf8');
-    expect(skill).toContain('skill-deps: "dep_SKILL.md"');
-    expect(skill).toContain('script-deps: "libs_commons_src_index.ts"');
+    expect(skill).not.toContain('deps-skills');
+    expect(skill).not.toContain('deps-scripts');
+    expect(skill).not.toContain('deps-res');
+    expect(skill).toContain('deps-bin: "gh>=2.40, node, npm"');
     expect(skill).toContain('<skill-dir>/scripts_src_cli.ts --help');
     expect(skill).toContain('Read references_guide.md first.');
     expect(skill).toContain(
@@ -72,14 +74,33 @@ describe('compile a TypeScript skill with a skill dependency, a script library a
     expect(policy).not.toContain('](');
   });
 
-  it('generates the pre-flight with binary dependencies and the npm install step', () => {
+  it('generates one merged Pre-flight with the declared directions and the npm install step', () => {
     const skill = fs.readFileSync(path.join(bundle, 'SKILL.md'), 'utf8');
-    expect(skill).toContain('## Pre-flight (compiled bundle)');
-    expect(skill).toContain('| `gh` | `command -v gh` | >= 2.40 | `gh` |');
-    expect(skill).toContain('| `node` | `command -v node` | >= 25 | `node` |');
-    expect(skill).toContain('mise use -g <install package>');
-    expect(skill).toContain('brew install <install package>');
+    expect(skill.match(/^#+ Pre-flight/gm)).toHaveLength(1);
+    expect(skill).toContain('- `gh>=2.40`: installed as `gh`. Options: `brew install gh`.');
+    expect(skill).toContain('- `node`: Options:');
+    expect(skill).toContain('- `npm`: ships with `node`');
     expect(skill).toContain('npm ci --prefix <skill-dir>');
+    expect(skill).toContain('<!-- compile-note:');
+  });
+
+  it('replaces the Pre-flight of an embedded skill with a pointer', () => {
+    const embedded = kitOf({
+      ...tsMonorepo(),
+      'skills/dep/SKILL.md': skillMd(
+        'dep',
+        { 'deps-bin': 'jq>=1.6' },
+        '# Dep\n\n## Instructions\n\n### Pre-flight\n\n- `jq>=1.6`: installed as `jq`. Options: `brew install jq`.\n\n### Steps\n\nUses scripts/src/depcli.ts.\n',
+      ),
+    });
+    const merged = compileMain(embedded);
+    expect(merged.plan.blockers).toEqual([]);
+    const dep = fs.readFileSync(path.join(embedded.root, 'out/main/dep_SKILL.md'), 'utf8');
+    expect(dep).not.toContain('brew install jq');
+    expect(dep).not.toContain('deps-bin');
+    expect(dep).toContain('Pre-flight');
+    const main = fs.readFileSync(path.join(embedded.root, 'out/main/SKILL.md'), 'utf8');
+    expect(main).toContain('- `jq>=1.6`: installed as `jq`. Options: `brew install jq`.');
   });
 
   it('merges package.json dependencies, pins tsx and generates the lock file', () => {
@@ -197,22 +218,112 @@ describe('plan blockers', () => {
     'skills/main/SKILL.md': skillMd('main', metadata, body),
     ...extra,
   });
+  const instructions = (text: string): string => `# Main\n\n## Instructions\n\n${text}\n`;
 
-  it('blocks a link to a skill that is not listed in skill-deps', () => {
+  it('blocks a retired metadata key with a rename hint', () => {
+    const plan = planOf(base({}, '# Main\n', { 'skill-deps': '../x/SKILL.md' }));
+    expect(plan.blockers).toEqual([
+      expect.stringContaining('metadata key skill-deps is retired, rename it to deps-skills'),
+    ]);
+  });
+
+  it('blocks an Instruction link to a skill that is not listed in deps-skills', () => {
     const plan = planOf(
-      base({ 'skills/other/SKILL.md': skillMd('other') }, 'See [o](../other/SKILL.md).\n'),
+      base(
+        { 'skills/other/SKILL.md': skillMd('other') },
+        instructions('See [o](../other/SKILL.md).'),
+      ),
     );
     expect(plan.blockers).toEqual([
-      expect.stringContaining('link to a skill that is not listed in skill-deps'),
+      expect.stringContaining('link in Instructions to a skill that is not listed in deps-skills'),
     ]);
+  });
+
+  it('blocks an Instruction link to a resource that is not listed in deps-res', () => {
+    const plan = planOf(
+      base({ 'docs/policy.md': '# P\n' }, instructions('See [p](../../docs/policy.md).')),
+    );
+    expect(plan.blockers).toEqual([
+      expect.stringContaining('link in Instructions to a resource that is not listed in deps-res'),
+    ]);
+  });
+
+  it('turns an undeclared authoring link into plain text and records it', () => {
+    const plan = planOf(
+      base(
+        { 'skills/other/SKILL.md': skillMd('other'), 'docs/policy.md': '# P\n' },
+        '# Main\n\nSee [o](../other/SKILL.md) and [p](../../docs/policy.md).\n',
+      ),
+    );
+    expect(plan.blockers).toEqual([]);
+    expect(plan.external.map((item) => item.text)).toEqual(['o', 'p']);
+    const edits = plan.files.find((file) => file.target === 'SKILL.md')?.edits ?? [];
+    expect(edits.filter((edit) => edit.kind === 'link-to-text')).toHaveLength(2);
+  });
+
+  it('blocks a deps-bin entry without an install-direction item', () => {
+    const plan = planOf(base({}, instructions('Run it.'), { 'deps-bin': 'az>=2.60' }));
+    expect(plan.blockers).toEqual([
+      expect.stringContaining('deps-bin entry az>=2.60 has no install-direction item'),
+    ]);
+  });
+
+  it('keeps the highest minimum when two skills declare the same command', () => {
+    const preflight = (entry: string): string =>
+      `# S\n\n## Instructions\n\n### Pre-flight\n\n- \`${entry}\`: installed as \`node\`. Options: \`brew install node\`.\n\n### Steps\n\nGo.\n`;
+    const plan = planOf({
+      'skills/main/SKILL.md': skillMd(
+        'main',
+        { 'deps-skills': '../dep/SKILL.md', 'deps-bin': 'node>=18' },
+        preflight('node>=18'),
+      ),
+      'skills/dep/SKILL.md': skillMd('dep', { 'deps-bin': 'node>=25' }, preflight('node>=25')),
+    });
+    expect(plan.blockers).toEqual([]);
+    expect(plan.binaryDeps.find((dep) => dep.command === 'node')).toEqual({
+      command: 'node',
+      minVersion: '25',
+    });
+  });
+
+  it('keeps the source install directions of a command whose package name differs', () => {
+    const kit = kitOf({
+      'skills/main/SKILL.md': skillMd(
+        'main',
+        { 'deps-bin': 'az>=2.60' },
+        '# Main\n\n## Instructions\n\n### Pre-flight\n\n- `az>=2.60`: installed as `azure-cli`. Options: `brew install azure-cli`.\n\n### Steps\n\nGo.\n',
+      ),
+    });
+    const result = compileBundle(
+      kit.deps,
+      path.join(kit.root, 'skills/main'),
+      path.join(kit.root, 'out'),
+    );
+    expect(result.plan.blockers).toEqual([]);
+    const skill = fs.readFileSync(path.join(kit.root, 'out/main/SKILL.md'), 'utf8');
+    expect(skill).toContain(
+      '- `az>=2.60`: installed as `azure-cli`. Options: `brew install azure-cli`.',
+    );
+  });
+
+  it('resolves a skill folder reached through a symlink from its real location', () => {
+    const kit = kitOf(tsMonorepo());
+    fs.symlinkSync(path.join(kit.root, 'skills/main'), path.join(kit.root, 'linked-main'));
+    const result = compileBundle(
+      kit.deps,
+      path.join(kit.root, 'linked-main'),
+      path.join(kit.root, 'out'),
+    );
+    expect(result.plan.blockers).toEqual([]);
+    expect(result.plan.primary.dir).toBe(fs.realpathSync(path.join(kit.root, 'skills/main')));
   });
 
   it('blocks a reference to a non-SKILL file of another skill', () => {
     const plan = planOf(
       base(
         { 'skills/other/SKILL.md': skillMd('other'), 'skills/other/references/x.md': '# x\n' },
-        'See [x](../other/references/x.md).\n',
-        { 'skill-deps': '../other/SKILL.md' },
+        instructions('See [x](../other/references/x.md).'),
+        { 'deps-skills': '../other/SKILL.md' },
       ),
     );
     expect(plan.blockers).toEqual([expect.stringContaining('references a file of another skill')]);
@@ -235,13 +346,13 @@ describe('plan blockers', () => {
   it('blocks a broken link and a dependency that does not exist', () => {
     const plan = planOf(
       base({}, 'See [x](missing.md).\n', {
-        'skill-deps': '../nope/SKILL.md',
-        'script-deps': '../lib/index.ts',
+        'deps-skills': '../nope/SKILL.md',
+        'deps-scripts': '../lib/index.ts',
       }),
     );
     expect(plan.blockers.join('\n')).toContain('broken link missing.md');
-    expect(plan.blockers.join('\n')).toContain('skill-deps entry');
-    expect(plan.blockers.join('\n')).toContain('script-deps entry');
+    expect(plan.blockers.join('\n')).toContain('deps-skills entry');
+    expect(plan.blockers.join('\n')).toContain('deps-scripts entry');
   });
 
   it('blocks conflicting npm versions', () => {
@@ -255,7 +366,7 @@ describe('plan blockers', () => {
           'libs/l/src/index.ts': 'export const y = 1;\n',
         },
         'Run `npx tsx <skill-dir>/scripts/src/a.ts`.\n',
-        { 'script-deps': '../../libs/l/src/index.ts' },
+        { 'deps-scripts': '../../libs/l/src/index.ts' },
       ),
     );
     expect(plan.blockers).toEqual([expect.stringContaining('package x has conflicting versions')]);
@@ -306,7 +417,7 @@ describe('plan blockers', () => {
     expect(() => buildPlan(kit.deps, path.join(kit.root, 'plain'))).toThrow(/not a skill folder/);
   });
 
-  it('accepts a script-deps index that belongs to a library skill', () => {
+  it('accepts a deps-scripts index that belongs to a library skill', () => {
     const plan = planOf(
       base(
         {
@@ -316,7 +427,7 @@ describe('plan blockers', () => {
             "import { x } from '../../../lib/scripts/src/index';\nexport const a = x;\n",
         },
         'Run `npx tsx <skill-dir>/scripts/src/a.ts`.\n',
-        { 'script-deps': '../lib/scripts/src/index.ts' },
+        { 'deps-scripts': '../lib/scripts/src/index.ts' },
       ),
     );
     expect(plan.blockers).toEqual([]);

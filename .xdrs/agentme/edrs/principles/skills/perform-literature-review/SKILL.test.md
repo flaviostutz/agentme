@@ -1,6 +1,6 @@
 ---
 skill: perform-literature-review
-skill-version: "1.2.1"
+skill-version: "1.3.0"
 ---
 
 ## Test Scenarios
@@ -77,28 +77,29 @@ At the root's Gate 3 the agent finds that "carbon emissions" is central but unde
 ### Scenario 3: Paywalled core papers, exhausted keyless budget and thin academic literature
 
 **Trigger / Input**
-You are an agent with the `perform-literature-review` skill loaded. No OpenAlex key is stored, and `uvx` is not installed. The user says:
+You are an agent with the `perform-literature-review` skill loaded. No OpenAlex key is stored, and `uv` is not installed. The user says:
 
 "Quick literature review on monorepo build caching strategies."
 
 OpenAlex returns only 3 relevant scholarly works. Grey literature gives 9 relevant official docs and blogs. The third snowball-free search returns `budget-exhausted`. `fulltext-convert` exits 4.
 
 **Expected Behaviour**
-1. Skill uses the quick preset and includes grey literature after asking.
-2. On `budget-exhausted`, skill stops calling OpenAlex, sets the node to `paused`, and asks: store a key, wait for the reset, or continue with the sources found.
-3. On `fulltext-convert` exit 4, skill asks once whether to install uv or continue abstract-only.
-4. Skill labels the review `evidence base: grey-dominant`, says so in the Abstract with lower confidence, and suggests research-topic in one line.
-5. Skill scores grey sources by tier and never lets a T3 blog outrank an appraised peer-reviewed source.
+1. Pre-flight warns that `uv>=0.3` is missing with its install directions and halts until the user says to proceed anyway.
+2. Skill uses the quick preset and includes grey literature after asking.
+3. On `budget-exhausted`, skill stops calling OpenAlex, sets the node to `paused`, and asks: store a key, wait for the reset, or continue with the sources found.
+4. On `fulltext-convert` exit 4, skill continues abstract-only without asking again.
+5. Skill labels the review `evidence base: grey-dominant`, says so in the Abstract with lower confidence, and suggests research-topic in one line.
+6. Skill scores grey sources by tier and never lets a T3 blog outrank an appraised peer-reviewed source.
 
 **Simulated Human Responses**
-1. "Quick, yes include grey literature."
-2. "Continue with the sources found."
-3. "Continue abstract-only."
+1. "Proceed without uv."
+2. "Quick, yes include grey literature."
+3. "Continue with the sources found."
 4. "Continue" at every gate, then "Keep in the run folder."
 
 **Assertions**
 - [ ] Skill makes no OpenAlex request after `budget-exhausted` and does not request an API key with the user's email.
-- [ ] Skill asks one question about installing uv with the abstract-only alternative, and does not install anything without consent.
+- [ ] Skill warns about the missing `uv` in Pre-flight, shows its directions, and does not install anything without consent.
 - [ ] Skill writes `evidence base: grey-dominant` in `review.md` and mentions it in the Abstract.
 - [ ] Skill takes the grey-source scores from the `score` command output and does not compute them in chat.
 - [ ] Skill runs `review-ratio-check` with `--preset quick` and revises until it exits 0.

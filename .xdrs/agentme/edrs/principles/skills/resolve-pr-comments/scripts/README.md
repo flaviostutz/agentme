@@ -23,4 +23,4 @@ npx -y tsx@4.23.15 src/adapters/cli/update-section.ts get <file> <id> <field> [-
 - `make test` runs Jest with an 80% coverage floor
 - `make clean` removes `node_modules` and caches
 
-The skill-level `Makefile` in the parent folder delegates to these targets and bundles the skill together with the contents skills it activates.
+The skill-level `Makefile` in the parent folder delegates to these targets. The skill is not bundled in place; `compile-skill-bundle` distributes it together with the dependencies declared in its `SKILL.md` (`deps-skills`, `deps-res`, `deps-bin`).

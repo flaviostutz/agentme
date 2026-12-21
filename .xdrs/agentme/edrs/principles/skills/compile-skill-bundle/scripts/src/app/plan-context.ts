@@ -6,6 +6,7 @@ import type { BinaryDep } from './binary-deps';
 import type { Edit } from './edits';
 import { exclusionReason, flatName, isSecretLike, ownerOf, policyFlatName } from './naming';
 import type { Deps } from './ports';
+import type { SourcePreflight } from './preflight';
 
 export type Role = 'primary' | 'skill-dep' | 'script-dep' | 'policy';
 export type FileKind = 'skill' | 'markdown' | 'typescript' | 'python' | 'asset';
@@ -18,6 +19,10 @@ export type SkillInfo = {
   binaryDeps: readonly BinaryDep[];
   skillDeps: readonly string[];
   scriptDeps: readonly string[];
+  // Absolute paths of the deps-res entries (_core-adr-policy-025 rule 04).
+  resDeps: readonly string[];
+  // The Pre-flight step of its SKILL.md, replaced in the bundle.
+  preflight: SourcePreflight | undefined;
 };
 
 // A file chosen for the bundle whose text edits are still being collected.

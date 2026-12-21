@@ -61,7 +61,8 @@ describe('compile a Python skill', () => {
     ).toContain('import scripts_src_demo_pkg_app_logic as logic');
     const skill = fs.readFileSync(path.join(bundle, 'SKILL.md'), 'utf8');
     expect(skill).toContain('uvx --from <skill-dir> demo-cmd --help');
-    expect(skill).toContain('| `uv` |');
+    expect(skill).toContain('- `uv>=0.3`:');
+    expect(skill).toContain('installs on demand');
   });
 
   it('passes the static verification and runs the entry point through uvx', () => {

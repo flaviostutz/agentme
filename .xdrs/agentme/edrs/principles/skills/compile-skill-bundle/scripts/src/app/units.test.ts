@@ -1,4 +1,4 @@
-import { mergeBinaryDeps, parseBinaryDep } from './binary-deps';
+import { formatBinaryDep, mergeBinaryDeps, parseBinaryDep } from './binary-deps';
 import { applyEdits, revertEdits } from './edits';
 import { parseFrontmatter, setMetadataKeys, splitList } from './frontmatter';
 import { exclusionReason, flatName, isSecretLike, policyFlatName } from './naming';
@@ -9,7 +9,7 @@ name: demo
 description: Demo
 metadata:
   version: "1.2.3"
-  skill-deps: "../a/SKILL.md, ../b/SKILL.md"
+  deps-skills: "../a/SKILL.md, ../b/SKILL.md"
 ---
 
 # Demo
@@ -21,7 +21,7 @@ describe('frontmatter', () => {
     expect(parsed?.name).toBe('demo');
     expect(parsed?.metadata).toEqual({
       version: '1.2.3',
-      'skill-deps': '../a/SKILL.md, ../b/SKILL.md',
+      'deps-skills': '../a/SKILL.md, ../b/SKILL.md',
     });
     expect(SKILL.slice(parsed?.end).startsWith('\n# Demo')).toBe(true);
   });
@@ -37,11 +37,11 @@ describe('frontmatter', () => {
   });
 
   it('inserts and replaces metadata keys keeping every other byte', () => {
-    const updated = setMetadataKeys(SKILL, { 'script-deps': '../x/index.ts', version: '1.2.4' });
+    const updated = setMetadataKeys(SKILL, { 'deps-scripts': '../x/index.ts', version: '1.2.4' });
     expect(updated).toContain('  version: "1.2.4"\n');
-    expect(updated).toContain('  script-deps: "../x/index.ts"\n---');
+    expect(updated).toContain('  deps-scripts: "../x/index.ts"\n---');
     expect(updated.endsWith('\n# Demo\n')).toBe(true);
-    expect(parseFrontmatter(updated)?.metadata['script-deps']).toBe('../x/index.ts');
+    expect(parseFrontmatter(updated)?.metadata['deps-scripts']).toBe('../x/index.ts');
   });
 
   it('leaves text without a metadata block unchanged', () => {
@@ -51,30 +51,29 @@ describe('frontmatter', () => {
   });
 });
 
-describe('binary-deps', () => {
-  it('parses command, minimum version and package', () => {
-    expect(parseBinaryDep('gh')).toEqual({ command: 'gh', pkg: 'gh' });
-    expect(parseBinaryDep('az>=2.50')).toEqual({
-      command: 'az',
-      minVersion: '2.50',
-      pkg: 'azure-cli',
-    });
-    expect(parseBinaryDep('foo>=1=bar')).toEqual({ command: 'foo', minVersion: '1', pkg: 'bar' });
+describe('deps-bin', () => {
+  it('parses command and minimum version, and formats them back', () => {
+    expect(parseBinaryDep('gh')).toEqual({ command: 'gh' });
+    expect(parseBinaryDep('az>=2.50')).toEqual({ command: 'az', minVersion: '2.50' });
+    expect(formatBinaryDep(parseBinaryDep('az>=2.50'))).toBe('az>=2.50');
   });
 
-  it('rejects invalid entries with a usage error', () => {
-    expect(() => parseBinaryDep('gh >= 2')).toThrow(/invalid binary-deps entry/);
+  it('rejects invalid entries, including the retired package suffix', () => {
+    expect(() => parseBinaryDep('gh >= 2')).toThrow(/invalid deps-bin entry/);
+    expect(() => parseBinaryDep('az>=2=azure-cli')).toThrow(/invalid deps-bin entry/);
   });
 
   it('merges keeping the highest minimum version', () => {
     const merged = mergeBinaryDeps([
       [parseBinaryDep('gh>=2.4'), parseBinaryDep('jq')],
       [parseBinaryDep('gh>=2.10'), parseBinaryDep('jq>=1.6')],
-      [parseBinaryDep('gh>=2.9')],
+      [parseBinaryDep('gh>=2.9'), parseBinaryDep('node>=18')],
+      [parseBinaryDep('node>=25')],
     ]);
     expect(merged).toEqual([
-      { command: 'gh', minVersion: '2.10', pkg: 'gh' },
-      { command: 'jq', minVersion: '1.6', pkg: 'jq' },
+      { command: 'gh', minVersion: '2.10' },
+      { command: 'jq', minVersion: '1.6' },
+      { command: 'node', minVersion: '25' },
     ]);
   });
 });

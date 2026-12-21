@@ -1,6 +1,6 @@
 ---
 name: agentme-edr-policy-006-flat-skill-bundling
-description: Defines how a skill with skill dependencies, monorepo script dependencies and binary dependencies is compiled into one flat, zippable folder (no subfolders, prefixed file names, bundling.json with git references, explicit preflight, no bundler), and the frontmatter keys skill-deps, script-deps and binary-deps and the reference rules source skills follow to stay compilable. Use when writing, reviewing or distributing a skill, declaring its dependencies, or compiling it with the compile-skill-bundle skill.
+description: Defines how a skill is compiled into one flat, zippable folder (no subfolders, prefixed file names, bundling.json with git references, one merged generated Pre-flight, no bundler) driven by the xdrs-core dependency declarations deps-skills, deps-scripts, deps-res and deps-bin of _core-adr-policy-025, and the reference rules source skills follow to stay compilable. Use when writing, reviewing or distributing a skill, declaring its dependencies, or compiling it with the compile-skill-bundle skill.
 apply-to: All skills in the agentme scope and in any scope that directly or transitively follows or extends agentme
 valid-from: 2026-12-21
 ---
@@ -9,15 +9,15 @@ valid-from: 2026-12-21
 
 ## Context and Problem Statement
 
-Skills grow dependencies on other skills, on monorepo libraries and on CLI tools, so copying one skill folder to another machine breaks it. The in-repo `dist/<dep>/` bundles of `_core-adr-policy-021` keep nested folders and forbid rewriting source.
+Skills grow dependencies on other skills, on monorepo libraries, on XDRS resources and on CLI tools, so copying one skill folder to another machine breaks it. [_core-adr-policy-025](../../../_core/adrs/principles/025-skill-dependencies.md) standardizes how a skill declares and pre-flights those dependencies, and leaves bundling to other tools.
 
-Question: How is a complex skill compiled into a single flat folder that works after unzipping, and how are its dependencies declared?
+Question: How is a skill compiled into a single flat folder that works after unzipping, using only the core dependency declarations?
 
 ## Decision Outcome
 
-**Compile skills with a mechanical copy-and-rename into one flat folder, driven by dependency keys in the source `SKILL.md` frontmatter and recorded in `bundling.json`**
+**Compile skills with a mechanical copy-and-rename into one flat folder, driven by the `deps-*` keys of `_core-adr-policy-025` in the source `SKILL.md` and recorded in `bundling.json`**
 
-The skill `compile-skill-bundle` produces the bundle. It is a separate mechanism from `_core-adr-policy-021`, which stays valid for bundling-enabled skills; this policy does not use a bundler.
+The skill `compile-skill-bundle` produces the bundle, with no bundler. It reads the declarations, embeds what they name, and generates one merged Pre-flight from the declared binaries. This policy defines no dependency keys of its own.
 
 ### Details
 
@@ -25,30 +25,19 @@ The skill `compile-skill-bundle` produces the bundle. It is a separate mechanism
 
 A flat bundle MUST be a near-copy of the sources: only file names, folder structure, static import specifiers, exact-match path literals and the `SKILL.md` links and commands change. Bundlers (esbuild and similar) MUST NOT be used, because they change the code that is verified and force a rebuild on every source change. The target machine installs dependencies itself (`npm ci` for TypeScript, `uvx` for Python). Dynamic path building in a script (computed paths, `import.meta`, `__dirname` joins) MUST be a compile blocker, never rewritten.
 
-#### 02-frontmatter-dependency-keys
+#### 02-declarations-drive-the-bundle
 
-A source `SKILL.md` MUST declare dependencies in `metadata`, as comma-separated strings, only when it has them:
+The compiler MUST read only the keys of `_core-adr-policy-025` (`deps-skills`, `deps-scripts`, `deps-res`, `deps-bin`) and MUST block on the retired keys `skill-deps`, `script-deps` and `binary-deps` with a message naming the new key; there are no aliases. `deps-bin` entries are `name[>=version]` only, with no package suffix; install names live in the Pre-flight directions (rule 08). The frontmatter is the single source of truth; `.mise.toml`, the tool manager of this monorepo, SHOULD satisfy the declared minimum versions.
 
-- `skill-deps`: relative paths from the skill folder to the `SKILL.md` of every skill it needs at runtime (activated in prose or imported by scripts), for example `"../refine-plan-mode/SKILL.md"`.
-- `script-deps`: relative paths to the `index.ts` or `index.js` of every monorepo library its scripts import, for example `"../skill-commons/scripts/src/index.ts"`.
-- `binary-deps`: commands that must exist on the machine, as `command`, `command>=version` or `command=package` when the install name differs, for example `"gh, node>=25, az=azure-cli"`. Minimum versions MUST match `.mise.toml`.
-
-Paths MUST stay inside the repository. Skills mentioned only as "see also" MUST be plain names without a link and MUST NOT be listed.
+The bundle contains exactly what the declarations name: `deps-skills` (embedded as skill dependencies), `deps-scripts` (embedded as script dependencies) and `deps-res` (embedded one level deep). An Instruction link to a skill or resource that is not declared MUST be a compile blocker. Links elsewhere (Overview, Examples, References, prose mentions) are authoring-only per core rule 07: they MUST become plain text in the bundle and be listed as external references in `bundling.json`.
 
 #### 03-reference-rules
 
-A skill MUST reference another skill's files only through its `SKILL.md` (a Markdown link plus a prose step per [agentme-edr-policy-005](005-skill-scripts-and-composition.md) rule 01) or its `index.ts`/`index.js` (an import). It MUST NOT mention any other file in another skill's folder. Paths in `SKILL.md` MUST be plain relative paths in code spans or links, never built by shell variables. A link to a skill MUST match an entry of `skill-deps`.
+A skill MUST reference another skill's files only through its `SKILL.md` (a Markdown link plus a prose step per [agentme-edr-policy-005](005-skill-scripts-and-composition.md) rule 01) or its `index.ts`/`index.js` (an import). It MUST NOT mention any other file in another skill's folder. Paths in `SKILL.md` MUST be plain relative paths in code spans or links, never built by shell variables. A link to a skill in `## Instructions` MUST match an entry of `deps-skills`.
 
-#### 04-makefile-derivation
+#### 04-no-makefile-dependency-checks
 
-The skill Makefile MUST derive `DEPS` and the script dependency list from the frontmatter, which is the single source of truth, with a plain `sed`, and MUST NOT redeclare them:
-
-```make
-DEPS := $(patsubst %/SKILL.md,%,$(shell sed -n 's/^ *skill-deps: *"\(.*\)"/\1/p' SKILL.md | tr ',' ' '))
-SCRIPT_DEPS := $(shell sed -n 's/^ *script-deps: *"\(.*\)"/\1/p' SKILL.md | tr ',' ' ')
-```
-
-The `check-script-deps` target of agentme-edr-005 rule 03 MUST read `SCRIPT_DEPS` entries as index files. A library listed in `script-deps` needs a `skill-deps` entry only when the skill also activates it in prose.
+A skill Makefile MUST NOT declare, derive or check dependencies (no `SCRIPT_DEPS`, `DEPS` or `check-script-deps`): the `deps-*` frontmatter keys are the only declaration, and they are verified by the core linter and by the `check` command of rule 11. A library listed in `deps-scripts` needs a `deps-skills` entry only when the skill also activates it in prose.
 
 #### 05-flat-layout-and-naming
 
@@ -63,30 +52,30 @@ Case is kept. A name collision MUST abort the compile.
 
 #### 06-reachability-and-exclusions
 
-A bundle MUST contain only files reachable from the primary `SKILL.md`: files linked or named by path in `SKILL.md` and embedded Markdown, and TypeScript or Python files reachable by static imports from the entry points and from `script-deps` indexes. Tests, `SKILL.test.md`, `Makefile`, lint and compiler configuration, `scripts/README.md`, `node_modules`, `.cache` and `dist` MUST be excluded. Secret-like files (`.env`, `*.pem`, `*.key`) and symlinks MUST abort the compile. Every unreachable or excluded file MUST be listed with its reason in `bundling.json`. Links in prose to files outside the skill folders (policies) MUST be embedded one level deep; links under a `## References` heading MUST become plain text and be listed as external references.
+A bundle MUST contain only files reachable from the primary `SKILL.md`: files linked or named by path in the `## Instructions` of `SKILL.md` and of embedded Markdown, and TypeScript or Python files reachable by static imports from the entry points and from `deps-scripts` indexes. Tests, `SKILL.test.md`, `Makefile`, lint and compiler configuration, `scripts/README.md`, `node_modules`, `.cache` and `dist` MUST be excluded. Secret-like files (`.env`, `*.pem`, `*.key`) and symlinks MUST abort the compile. Every unreachable or excluded file MUST be listed with its reason in `bundling.json`. Declared `deps-res` files outside the skill folders (policies) MUST be embedded one level deep. Authoring links per rule 02 MUST NOT be followed.
 
 #### 07-bundling-json
 
 `bundling.json` MUST record, so a recompile only checks what changed:
 
-- the schema version, compiler version, compile time and primary skill name;
+- the schema version (2; a bundle of another schema MUST be rejected with a recompile-from-scratch error, with no migration), compiler version, compile time and primary skill name;
 - per source repository: the absolute repository path, the remote URL without credentials, the commit id (`git rev-parse HEAD`) and a dirty flag;
 - per skill: name, `metadata.version`, repository-relative path and role (`primary`, `skill-dep`, `script-dep`);
 - per file: target name, repository-relative source path, SHA-256, last commit that touched the source, every edit (kind, before, after) with a comment saying why, and the excluded files;
-- the merged manifest information and the preflight dependencies.
+- the authoring links turned into plain text, the merged manifest information and the merged `deps-bin`.
 
 Running the compiler on an existing bundle MUST read `bundling.json`, use `git diff --name-only <commit>` over the recorded sources plus the hashes (which cover uncommitted edits), re-plan only the affected skills and reuse unchanged files.
 
 #### 08-preflight
 
-The compiled `SKILL.md` MUST start, right after the frontmatter, with a generated pre-flight section that:
+The compiled `SKILL.md` MUST have exactly one generated Pre-flight, as its first step per core rule 09, replacing the Pre-flight of every source skill. It is built from the merged `deps-bin` of the primary and all embedded skills (the highest minimum per command wins) and MUST:
 
-1. checks every `binary-deps` command with `command -v` and its minimum version, including those of embedded skills;
-2. asks, for each missing command, whether to install it with mise (`mise use -g <package>`), with Homebrew (`brew install <package>`) or whether the user installs it, and runs the command only after the user agrees;
-3. runs `npm ci` (TypeScript) after asking once when `node_modules` is missing;
-4. halts the whole skill, running nothing else, while any check still fails.
+1. name every merged entry verbatim and check it per core rule 09 (`command -v`, then the minimum version);
+2. carry the install directions of core rule 15, harvested from the source Pre-flights. Each source Pre-flight MUST give one list item per declared binary, starting with the entry verbatim in a code span, for example ``- `az>=2.60`: installed as `azure-cli`. Options: ...``. A declared binary without an item MUST be a compile blocker;
+3. offer to run an install option only after the user agrees, re-check afterwards, and on a remaining failure halt per core rule 10 unless the user explicitly says to proceed anyway;
+4. run the install step of core rule 14: `npm ci` when `node_modules` is missing (TypeScript), and for Python `uv>=0.3` with the note that `uvx` installs on demand.
 
-The preflight MUST be prose with exact commands, not a script, because `tsx` is not installed yet at that point.
+The Pre-flight MUST be prose with exact commands, not a script, because `tsx` is not installed yet at that point. It does not check embedded files, which exist by construction. The compiled frontmatter MUST drop `deps-skills`, `deps-scripts` and `deps-res` and keep the merged `deps-bin` (plus `npm` or `uv>=0.3`).
 
 #### 09-manifest-merge
 
@@ -98,11 +87,15 @@ After compiling, the compiler MUST verify the bundle against the sources: static
 
 #### 11-repository-check
 
-The root `make lint` MUST run the `check` command of `compile-skill-bundle` once for all skills: every `skill-deps` and `script-deps` path exists, `script-deps` entries are index files, links to skills match `skill-deps`, and no skill mentions files of another skill beyond rule 03.
+The root `make lint` MUST run the `check` command of `compile-skill-bundle` once for all skills. It reports what `plan` would block, without writing anything: retired keys, undeclared Instruction links, declared files that do not exist, `deps-bin` entries without a direction item, imports of files of another skill that `deps-scripts` does not list, and the script library layering of [agentme-edr-policy-005](005-skill-scripts-and-composition.md) rule 03 (re-export file missing, library imported from another file, library declaring `deps-scripts`). Skills under `_core` and `_local` are skipped: the first is read-only and the second is never distributed. The declaration rules of core 025 itself belong to the core linter.
+
+#### 12-compile-notes
+
+Every inline merge, insertion or change the compiler makes in the bundled `SKILL.md` MUST be marked with `<!-- compile-note: ... -->` and recorded as an edit comment in `bundling.json`, so a recompile can tell generated text from source text.
 
 ## References
 
-- [agentme-edr-policy-005](005-skill-scripts-and-composition.md) - skill scripts, `SCRIPT_DEPS` guard and composition
+- [agentme-edr-policy-005](005-skill-scripts-and-composition.md) - skill scripts, script library layering and composition
 - [agentme-edr-policy-020](020-skill-chat-and-report-output.md) - compiler report output
-- [_core-adr-policy-021](../../../_core/adrs/principles/021-skill-bundling.md) - the in-repo `dist` bundling this mechanism is separate from
+- [_core-adr-policy-025](../../../_core/adrs/principles/025-skill-dependencies.md) - the dependency declarations and Pre-flight this policy builds on
 - [_core-adr-policy-003](../../../_core/adrs/principles/003-skill-standards.md) - skill standards and frontmatter

@@ -20,12 +20,12 @@ npx -y tsx@4.23.15 src/adapters/cli/compile-skill-bundle.ts compile <skill-dir>
 npx -y tsx@4.23.15 src/adapters/cli/compile-skill-bundle.ts verify <skill-dir> [--skip-install]
 npx -y tsx@4.23.15 src/adapters/cli/compile-skill-bundle.ts status <skill-dir>
 npx -y tsx@4.23.15 src/adapters/cli/compile-skill-bundle.ts check [repo-dir]
-npx -y tsx@4.23.15 src/adapters/cli/compile-skill-bundle.ts suggest-metadata [repo-dir] [--write]
+npx -y tsx@4.23.15 src/adapters/cli/compile-skill-bundle.ts suggest-metadata [repo-dir]
 ```
 
 Every command writes `chat.md`, `report.md` and `report.json` under `.tmp/compile-skill-bundle/<skill>/` (or `.../check`, `.../suggest-metadata`) and prints `chat.md` followed by a `results-path:` line. Exit codes: 0 success, 1 blockers, failed checks or findings, 2 invalid usage. The compile runs `npm install --package-lock-only` and `zip`; verify unzips a copy, runs `npm ci` and the entry points.
 
-The compile never bundles code: files are copied with new names and only static import specifiers, exact-match path literals and `SKILL.md` references are rewritten, each recorded as an edit in `bundling.json` so verify can revert them and diff against the source.
+The compile never bundles code on its own: it reads the `deps-skills`, `deps-scripts`, `deps-res` and `deps-bin` declarations of the skill, copies the files they reach with new names and rewrites only static import specifiers, exact-match path literals and `SKILL.md` references, each recorded as an edit in `bundling.json` so verify can revert them and diff against the source. Bundles of an older `bundling.json` schema are rejected and must be compiled again from scratch.
 
 ## Development
 

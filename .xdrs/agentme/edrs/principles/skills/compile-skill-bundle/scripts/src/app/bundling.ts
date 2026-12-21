@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { BUNDLING_FILE, BUNDLING_SCHEMA, COMPILER_VERSION, TOOL_NAME } from '../shared/constants';
+import { usageError } from '../shared/errors';
 
 import type { BinaryDep } from './binary-deps';
 import type { AppliedEdit } from './edits';
@@ -54,7 +55,11 @@ export const readBundling = (deps: Deps, bundleDir: string): Bundling | undefine
   const file = path.join(bundleDir, BUNDLING_FILE);
   if (deps.fs.kind(file) !== 'file') return undefined;
   const parsed = JSON.parse(deps.fs.readText(file)) as Bundling;
-  return parsed.schema === BUNDLING_SCHEMA ? parsed : undefined;
+  if (parsed.schema !== BUNDLING_SCHEMA)
+    throw usageError(
+      `${file} has bundling schema ${String(parsed.schema)}, expected ${BUNDLING_SCHEMA}: delete ${bundleDir} and compile again from scratch (older bundles are not migrated)`,
+    );
+  return parsed;
 };
 
 export const buildBundling = (

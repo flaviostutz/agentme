@@ -27,8 +27,8 @@ Commands:
   compile <skill-dir>                 Write the flat bundle, bundling.json and the zip under .tmp/${TOOL_NAME}/<skill>/
   verify <skill-dir> [--skip-install] Check the compiled bundle against its sources; unzips, installs and runs it
   status <skill-dir>                  Compare bundling.json with the current sources and git history
-  check [repo-dir]                    Check skill-deps, script-deps and binary-deps of every skill in the repository
-  suggest-metadata [repo-dir] [--write]  Propose dependency frontmatter; --write applies the Makefile-derived values
+  check [repo-dir]                    Check that every skill's deps-* declarations resolve and cover what a bundle needs
+  suggest-metadata [repo-dir]         Propose deps-* values from Instruction links, script imports and lockfiles; writes nothing
 
 Exit codes: 0 success, 1 findings or runtime failure, 2 invalid usage.
 `;
@@ -41,7 +41,7 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
   verify: ['--skip-install'],
   status: [],
   check: [],
-  'suggest-metadata': ['--write'],
+  'suggest-metadata': [],
 };
 
 const parse = (argv: readonly string[]): Parsed => {
@@ -113,11 +113,10 @@ export const runCompileSkillBundle = (argv: readonly string[], deps: Deps): numb
     return result.findings.length > 0 ? 1 : 0;
   }
   if (parsed.command === 'suggest-metadata') {
-    const write = parsed.flags.has('--write');
     publish(
       deps,
       runFolder(deps, 'suggest-metadata'),
-      suggestReport(suggestMetadata(deps, repoArg(deps, parsed), write), write),
+      suggestReport(suggestMetadata(deps, repoArg(deps, parsed))),
     );
     return 0;
   }
