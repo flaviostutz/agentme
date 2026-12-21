@@ -4,7 +4,7 @@ description: >
   Compiles or updates any scope declaring `scope-type: compiled` from its configured external sources. Reads compilation meta-policies to discover sources, fetches content (git clone, local copy, or web scrape), plans policy changes, migrates policies one at a time with structured format, `## Source` sections, and `**compilation-note:**` markers, then runs lint and review. Documents source inconsistencies without inventing fixes. Activate when the user asks to compile, update, sync, refresh, or recompile a compiled scope.
 metadata:
   author: flaviostutz
-  version: "1.8.0"
+  version: "1.9.0"
   updated: 2026-12-21
   deps-skills: "../review/SKILL.md"
   deps-res: "../../019-compiled-scope-type.md, ../../008-policy-structured-standards.md"
@@ -58,7 +58,7 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 ### Pre-flight
 
-Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../review/SKILL.md`, `../../019-compiled-scope-type.md`, `../../008-policy-structured-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `git>=2.30`, `npx>=7`, `uvx>=0.3`. If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), and halt unless the user explicitly says to proceed anyway.
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../review/SKILL.md`, `../../019-compiled-scope-type.md`, `../../008-policy-structured-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `git>=2.30`, `npx>=7`, `uvx>=0.3`. Install options when a binary is missing or too old: `git` (`brew install git`, `sudo apt install git`, or `winget install Git.Git`); `npx` (ships with Node.js and npm: `brew install node`, `mise use -g node@lts`, or the installer at https://nodejs.org; upgrade an old one with `npm install -g npm@latest`); `uvx` (ships with `uv`: `brew install uv`, `mise use -g uv`, or `curl -LsSf https://astral.sh/uv/install.sh | sh`; upgrade with `uv self update`). If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), show the install options of the failing binaries, and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 0: Prerequisites Gate
 

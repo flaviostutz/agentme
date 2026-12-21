@@ -79,7 +79,7 @@ A skill's own `.assets/` folder and the shared `skills/.assets/` folder are exem
 
 **Skill dependencies**
 
-A skill declares what it needs at runtime in optional `metadata` keys (`deps-skills`, `deps-scripts`, `deps-res`, `deps-bin`) and checks them in a Pre-flight first step; binaries may carry a `>=` minimum version, and script packages with dependencies add their package manager (`npm`, `pnpm` or `uv`) and its install step. Links in `SKILL.md` are authoring references unless declared as dependencies. The rules, including linting, are defined in [`_core-adr-policy-025`](025-skill-dependencies.md). Bundling or distributing skills with their dependencies is outside this repository's standards.
+A skill declares what it needs at runtime in optional `metadata` keys (`deps-skills`, `deps-scripts`, `deps-res`, `deps-bin`) and checks them in a Pre-flight first step that gives install directions for each binary; binaries may carry a `>=` minimum version, and script packages with dependencies add their package manager (`npm`, `pnpm` or `uv`) and its install step. Links in `SKILL.md` are authoring references unless declared as dependencies. The rules, including linting, are defined in [`_core-adr-policy-025`](025-skill-dependencies.md). Bundling or distributing skills with their dependencies is outside this repository's standards.
 
 **Directory roles**
 

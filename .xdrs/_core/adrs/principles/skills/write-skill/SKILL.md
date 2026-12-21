@@ -6,7 +6,7 @@ description: >
   Activate this skill when the user asks to create, add, or write a new skill, agent skill, or SKILL.md file.
 metadata:
   author: flaviostutz
-  version: "1.8.0"
+  version: "1.9.0"
   updated: 2026-12-21
   deps-res: "../.assets/scope-placement.md, ../.assets/prerequisites-gate.md, ../.assets/scope-selection.md, ../.assets/meta-policy-compliance.md, ../.assets/lint-verification.md, ../../001-xdrs-standards.md, ../../003-skill-standards.md, ../../023-skill-runtime-standards.md, ../../025-skill-dependencies.md"
   deps-bin: "npx>=7"
@@ -54,7 +54,7 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 ### Pre-flight
 
-Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../003-skill-standards.md`, `../../023-skill-runtime-standards.md`, `../../025-skill-dependencies.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `npx>=7`. If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), and halt unless the user explicitly says to proceed anyway.
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../003-skill-standards.md`, `../../023-skill-runtime-standards.md`, `../../025-skill-dependencies.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `npx>=7`. Install options when a binary is missing or too old: `npx` (ships with Node.js and npm: `brew install node`, `mise use -g node@lts`, or the installer at https://nodejs.org; upgrade an old one with `npm install -g npm@latest`). If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), show the install options of the failing binaries, and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 0: Scope Placement and Prerequisites Gate — MUST complete before writing
 
@@ -154,7 +154,7 @@ metadata:
 [Blanket cap line, e.g. "Keep every question and intermediate message <100 words and the final summary <150 words."]
 
 ### Pre-flight
-[Only when any deps-* key is set; otherwise omit. First step. Name every declared entry exactly as written in the metadata, check that files exist (resolved from the real SKILL.md location, not a symlink) and binaries are on the PATH (`command -v` on the name only) and meet any declared `>=` minimum version (read with `--version`), and, when `scripts/` or a `deps-scripts` target has a `package.json` with dependencies (list `npm` or `pnpm`, matching its lockfile, in `deps-bin` and name `<manager> install` to run when `node_modules` is missing) or a `pyproject.toml` (list `uv>=0.3` and name `uv sync` to run when `.venv` is missing, or state that `uvx` installs on demand), and on any miss, too-old or unreadable version or failed install warn the user (<60 words) that proceeding may not work properly and halt unless the user explicitly says to proceed.]
+[Only when any deps-* key is set; otherwise omit. First step. Name every declared entry exactly as written in the metadata, check that files exist (resolved from the real SKILL.md location, not a symlink) and binaries are on the PATH (`command -v` on the name only) and meet any declared `>=` minimum version (read with `--version`), and, when `scripts/` or a `deps-scripts` target has a `package.json` with dependencies (list `npm` or `pnpm`, matching its lockfile, in `deps-bin` and name `<manager> install` to run when `node_modules` is missing) or a `pyproject.toml` (list `uv>=0.3` and name `uv sync` to run when `.venv` is missing, or state that `uvx` installs on demand), give for every binary the known install options as exact commands, each naming its tool (system package manager, version manager such as `mise`, vendor installer), mandatory when the install is not obvious, for example the package name differs from the command (`az` is installed as `azure-cli`) or it ships inside another package (`npx` comes with `node`), and on any miss, too-old or unreadable version or failed install warn the user (<60 words) that proceeding may not work properly, show the install options of the failing binaries, and halt unless the user explicitly says to proceed.]
 
 ### Phase 1: …
 [Step-by-step agent instructions organized into named phases. Use imperative language and include verification or acceptance criteria at the end of the task or major phases. State "<N words" in each step that produces natural-language content not covered by the blanket line or a template.]
@@ -207,7 +207,7 @@ Before writing files, verify:
 8. **Meta-policy compliance**: Run the shared module at [meta-policy-compliance.md](../.assets/meta-policy-compliance.md). Substitute `[DOCUMENT]` with `skill`.
 9. **Output caps**: Does every natural-language content the skill generates (files, messages, questions, summaries, external posts) have exactly one "<N words" cap or "(uncapped: <reason>)" marker, with code and structured data unmarked?
 10. **Work files**: If the skill creates files at runtime, do its Instructions restate the run folder, `.work/`, OS temp dir and `results-path:` rules from `_core-adr-policy-023`, or an explicit alternative location?
-11. **Dependencies**: Are runtime needs declared in `deps-*` (existing relative paths, bare binary names with an optional `>=` minimum version, each linked in `## Instructions` where applicable), do script packages with dependencies add their package manager (`npm`/`pnpm`, `uv>=0.3`) to `deps-bin` and the install command to Pre-flight, is Pre-flight the first step only when a key is set and does it name every entry, and are authoring-only references kept out of `deps-res`?
+11. **Dependencies**: Are runtime needs declared in `deps-*` (existing relative paths, bare binary names with an optional `>=` minimum version, each linked in `## Instructions` where applicable), do script packages with dependencies add their package manager (`npm`/`pnpm`, `uv>=0.3`) to `deps-bin` and the install command to Pre-flight, does Pre-flight give the known install options (exact commands per tool) for every binary, explicitly when the install is not obvious, is Pre-flight the first step only when a key is set and does it name every entry, and are authoring-only references kept out of `deps-res`?
 
 If any check fails, revise before continuing.
 

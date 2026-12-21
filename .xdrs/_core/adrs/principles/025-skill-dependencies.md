@@ -76,7 +76,7 @@ A skill declaring no `deps-*` key MUST NOT have a Pre-flight first step. A Pre-f
 
 #### 12-dependency-declarations-must-be-linted
 
-The linter MUST check rules 01 to 05, 08, 09, 11 and 14 mechanically and report each violation with the rule identifier. Rule 05 is checked for syntax only, and rule 14 for the declarations only. Rules 06, 07 and 10, the version comparison of rule 09, and the Python install choice of rule 14 describe runtime and authoring behavior that lint cannot observe; the `write-skill` and `review` skills MUST check them.
+The linter MUST check rules 01 to 05, 08, 09, 11 and 14 mechanically and report each violation with the rule identifier. Rule 05 is checked for syntax only, and rule 14 for the declarations only. Rules 06, 07, 10 and 15, the version comparison of rule 09, and the Python install choice of rule 14 describe runtime and authoring behavior that lint cannot observe; the `write-skill` and `review` skills MUST check them.
 
 #### 13-distribution-is-out-of-scope
 
@@ -88,6 +88,16 @@ A script package is a folder with a `package.json` (Node) or a `pyproject.toml` 
 
 - **Node:** when `package.json` lists `dependencies` or `devDependencies`, `deps-bin` MUST list the manager: `pnpm` with a `pnpm-lock.yaml`, `npm` with a `package-lock.json`, either one with neither. Pre-flight MUST name and run `<manager> install` (`npm install` or `pnpm install`) in that folder when its `node_modules` is missing, and halt if it fails (rule 10).
 - **Python:** `deps-bin` MUST list `uv` with a minimum of `0.3` or higher (`uv>=0.3`). Pre-flight MUST name `uv sync`, run in that folder when `.venv` is missing, or, when the skill runs the package with `uvx --from <skill-dir>/scripts`, state that `uvx` installs on demand so nothing needs installing.
+
+#### 15-preflight-must-give-install-directions-for-binaries
+
+Pre-flight MUST give install directions for every `deps-bin` entry whenever they are known, so the user can fix a failure without searching. The directions are written inline in the Pre-flight step, next to the binary name, as the known options to install it, one exact command per option, naming the tool each one needs, for example the system package manager, a version manager such as `mise`, or the vendor installer. When the install is not obvious, the directions are mandatory and MUST be explicit: the package name differs from the command (`az` is installed as `azure-cli`), the binary ships inside another package (`npx` comes with `node`), or it is installed through a version manager or vendor script. For an obvious one, a single line naming the system package manager command MAY be enough. When a minimum version is declared, the directions MUST say how to get a version that meets it. On failure, after the warning required by rule 10, Pre-flight MUST show the user the directions of the failing items only; those directions do not count against the 60-word cap of rule 10.
+
+Example for a non-obvious binary:
+
+```markdown
+`az` is installed as `azure-cli`. Options: `brew install azure-cli` (Homebrew), `mise use -g azure-cli` (mise), or the vendor installer at https://learn.microsoft.com/cli/azure/install-azure-cli.
+```
 
 ## References
 

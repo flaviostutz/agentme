@@ -6,7 +6,7 @@ description: >
    Also activate when you identify a need to check compliance with Policies during implementation.
 metadata:
   author: flaviostutz
-  version: "1.7.0"
+  version: "1.8.0"
   updated: 2026-12-21
   deps-res: "../.assets/conflict-detection.md, ../../001-xdrs-standards.md, ../../002-policy-standards.md, ../../003-skill-standards.md, ../../020-media-and-asset-standards.md, ../../023-skill-runtime-standards.md"
   deps-bin: "git>=2.30, npx>=7"
@@ -54,7 +54,7 @@ Keep every question and intermediate message <100 words.
 
 ### Pre-flight
 
-Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/conflict-detection.md`, `../../001-xdrs-standards.md`, `../../002-policy-standards.md`, `../../003-skill-standards.md`, `../../020-media-and-asset-standards.md`, `../../023-skill-runtime-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `git>=2.30`, `npx>=7`. If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), and halt unless the user explicitly says to proceed anyway.
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/conflict-detection.md`, `../../001-xdrs-standards.md`, `../../002-policy-standards.md`, `../../003-skill-standards.md`, `../../020-media-and-asset-standards.md`, `../../023-skill-runtime-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `git>=2.30`, `npx>=7`. Install options when a binary is missing or too old: `git` (`brew install git`, `sudo apt install git`, or `winget install Git.Git`); `npx` (ships with Node.js and npm: `brew install node`, `mise use -g node@lts`, or the installer at https://nodejs.org; upgrade an old one with `npm install -g npm@latest`). If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), show the install options of the failing binaries, and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 1: Code Gathering
 
