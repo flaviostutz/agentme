@@ -1,6 +1,6 @@
 ---
 name: agentme-edr-policy-005-skill-scripts-and-composition
-description: Defines when a skill step must be a script instead of LLM work (calculations, bulk data, financial operations), how skill scripts are written, checked and optionally bundled (TypeScript or Python only, uniform tooling, native-first dependencies, layering by size, Makefiles, root cascade), how one skill may use another (prose activation, or a script import of a stdlib-only library skill through SCRIPT_DEPS and its index.ts, which excludes bundling) and when templates move out of SKILL.md (skill over 2600 words and block over 400 words). Use when writing or reviewing a skill that has scripts, steps that compute or generate data, or dependencies on another skill.
+description: Defines when a skill step must be a script instead of LLM work (calculations, bulk data, financial operations), how skill scripts are written, checked and optionally bundled (TypeScript or Python only, uniform tooling, native-first dependencies, layering by size, Makefiles, root cascade), how one skill may use another (prose activation, or a script import of a stdlib-only library skill declared in the frontmatter key script-deps and imported through its index.ts, which excludes `_core-021` bundling but not flat bundling of agentme-edr-006) and when templates move out of SKILL.md (skill over 2600 words and block over 400 words). Use when writing or reviewing a skill that has scripts, steps that compute or generate data, or dependencies on another skill.
 apply-to: All skills in the agentme scope and in any scope that directly or transitively follows or extends agentme
 valid-from: 2026-10-04
 ---
@@ -15,7 +15,7 @@ LLM steps that compute, validate or generate data are slow, costly and unreliabl
 
 **Give the LLM judgement and orchestration and scripts every well-defined task, build scripts as ordinary modules with native-first dependencies, and compose skills through prose activation or, for shared stdlib-only code, a declared script import of a library skill**
 
-Skill scripts follow the same coding, layering and Makefile policies as any other software. A skill uses another skill by activating it in a prose step, and shares script code only by importing the `index.ts` of a library skill it declares in `SCRIPT_DEPS`.
+Skill scripts follow the same coding, layering and Makefile policies as any other software. A skill uses another skill by activating it in a prose step, and shares script code only by importing the `index.ts` of a library skill it declares in `metadata.script-deps`.
 
 ### Details
 
@@ -23,18 +23,18 @@ Skill scripts follow the same coding, layering and Makefile policies as any othe
 
 A skill that depends on another skill MUST activate it with an explicit prose step naming the skill and the goal, for example "Step 4: Run skill `get-github-contents` to list the PR comments." The step MAY pass inputs (URLs, JSON items, file paths) and MUST state which outputs it expects back. The activated skill's own confirmations, halt conditions and known issues apply unchanged.
 
-A bundling-enabled skill MUST list every skill it activates in its `DEPS` per [_core-adr-policy-021](../../../_core/adrs/principles/021-skill-bundling.md).
+A skill MUST list every skill it activates in `metadata.skill-deps` per [agentme-edr-006](006-flat-skill-bundling.md) rule 02, and a bundling-enabled skill derives its `DEPS` from that key per [_core-adr-policy-021](../../../_core/adrs/principles/021-skill-bundling.md).
 
 #### 02-shared-scripts-through-a-library-skill
 
-A skill's scripts MUST NOT execute, `require`/`import`, or read another skill's scripts or files, except through the single exception of this rule. Code needed by two or more skills SHOULD live in a library skill and be imported, not copied. A skill (the dependent) MAY import the exports of another skill (the library) when all of the following hold:
+A skill's scripts MUST NOT execute, `require`/`import`, or read another skill's scripts or files, except through the exception of this rule and the one for skill-processing tools: a script whose input is a skill folder (for example compile, check or review tools) MAY read any skill folder as data, and MUST NOT execute or import it. Code needed by two or more skills SHOULD live in a library skill and be imported, not copied. A skill (the dependent) MAY import the exports of another skill (the library) when all of the following hold:
 
-- the dependent declares the library in `SCRIPT_DEPS` in its skill Makefile (a relative path to the library folder, for example `SCRIPT_DEPS := ../skill-commons`);
+- the dependent declares the library's index in `metadata.script-deps` of its `SKILL.md` (a relative path to the library's `scripts/src/index.ts`, for example `"../skill-commons/scripts/src/index.ts"`); its Makefile derives `SCRIPT_DEPS` from that key per [agentme-edr-006](006-flat-skill-bundling.md) rule 04;
 - the dependent's scripts and the library are TypeScript, and the library's code is standard library only: it has no `dependencies` in its `scripts/package.json`;
 - the dependent imports the library only in one file, `scripts/src/shared/<library-name>.ts`, whose only content is a re-export of the library's `scripts/src/index.ts`; every other file imports from that file, never from the library's internal files;
-- the library declares no `SCRIPT_DEPS` of its own (depth one, so no cycles);
+- the library declares no `script-deps` of its own (depth one, so no cycles);
 - the dependent's `scripts/tsconfig.json` does not set `rootDir`, which would reject files outside `src`;
-- the dependent is not bundling-enabled (rule 08), and neither is any skill that lists the dependent in `DEPS`, because a bundle cannot reproduce the sibling import path without rewriting source (`_core-adr-policy-021` rule 12);
+- the dependent is not bundling-enabled per `_core-adr-policy-021` (rule 08), and neither is any skill that lists the dependent in `DEPS`, because that bundle cannot reproduce the sibling import path without rewriting source (`_core-adr-policy-021` rule 12); flat bundling per [agentme-edr-006](006-flat-skill-bundling.md) rewrites the import and supports it;
 - changes to the library's exports update every dependent in the same change, because they are released together.
 
 A library skill is a normal skill (`SKILL.md`, `SKILL.test.md`, scripts with the tooling of rule 06) whose `SKILL.md` explains how to wire a dependent. Helpers that do not fit these conditions, for example code with runtime dependencies, MUST be copied into each skill's own `scripts/` folder containing only what that skill uses.
@@ -43,7 +43,7 @@ This rule is intentionally different in intent from `_core-adr-policy-003` ("a s
 
 #### 03-script-dependency-guard
 
-Every dependent MUST define a `check-script-deps` target in its skill Makefile and run it from `lint` and `test`. The target MUST fail when the library's `scripts/src/index.ts` is missing, when the library declares `SCRIPT_DEPS`, when `scripts/src/shared/<library-name>.ts` does not import `<library-name>/scripts/src/index`, and when any other file under `scripts/src` mentions the library's path. The guard in the `skill-commons` skill is the reference. The skill `skill-commons` holds the shared throttle and rate-limit code of [agentme-edr-129](../application/129-external-request-fair-use.md); a shared script library other than a skill, such as `skills/.assets/`, MUST NOT be used.
+Every dependent MUST define a `check-script-deps` target in its skill Makefile that loops over the `SCRIPT_DEPS` derived from `metadata.script-deps` (each entry is an index file path) and run it from `lint` and `test`. The target MUST fail when an entry's file is missing, when the library declares `script-deps` of its own, when `scripts/src/shared/<library-name>.ts` does not import `<library-name>/scripts/src/index`, and when any other file under `scripts/src` mentions the library's path. The guard in the `skill-commons` skill is the reference. The skill `skill-commons` holds the shared throttle and rate-limit code of [agentme-edr-129](../application/129-external-request-fair-use.md); a shared script library other than a skill, such as `skills/.assets/`, MUST NOT be used.
 
 #### 04-native-first-ladder
 
@@ -63,7 +63,7 @@ Skill scripts MUST be written in TypeScript (run with `tsx`) or Python (run with
 
 Every skill with scripts MUST use `scripts/` as a module root with the same tooling regardless of size, following [agentme-edr-101](../application/101-javascript-project-tooling.md) (TypeScript) or [agentme-edr-103](../application/103-python-project-tooling.md) (Python), except build emit and package publishing steps:
 
-- **TypeScript:** `scripts/package.json` (no `"type": "module"`, `"scripts"` empty) with `pnpm-lock.yaml`, `tsx`, `typescript`, ESLint and Jest as pinned dependencies, plus `tsconfig.json` (without `rootDir` in a skill that has `SCRIPT_DEPS`), an ESLint flat config and `jest.config.js`. Node and pnpm versions come from `.mise.toml`, never from the skill.
+- **TypeScript:** `scripts/package.json` (no `"type": "module"`, `"scripts"` empty) with `pnpm-lock.yaml`, `tsx`, `typescript`, ESLint and Jest as pinned dependencies, plus `tsconfig.json` (without `rootDir` in a skill that has `script-deps`), an ESLint flat config and `jest.config.js`. Node and pnpm versions come from `.mise.toml`, never from the skill.
 - **Python:** `scripts/pyproject.toml` with `uv.lock`, Ruff, ty and pytest, and Python and `uv` versions from `.mise.toml`.
 - Unit tests with at least 80% coverage (lines and branches), linter and type check run with `--max-warnings 0`.
 - `scripts/Makefile` with `install`, `lint`, `lint-fix`, `test` and `clean` targets running every tool through `mise exec --` per [agentme-edr-304](../platform/304-tool-execution-and-scripting.md), and `scripts/README.md` per [agentme-edr-016](016-cross-language-module-structure.md).
@@ -77,7 +77,7 @@ Source MUST live under `scripts/src/`. Scripts below the size threshold of [agen
 
 #### 08-skill-makefile-and-scripts-makefile
 
-A skill that has `scripts/` MUST have a skill Makefile that delegates `lint`, `test` and `clean` to `scripts/Makefile` (`make -C scripts <target>`); its `clean` MUST also remove `dist`. Bundling per [_core-adr-policy-021](../../../_core/adrs/principles/021-skill-bundling.md) is optional (`_core-adr-policy-003`) and MUST NOT be used by a skill with `SCRIPT_DEPS` or by a skill that lists such a skill in `DEPS`; its Makefile keeps a `build: clean` target, because `xdrs-core lint` requires it, that only prints `not bundled` and creates no `dist`. The skill `test` MUST run the skill's entry point once from its repository path (a smoke command) in a skill without a bundle. `scripts/Makefile` owns lint, tests and module build and MUST follow [agentme-edr-303](../platform/303-common-targets.md) and [agentme-edr-304](../platform/304-tool-execution-and-scripting.md).
+A skill that has `scripts/` MUST have a skill Makefile that delegates `lint`, `test` and `clean` to `scripts/Makefile` (`make -C scripts <target>`); its `clean` MUST also remove `dist`. Bundling per [_core-adr-policy-021](../../../_core/adrs/principles/021-skill-bundling.md) is optional (`_core-adr-policy-003`) and MUST NOT be used by a skill with `script-deps` or by a skill that lists such a skill in `DEPS`; flat bundling per [agentme-edr-006](006-flat-skill-bundling.md) has no such limit. Its Makefile keeps a `build: clean` target, because `xdrs-core lint` requires it, that only prints `not bundled` and creates no `dist`. The skill `test` MUST run the skill's entry point once from its repository path (a smoke command) in a skill without a bundle. `scripts/Makefile` owns lint, tests and module build and MUST follow [agentme-edr-303](../platform/303-common-targets.md) and [agentme-edr-304](../platform/304-tool-execution-and-scripting.md).
 
 When a skill has a `build` target, it MUST bundle along its `DEPS` (dependencies built first, then copied) and copy the production dependencies of the scripts module into the bundle (JS: a fresh production `node_modules` install). Python bundles MUST vendor pure-Python dependencies; skills with native dependencies use the rule 04 preflight. A bundle MUST need nothing beyond the runtime and `npx`/`uvx`. `dist`, `.cache` and `node_modules` of skills MUST NOT be committed or published.
 
@@ -115,6 +115,7 @@ A skill MUST move a template, sample source file or reference block out of `SKIL
 
 ## References
 
+- [agentme-edr-006](006-flat-skill-bundling.md) - flat skill bundling and the dependency frontmatter keys
 - [agentme-edr-105](../application/105-monetary-calculation-precision.md) - exact arithmetic for money in scripts
 - [agentme-edr-017](017-skill-testing.md) - script-use assertions in `SKILL.test.md`
 - [agentme-edr-020](020-skill-chat-and-report-output.md) - rendering and printing a skill's central output from JSON

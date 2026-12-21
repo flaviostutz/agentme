@@ -2,6 +2,13 @@
 
 <!-- Format: see agentme-edr-001 -->
 
+## 18- Retrofit existing skills for flat bundling (2026-12-21)
+
+- status: open
+- prompt: Make the 26 non-`_core` skills compliant with agentme-edr-006. Run `suggest-metadata --write` of `compile-skill-bundle` to add the Makefile-derived `skill-deps` and `script-deps`, then declare every skill linked in prose in `skill-deps` (links are activations, decided with the user), add `binary-deps` with minimum versions matching `.mise.toml` (known: `gh`, `az`, `mise`), derive `DEPS` and `SCRIPT_DEPS` in each Makefile with the rule 04 `sed`, update the `SCRIPT_DEPS` mentions (`edr-129`, `skill-commons`, READMEs, `SKILL.test.md`), add `check` of `compile-skill-bundle` to the root Makefile `lint`, then compile `get-github-contents`, `optimize-skill` and `analyse-cvs` with verify as acceptance. `check` currently reports 49 findings to clear. Bump each touched skill patch version and `updated`.
+- deferred reason: The compiler and the policy shipped first; the retrofit touches every skill and needs its own review.
+- why this is important: Until skills declare their dependencies, the compiler blocks on most of them and the repository check cannot run in `make lint`.
+
 ## 17- Semantic Scholar adapter as cross-check for perform-literature-review (2026-12-08)
 
 - status: open
