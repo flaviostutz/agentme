@@ -1,0 +1,102 @@
+// Types of the findings, actions and published files of agentme-edr-policy-021.
+
+export type FileKind = 'findings' | 'actions' | 'published';
+
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type FindingStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export type Urgency = 'now' | 'then' | 'later';
+export type PublishResult =
+  'created' | 'updated' | 'resynced' | 'resolved-commented' | 'skipped' | 'failed';
+
+export type FieldMeta = { meaning: string; sensitive: boolean };
+
+// The two fixed attributes; every other attribute is explained by `field_meta`.
+export type StandardRecord = {
+  key: string;
+  title: string;
+  [attribute: string]: unknown;
+};
+
+export type FindingRef = { producer: string; key: string };
+
+export type Finding = StandardRecord & {
+  type?: string;
+  number?: string | number;
+  url?: string;
+  system?: string;
+  status?: FindingStatus;
+  severity?: Severity;
+  state?: string;
+  target_date?: string;
+  resource?: string;
+  description?: string;
+  support_group?: string;
+  members?: { key: string; title: string }[];
+  details?: string;
+  assumed?: string[];
+};
+
+export type Action = StandardRecord & {
+  support_group?: string;
+  executive_summary?: string;
+  kind?: string;
+  findings: FindingRef[];
+  description?: string;
+  affected_elements?: { element: string; where?: string; change?: string; source?: string }[];
+  how_to_guides?: { label: string; url: string; use?: string }[];
+  how_to_test?: string;
+  grounding?: { level: 'grounded' | 'partial' | 'needs_research'; reasoning?: string };
+  resources?: string[];
+  root_cause?: string;
+  grouping_reasoning?: string;
+  can_team_do_it?: string;
+  doubts?: string[];
+  not_available?: string[];
+  effort_days?: number;
+  effort_assumptions?: string;
+  effort_confidence?: 'low' | 'medium' | 'high';
+  depends_on?: string[];
+  depends_reason?: string;
+  related?: string[];
+  urgency?: Urgency;
+  target?: { date?: string; days?: number; source?: string; policy_link?: string };
+  sensitive?: boolean;
+  change?: 'new' | 'unchanged' | 'changed';
+  changelog?: string[];
+  clues?: string;
+  notes?: string;
+  assumed?: string[];
+};
+
+export type Published = StandardRecord & {
+  work_item_id?: number;
+  rev?: number;
+  url?: string;
+  backlog_url?: string;
+  result?: PublishResult;
+  error?: string;
+};
+
+export type StandardFile<R extends StandardRecord = StandardRecord> = {
+  schema_version: number;
+  kind: FileKind;
+  generator: string;
+  generated_at: string;
+  scope: Record<string, unknown>;
+  required: string[];
+  warnings: string[];
+  field_meta: Record<string, FieldMeta>;
+  records: R[];
+};
+
+export type FindingsFile = StandardFile<Finding>;
+export type ActionsFile = StandardFile<Action>;
+export type PublishedFile = StandardFile<Published>;
+
+export type ValidationIssue = {
+  file: string;
+  // Key of the record the issue is about; absent for envelope issues.
+  key?: string;
+  path?: string;
+  message: string;
+};

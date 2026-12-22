@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "kind": "actions",
+  "generator": "propose-actions",
+  "generated_at": "2026-05-01T11:00:00Z",
+  "scope": {
+    "findings_files": [
+      "findings.json"
+    ]
+  },
+  "required": [
+    "key",
+    "title"
+  ],
+  "warnings": [],
+  "field_meta": {
+    "support_group": {
+      "meaning": "Team that does the action",
+      "sensitive": false
+    },
+    "findings": {
+      "meaning": "Findings closed by this action, by producer and key",
+      "sensitive": false
+    },
+    "urgency": {
+      "meaning": "When to do it: now, then or later",
+      "sensitive": false
+    },
+    "description": {
+      "meaning": "Numbered steps with the values and snippets to apply",
+      "sensitive": false
+    },
+    "effort_days": {
+      "meaning": "Estimated effort in days",
+      "sensitive": false
+    },
+    "target": {
+      "meaning": "Target date with days, source and policy link",
+      "sensitive": false
+    }
+  },
+  "records": [
+    {
+      "key": "A-1",
+      "title": "Renew the payments certificate",
+      "support_group": "Platform",
+      "findings": [
+        {
+          "producer": "example-producer",
+          "key": "F-1"
+        }
+      ],
+      "urgency": "then",
+      "description": "1. Request a new certificate\n2. Deploy it",
+      "effort_days": 1,
+      "target": {
+        "date": "2026-05-10"
+      }
+    },
+    {
+      "key": "A-2",
+      "title": "Remove the unused checkout flag",
+      "support_group": "Platform",
+      "findings": [
+        {
+          "producer": "example-producer",
+          "key": "F-2"
+        }
+      ],
+      "urgency": "later"
+    }
+  ]
+}

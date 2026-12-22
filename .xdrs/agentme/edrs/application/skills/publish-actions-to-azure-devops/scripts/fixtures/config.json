@@ -1,0 +1,11 @@
+{
+  "work_item_type": "Task",
+  "routing": [
+    {
+      "support_group": "Platform",
+      "backlog_url": "https://dev.example.invalid/example-org/Platform%20Backlog",
+      "area_path": "Platform Backlog\\Reliability",
+      "iteration_path": "Platform Backlog\\Sprint 12"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "kind": "actions",
+  "generator": "propose-actions",
+  "generated_at": "2026-05-01T11:00:00Z",
+  "scope": {
+    "findings_files": ["findings.json"]
+  },
+  "required": ["key", "title"],
+  "warnings": [],
+  "field_meta": {
+    "support_group": { "meaning": "Team that does the action", "sensitive": false },
+    "findings": { "meaning": "Findings closed by this action, by producer and key", "sensitive": false },
+    "urgency": { "meaning": "When to do it: now, then or later", "sensitive": false },
+    "executive_summary": { "meaning": "One sentence on why the action matters", "sensitive": false },
+    "description": { "meaning": "Numbered steps with the values and snippets to apply", "sensitive": false },
+    "affected_elements": { "meaning": "Elements the action changes", "sensitive": false },
+    "affected_elements[].source": { "meaning": "Where the element value was read", "sensitive": true },
+    "how_to_guides": { "meaning": "Guides that help to do the action", "sensitive": false },
+    "how_to_test": { "meaning": "How to check that the action worked", "sensitive": false },
+    "target": { "meaning": "Target date with days and source", "sensitive": false },
+    "sensitive": { "meaning": "True when a covered finding is of a sensitive type", "sensitive": false },
+    "clues": { "meaning": "Private investigation hints for the producer", "sensitive": true },
+    "notes": { "meaning": "Free notes of the producer", "sensitive": true }
+  },
+  "records": [
+    {
+      "key": "A-1",
+      "title": "Renew the payments certificate",
+      "support_group": "Platform",
+      "findings": [{ "producer": "example-producer", "key": "F-1" }],
+      "urgency": "then",
+      "executive_summary": "The payments certificate expires soon.",
+      "description": "1. Request a new certificate\n2. Deploy it to the gateway",
+      "affected_elements": [
+        {
+          "element": "payments-gateway",
+          "where": "tls.certificate",
+          "change": "replace the certificate",
+          "source": "internal-inventory-export-2026-04"
+        }
+      ],
+      "how_to_guides": [
+        { "label": "Certificate guide", "url": "https://docs.example.invalid/certs", "use": "renewal steps" }
+      ],
+      "how_to_test": "Open the gateway and check the new expiry date.",
+      "target": { "date": "2026-05-10" },
+      "clues": "private-hint-do-not-publish-1234",
+      "notes": "private-note-do-not-publish-5678"
+    },
+    {
+      "key": "A-2",
+      "title": "Rotate the exposed access token",
+      "support_group": "Platform",
+      "findings": [
+        { "producer": "example-producer", "key": "F-2" },
+        { "producer": "example-producer", "key": "F-3" }
+      ],
+      "urgency": "now",
+      "sensitive": true,
+      "description": "1. Revoke the token\n2. Issue a new one",
+      "clues": "token-found-in-a-private-channel-9999"
+    },
+    {
+      "key": "A-3",
+      "title": "Document the support rota",
+      "support_group": "Unrouted team",
+      "findings": [{ "producer": "example-producer", "key": "F-4" }],
+      "urgency": "later"
+    }
+  ]
+}

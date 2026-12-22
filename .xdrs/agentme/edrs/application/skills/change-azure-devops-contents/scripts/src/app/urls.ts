@@ -20,6 +20,12 @@ export type WorkItemRef = {
   webUrl: string;
 };
 
+export type ProjectRef = {
+  orgUrl: string;
+  // Percent-encoded exactly as it appears in URLs.
+  project: string;
+};
+
 const PR_PATTERNS = [
   /^https:\/\/dev\.azure\.com\/([^/\s]+)\/([^/\s]+)\/_git\/([^/\s]+)\/pullrequest\/(\d+)(?:[/?#].*)?$/i,
   /^https:\/\/([^./\s]+)\.visualstudio\.com\/([^/\s]+)\/_git\/([^/\s]+)\/pullrequest\/(\d+)(?:[/?#].*)?$/i,
@@ -74,4 +80,17 @@ export const parseWorkItemUrl = (url: string): WorkItemRef => {
     orgUrl,
     webUrl: `${orgUrl}/${project}/_workitems/edit/${id}`,
   };
+};
+
+const PROJECT_PATTERNS = [
+  /^https:\/\/dev\.azure\.com\/([^/\s]+)\/([^/\s?#]+)\/?(?:[?#].*)?$/i,
+  /^https:\/\/([^./\s]+)\.visualstudio\.com\/([^/\s?#]+)\/?(?:[?#].*)?$/i,
+];
+
+// Organization and project of a project URL such as https://dev.azure.com/<org>/<project>.
+export const parseProjectUrl = (url: string): ProjectRef => {
+  const match = firstMatch(PROJECT_PATTERNS, String(url));
+  if (!match) throw usageError(`unrecognized Azure DevOps project URL: ${url}`);
+  const [, org = '', project = ''] = match;
+  return { orgUrl: `https://dev.azure.com/${org}`, project };
 };

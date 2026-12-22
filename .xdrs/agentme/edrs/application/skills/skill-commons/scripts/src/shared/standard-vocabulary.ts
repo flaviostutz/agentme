@@ -1,0 +1,127 @@
+// Vocabulary, fixed values and deny-list of agentme-edr-policy-021.
+import type { FieldMeta, FileKind } from './standard-types';
+
+export const SCHEMA_VERSION = 1;
+export const FILE_KINDS: readonly FileKind[] = ['findings', 'actions', 'published'];
+export const FIXED_ATTRIBUTES: readonly string[] = ['key', 'title'];
+
+export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
+export const FINDING_STATUSES = ['open', 'in_progress', 'resolved', 'closed'] as const;
+export const URGENCIES = ['now', 'then', 'later'] as const;
+export const PUBLISH_RESULTS = [
+  'created',
+  'updated',
+  'resynced',
+  'resolved-commented',
+  'skipped',
+  'failed',
+] as const;
+
+export const MAX_MEANING_WORDS = 19;
+
+export type Shape =
+  | 'string'
+  | 'string-or-number'
+  | 'date'
+  | 'integer'
+  | 'number'
+  | 'boolean'
+  | 'strings'
+  | 'objects'
+  | 'object'
+  | { enum: readonly string[] };
+
+export type VocabularyEntry = FieldMeta & { shape: Shape };
+
+const entry = (meaning: string, shape: Shape, sensitive = false): VocabularyEntry => ({
+  meaning,
+  sensitive,
+  shape,
+});
+
+const findings: Record<string, VocabularyEntry> = {
+  type: entry('Kind of finding, defined by the producer', 'string'),
+  number: entry('Identifier of the finding in its source system', 'string-or-number'),
+  url: entry('Link to the finding in its source system', 'string'),
+  system: entry('Source system the finding was read from', 'string'),
+  status: entry('Handling status: open, in_progress, resolved or closed', {
+    enum: FINDING_STATUSES,
+  }),
+  severity: entry('How serious the finding is, set by the producer', { enum: SEVERITIES }),
+  state: entry('Status text as the source system names it', 'string'),
+  target_date: entry('Date by which the finding must be fixed', 'date'),
+  resource: entry('Resource, component or file the finding is about', 'string'),
+  description: entry('Short description of what is wrong', 'string'),
+  support_group: entry('Team that must fix the finding', 'string'),
+  members: entry('Grouped items, each with key and title', 'objects'),
+  details: entry('Full text of the source record, notes and attachment paths', 'string', true),
+  assumed: entry('Attribute paths whose value was assumed, not read', 'strings'),
+};
+
+const actions: Record<string, VocabularyEntry> = {
+  support_group: entry('Team that does the action', 'string'),
+  executive_summary: entry('Short summary for managers', 'string'),
+  kind: entry('Kind of action: fix, monitor or research', 'string'),
+  findings: entry('Findings closed by this action, by producer and key', 'objects'),
+  description: entry('Numbered steps with the values and snippets to apply', 'string'),
+  affected_elements: entry('Elements changed, with where, change and source', 'objects'),
+  how_to_guides: entry('Guides to follow, with label, url and use', 'objects'),
+  how_to_test: entry('How to check that the action worked', 'string'),
+  grounding: entry('Level and reasoning of the sources behind the fix', 'object'),
+  resources: entry('Resources the action touches', 'strings'),
+  root_cause: entry('Common root cause of the findings', 'string'),
+  grouping_reasoning: entry('Why these findings are one action', 'string'),
+  can_team_do_it: entry('Whether the team can do it alone and what it needs', 'string'),
+  doubts: entry('Open doubts about the proposal', 'strings'),
+  not_available: entry('Information the analysis could not find', 'strings'),
+  effort_days: entry('Estimated effort in days', 'number'),
+  effort_assumptions: entry('Assumptions behind the effort estimate', 'string'),
+  effort_confidence: entry('Confidence of the effort estimate', {
+    enum: ['low', 'medium', 'high'],
+  }),
+  depends_on: entry('Keys of the actions that must be done first', 'strings'),
+  depends_reason: entry('Why the dependency exists', 'string'),
+  related: entry('Keys of related actions', 'strings'),
+  urgency: entry('When to do it: now, then or later', { enum: URGENCIES }),
+  target: entry('Target date with days, source and policy link', 'object'),
+  sensitive: entry('True when a covered finding is of a sensitive type', 'boolean'),
+  change: entry('Change against the previous plan: new, unchanged or changed', {
+    enum: ['new', 'unchanged', 'changed'],
+  }),
+  changelog: entry('Lines describing what changed against the previous plan', 'strings'),
+  clues: entry('Internal notes used while analysing, never published', 'string', true),
+  notes: entry('Free notes of the analysis, never published', 'string', true),
+  assumed: entry('Attribute paths whose value was assumed, not read', 'strings'),
+};
+
+const published: Record<string, VocabularyEntry> = {
+  work_item_id: entry('Id of the work item created for the action', 'integer'),
+  rev: entry('Revision of the work item at the last write', 'integer'),
+  url: entry('Link to the work item', 'string'),
+  backlog_url: entry('Link to the backlog the work item belongs to', 'string'),
+  result: entry('What the last publish did with the action', { enum: PUBLISH_RESULTS }),
+  error: entry('Error text when the last publish failed', 'string'),
+};
+
+export const VOCABULARY: Record<FileKind, Record<string, VocabularyEntry>> = {
+  findings,
+  actions,
+  published,
+};
+
+// Attribute names that are never published, whatever field_meta says (defence in depth).
+export const DENY_LIST: readonly string[] = [
+  'clues',
+  'notes',
+  'assigned',
+  'assigned_to',
+  'assignee',
+  'person',
+  'persons',
+  'people',
+  'owner_name',
+  'author',
+  'reporter',
+  'email',
+  'phone',
+];

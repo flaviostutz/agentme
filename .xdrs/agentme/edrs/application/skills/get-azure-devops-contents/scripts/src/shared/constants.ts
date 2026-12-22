@@ -21,3 +21,9 @@ export const DEFAULT_RECORDS = 20;
 export const MAX_RECORDS = 200;
 // Size of the single page requested when listing environments (the server paginates through a response header that `az rest` hides).
 export const MAX_ENVIRONMENTS = 1000;
+export const DEFAULT_WORK_ITEMS = 200;
+// Each 200 work items cost one extra request, so the cap bounds the run time under the 2 req/s fair-use cap.
+export const MAX_WORK_ITEMS = 1000;
+export const WORK_ITEMS_BATCH = 200;
+export const MAX_SINCE_DAYS = 365;
+export const DEFAULT_SINCE_DAYS = 30;

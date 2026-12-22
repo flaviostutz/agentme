@@ -36,6 +36,8 @@ A skill's scripts MUST NOT execute, `require`/`import`, or read another skill's 
 - the dependent's `scripts/tsconfig.json` does not set `rootDir`, which would reject files outside `src`;
 - changes to the library's exports update every dependent in the same change, because they are released together.
 
+A library skill holds only code that two or more skills use today. Code that a single skill uses MUST live in that skill's own `scripts/` folder, with its tests, even when other skills might want it one day. When a second skill starts to use it, the same change moves the code, with its tests, to the library and removes it from the first skill. A library change that adds an export MUST name its dependents that use it, and a review MUST reject an export with fewer than two. A skill that only produces or consumes a standard file format keeps its own logic (grouping, ordering, rendering) and shares only the format itself: types, vocabulary, validation and read and write helpers.
+
 A library skill is a normal skill (`SKILL.md`, `SKILL.test.md`, scripts with the tooling of rule 06) whose `SKILL.md` explains how to wire a dependent. Helpers that do not fit these conditions, for example code with runtime dependencies, MUST be copied into each skill's own `scripts/` folder containing only what that skill uses.
 
 This rule is intentionally different in intent from `_core-adr-policy-003` ("a script needed by two skills is copied into each skill"), which targets the shared `skills/.assets/` folder.

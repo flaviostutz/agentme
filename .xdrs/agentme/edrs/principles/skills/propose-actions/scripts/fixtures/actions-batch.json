@@ -1,0 +1,49 @@
+{
+  "executive_summary": "Three findings on the payments API share one root cause and are fixed together first. The flag cleanup needs research. The access review is only listed.",
+  "actions": [
+    {
+      "key": "harden-payments-tls",
+      "title": "Disable TLS 1.0 and weak ciphers on the payments API",
+      "support_group": "Platform",
+      "kind": "fix",
+      "executive_summary": "One configuration change closes the certificate, protocol and cipher findings of the payments API.",
+      "description": "1. Set the minimum protocol to TLS 1.2 in the payments API gateway configuration.\n2. Replace the cipher list with the approved list of the platform guide.\n3. Renew the gateway certificate.",
+      "root_cause": "The gateway still uses the template configuration created before the security baseline.",
+      "findings": [
+        { "producer": "code-scanner", "key": "CS-1" },
+        { "producer": "code-scanner", "key": "CS-2" },
+        { "producer": "audit-tool", "key": "AT-7" }
+      ],
+      "affected_elements": [
+        {
+          "element": "payments-api gateway",
+          "where": "tls section",
+          "change": "min_version 1.2",
+          "source": "https://docs.example.invalid/tls-baseline"
+        }
+      ],
+      "how_to_guides": [
+        {
+          "label": "TLS baseline",
+          "url": "https://docs.example.invalid/tls-baseline",
+          "use": "approved cipher list"
+        }
+      ],
+      "how_to_test": "Run the TLS scan against the payments API and expect no protocol or cipher finding.",
+      "grounding": { "level": "grounded", "reasoning": "The baseline guide lists the protocol and the ciphers." },
+      "effort_days": 2,
+      "effort_confidence": "medium"
+    },
+    {
+      "key": "clean-checkout-flag",
+      "title": "Find the owner of the unused checkout flag",
+      "support_group": "Web",
+      "kind": "research",
+      "executive_summary": "Nobody documented how flags are retired, so the owner and the procedure must be found first.",
+      "description": "1. Ask the Web team who owns the flag.\n2. Find the procedure to retire a flag.",
+      "findings": [{ "producer": "code-scanner", "key": "CS-3" }],
+      "grounding": { "level": "needs_research", "reasoning": "No guide for retiring feature flags was found in the policies." },
+      "not_available": ["Procedure to retire a feature flag"]
+    }
+  ]
+}

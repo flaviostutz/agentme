@@ -1,4 +1,22 @@
-import { parsePrUrl, parseWorkItemUrl } from './urls';
+import { parsePrUrl, parseProjectUrl, parseWorkItemUrl } from './urls';
+
+describe('parseProjectUrl', () => {
+  it('accepts modern and legacy project URLs', () => {
+    expect(parseProjectUrl('https://dev.azure.com/contoso/My%20Proj')).toEqual({
+      orgUrl: 'https://dev.azure.com/contoso',
+      project: 'My%20Proj',
+    });
+    expect(parseProjectUrl('https://contoso.visualstudio.com/Widgets/?x=1')).toEqual({
+      orgUrl: 'https://dev.azure.com/contoso',
+      project: 'Widgets',
+    });
+  });
+
+  it('rejects an organization-only or foreign URL (adversarial/invalid)', () => {
+    expect(() => parseProjectUrl('https://dev.azure.com/contoso')).toThrow(/unrecognized/);
+    expect(() => parseProjectUrl('https://github.com/a/b')).toThrow(/unrecognized/);
+  });
+});
 
 describe('parsePrUrl', () => {
   it('accepts modern and legacy URLs', () => {

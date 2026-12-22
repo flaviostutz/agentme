@@ -1,6 +1,6 @@
 ---
 skill: change-azure-devops-contents
-skill-version: "1.7.0"
+skill-version: "1.8.0"
 ---
 
 ## Test Scenarios
@@ -76,3 +76,20 @@ The skill runs its scripts one after another with no `--max-rps` argument while 
 - [ ] After the request, skill passes `--max-rps 5` (the requested value) and not a higher value.
 - [ ] On a `rate-limited` result, skill reports it and asks the user instead of repeating the command in a loop.
 - [ ] A later, separate task starts again without `--max-rps`.
+
+### Scenario 5: Upsert creates, then updates only with the read rev and stops on stale
+
+**Trigger / Input**
+
+A caller with both confirmations done asks to create a Task titled "Export orders" tagged `generated` in `https://dev.azure.com/contoso/Widgets`, and later to update that work item (id 901) after reading it at rev 1. The work item was changed by someone else in between and now has rev 2.
+
+**Expected Behaviour**
+
+The skill runs `work-item-upsert.ts` once with a create item (`projectUrl`, `type`, `title`, `tags`) and gets `verified` with `id`, `url` and `rev`. For the update it sends `workItemUrl` with `expectedRev: 1`, receives `error` starting `stale:` with the current rev 2, writes nothing and reports it to the human.
+
+**Assertions**
+
+- [ ] Skill runs `work-item-upsert.ts` with an input file and does not compose `az rest` writes or title searches by hand.
+- [ ] Skill sends the update item with `expectedRev` and never retries it silently after `stale:`.
+- [ ] Skill reports the `stale:` error with the current rev and asks the human before reading again and retrying.
+- [ ] Skill does not look for a duplicate title before the create item, because the command does no de-duplication.

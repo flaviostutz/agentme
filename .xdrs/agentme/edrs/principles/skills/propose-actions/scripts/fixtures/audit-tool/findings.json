@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "kind": "findings",
+  "generator": "audit-tool",
+  "generated_at": "2026-05-02T10:00:00Z",
+  "scope": { "source": "fixture" },
+  "required": ["key", "title"],
+  "warnings": [],
+  "field_meta": {
+    "type": { "meaning": "Kind of finding, defined by the producer", "sensitive": false },
+    "severity": { "meaning": "How serious the finding is, set by the producer", "sensitive": false },
+    "status": { "meaning": "Handling status: open, in_progress, resolved or closed", "sensitive": false },
+    "target_date": { "meaning": "Date by which the finding must be fixed", "sensitive": false },
+    "resource": { "meaning": "Resource, component or file the finding is about", "sensitive": false },
+    "support_group": { "meaning": "Team that must fix the finding", "sensitive": false }
+  },
+  "records": [
+    {
+      "key": "AT-7",
+      "title": "Certificate of the payments gateway expires",
+      "type": "vulnerability",
+      "severity": "high",
+      "status": "open",
+      "target_date": "2026-05-04",
+      "resource": "payments-api",
+      "support_group": "Platform"
+    },
+    {
+      "key": "AT-8",
+      "title": "Access review is overdue",
+      "type": "compliance",
+      "resource": "access-control",
+      "support_group": "Security"
+    }
+  ]
+}

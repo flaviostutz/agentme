@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "findings",
+  "generator": "example-producer",
+  "generated_at": "2026-05-01T10:00:00Z",
+  "scope": {
+    "source": "example run"
+  },
+  "required": [
+    "key",
+    "title"
+  ],
+  "warnings": [],
+  "field_meta": {},
+  "records": [
+    {
+      "key": "F-1",
+      "title": "Certificate of the payments service expires",
+      "severity": "high",
+      "status": "open",
+      "target_date": "2026-05-10",
+      "resource": "payments-service",
+      "support_group": "Platform"
+    },
+    {
+      "key": "F-2",
+      "title": "Unused feature flag in the checkout",
+      "severity": "low",
+      "status": "open",
+      "resource": "checkout",
+      "support_group": "Platform",
+      "details": "Internal notes of the producer"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 import { COMMENTS_API_VERSION, DEFAULT_BODY_FIELD } from '../shared/constants';
 
-import type { Handler, Item } from './batch';
+import type { Handler, Item, ItemResult } from './batch';
 import { requireFields } from './batch';
 import type { Deps } from './ports';
 import { plainText, rest } from './rest';
-import { parseWorkItemUrl } from './urls';
+import { parseProjectUrl, parseWorkItemUrl } from './urls';
 
 type WorkItem = { id: number; rev: number; fields: Record<string, unknown> };
 type WorkItemComment = { id: number; text?: string };
@@ -121,6 +121,159 @@ export const workItemUpdate: Handler = async (item, deps) => {
   if (!matches(after))
     return { status: 'error', error: 'write exited 0 but the work item differs on read-back' };
   return { status: 'verified', url: ref.webUrl, rev: after.rev };
+};
+
+const TAGS_FIELD = 'System.Tags';
+
+const splitTags = (value: string): string[] =>
+  value
+    .split(';')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '');
+
+// Accepts an array of tags or a semicolon-joined string; always returns a list without duplicates.
+const optionalTags = (item: Item): string[] | undefined => {
+  const value = item['tags'];
+  if (value === undefined) return undefined;
+  const list = Array.isArray(value) ? value.flatMap((tag) => splitTags(String(tag))) : undefined;
+  const tags = typeof value === 'string' ? splitTags(value) : list;
+  if (tags === undefined || tags.length === 0)
+    throw new Error('item field tags must be a non-empty array of strings or a ";"-joined string');
+  return [...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values()];
+};
+
+const sameText = (left: string, right: string): boolean =>
+  left.toLowerCase() === right.toLowerCase();
+
+const hasTags = (workItem: WorkItem, wanted: readonly string[]): boolean => {
+  const current = splitTags(field(workItem, TAGS_FIELD));
+  return wanted.every((tag) => current.some((other) => sameText(other, tag)));
+};
+
+// Keeps the tags people added and appends the missing wanted ones.
+const mergeTags = (workItem: WorkItem, wanted: readonly string[]): string =>
+  [
+    ...splitTags(field(workItem, TAGS_FIELD)),
+    ...wanted.filter((tag) => !hasTags(workItem, [tag])),
+  ].join('; ');
+
+type Desired = {
+  title?: string;
+  html?: string;
+  bodyField: string;
+  tags?: string[];
+  areaPath?: string;
+  iterationPath?: string;
+};
+
+const readDesired = (item: Item, deps: Deps): Desired => {
+  const markdown = optionalString(item, 'description') ?? optionalString(item, 'body');
+  return {
+    title: optionalString(item, 'title'),
+    html: markdown === undefined ? undefined : toHtml(deps, markdown),
+    bodyField: optionalString(item, 'bodyField') ?? DEFAULT_BODY_FIELD,
+    tags: optionalTags(item),
+    areaPath: optionalString(item, 'areaPath'),
+    iterationPath: optionalString(item, 'iterationPath'),
+  };
+};
+
+// Paths are left out of the read-back check because the server may normalize them.
+const satisfies = (workItem: WorkItem, wanted: Desired, withPaths: boolean): boolean =>
+  (wanted.title === undefined || wanted.title === field(workItem, 'System.Title')) &&
+  (wanted.html === undefined ||
+    plainText(wanted.html) === plainText(field(workItem, wanted.bodyField))) &&
+  (wanted.tags === undefined || hasTags(workItem, wanted.tags)) &&
+  (!withPaths ||
+    ((wanted.areaPath === undefined ||
+      sameText(wanted.areaPath, field(workItem, 'System.AreaPath'))) &&
+      (wanted.iterationPath === undefined ||
+        sameText(wanted.iterationPath, field(workItem, 'System.IterationPath')))));
+
+const fieldOperations = (wanted: Desired, current?: WorkItem): Record<string, unknown>[] => {
+  const entries: [string, string | undefined][] = [
+    ['System.Title', wanted.title],
+    [wanted.bodyField, wanted.html],
+    [TAGS_FIELD, wanted.tags && mergeTags(current ?? { id: 0, rev: 0, fields: {} }, wanted.tags)],
+    ['System.AreaPath', wanted.areaPath],
+    ['System.IterationPath', wanted.iterationPath],
+  ];
+  return entries
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .map(([name, value]) => ({ op: 'add', path: `/fields/${name}`, value }));
+};
+
+const upsertUpdate = async (item: Item, deps: Deps, expectedRev: number): Promise<ItemResult> => {
+  const ref = parseWorkItemUrl(String(item['workItemUrl']));
+  const wanted = readDesired(item, deps);
+  if (fieldOperations(wanted).length === 0)
+    throw new Error(
+      'item needs at least one of title, description, tags, areaPath or iterationPath',
+    );
+  const uri = workItemApi(ref, ref.id);
+  const current = await getWorkItem(deps, uri);
+  const summary = { id: ref.id, url: ref.webUrl };
+  if (satisfies(current, wanted, true))
+    return { status: 'already-present', ...summary, rev: current.rev };
+  if (current.rev !== expectedRev) {
+    return {
+      status: 'error',
+      ...summary,
+      rev: current.rev,
+      error: `stale: the work item changed after it was read (rev is ${current.rev}, expected ${expectedRev}); read it again and review the changes before writing`,
+    };
+  }
+  const operations = [
+    { op: 'test', path: '/rev', value: expectedRev },
+    ...fieldOperations(wanted, current),
+  ];
+  await rest(deps, { method: 'PATCH', uri, body: operations, contentType: JSON_PATCH });
+  const after = await getWorkItem(deps, uri);
+  if (!satisfies(after, wanted, false))
+    return {
+      status: 'error',
+      ...summary,
+      error: 'write exited 0 but the work item differs on read-back',
+    };
+  return { status: 'verified', ...summary, rev: after.rev };
+};
+
+const upsertCreate = async (item: Item, deps: Deps): Promise<ItemResult> => {
+  const { type, title } = requireFields(item, ['type', 'title']);
+  const anchor = optionalString(item, 'projectUrl') ?? optionalString(item, 'workItemUrl');
+  if (anchor === undefined)
+    throw new Error('item needs projectUrl to create, or workItemUrl and expectedRev to update');
+  const ref = item['projectUrl'] === undefined ? parseWorkItemUrl(anchor) : parseProjectUrl(anchor);
+  const project = `${ref.orgUrl}/${ref.project}`;
+  const wanted = readDesired(item, deps);
+  const created = await rest<WorkItem>(deps, {
+    method: 'POST',
+    uri: `${project}/_apis/wit/workitems/$${encodeURIComponent(type)}`,
+    body: fieldOperations({ ...wanted, title }),
+    contentType: JSON_PATCH,
+  });
+  const url = `${project}/_workitems/edit/${created.id}`;
+  const after = await readBack(deps, workItemApi(ref, created.id));
+  if (!after || !satisfies(after, { ...wanted, title }, false)) {
+    return {
+      status: 'error',
+      id: created.id,
+      url,
+      error: 'write exited 0 but the work item is missing or differs on read-back',
+    };
+  }
+  return { status: 'verified', id: after.id, url, rev: after.rev };
+};
+
+// Updates the work item when workItemUrl comes with expectedRev (stale guard), otherwise creates one.
+// No title de-duplication: the caller decides whether the item already exists.
+export const workItemUpsert: Handler = async (item, deps) => {
+  if (item['expectedRev'] === undefined) return upsertCreate(item, deps);
+  const expectedRev = Number(item['expectedRev']);
+  if (!Number.isInteger(expectedRev))
+    throw new Error('item field expectedRev must be the integer rev read earlier');
+  requireFields(item, ['workItemUrl']);
+  return upsertUpdate(item, deps, expectedRev);
 };
 
 const escapeWiql = (text: string): string => text.replaceAll("'", "''");

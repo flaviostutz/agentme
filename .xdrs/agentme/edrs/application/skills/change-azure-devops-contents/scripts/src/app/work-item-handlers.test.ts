@@ -1,5 +1,10 @@
 import { createWorld, field } from './world_mock';
-import { workItemCommentCreate, workItemCreate, workItemUpdate } from './work-item-handlers';
+import {
+  workItemCommentCreate,
+  workItemCreate,
+  workItemUpdate,
+  workItemUpsert,
+} from './work-item-handlers';
 
 const workItemUrl = 'https://dev.azure.com/acme/My%20Proj/_workitems/edit/5';
 const existing = (over: Record<string, unknown> = {}) => ({
@@ -153,5 +158,154 @@ describe('workItemCreate', () => {
     expect(
       await field(workItemCreate(item, createWorld({ dropWrites: true }).deps), 'status'),
     ).toBe('error');
+  });
+});
+
+describe('workItemUpsert', () => {
+  const projectUrl = 'https://dev.azure.com/acme/My%20Proj';
+  const create = {
+    projectUrl,
+    type: 'Task',
+    title: 'Same title',
+    description: 'd',
+    tags: ['generated', 'plan-1'],
+    areaPath: 'P\\A',
+    iterationPath: 'P\\I',
+  };
+
+  it('creates with tags, paths and no title dedup (acceptance)', async () => {
+    const world = createWorld({ workItems: [existing({ 'System.Title': 'Same title' })] });
+    const result = await workItemUpsert(create, world.deps);
+    expect(result).toEqual({
+      status: 'verified',
+      id: 901,
+      rev: 1,
+      url: 'https://dev.azure.com/acme/My%20Proj/_workitems/edit/901',
+    });
+    expect(world.workItems[1]?.fields).toMatchObject({
+      'System.Title': 'Same title',
+      'System.Description': '<p>d</p>',
+      'System.Tags': 'generated; plan-1',
+      'System.AreaPath': 'P\\A',
+      'System.IterationPath': 'P\\I',
+    });
+    expect(world.bodies.some((body) => JSON.stringify(body).includes('wiql'))).toBe(false);
+    expect(world.calls.some((call) => call.join(' ').includes('/wit/wiql'))).toBe(false);
+  });
+
+  it('creates from a work item anchor and a joined tag string', async () => {
+    const world = createWorld();
+    const result = await workItemUpsert(
+      {
+        workItemUrl,
+        type: 'Bug',
+        title: 't',
+        tags: 'a; B;a',
+        bodyField: 'Microsoft.VSTS.TCM.ReproSteps',
+        body: 'x',
+      },
+      world.deps,
+    );
+    expect(result['status']).toBe('verified');
+    expect(world.workItems[0]?.fields).toMatchObject({
+      'System.Tags': 'a; B',
+      'Microsoft.VSTS.TCM.ReproSteps': '<p>x</p>',
+    });
+  });
+
+  it('updates with the rev test and keeps tags added by people', async () => {
+    const world = createWorld({
+      workItems: [existing({ 'System.Tags': 'human; generated' })],
+    });
+    const result = await workItemUpsert(
+      {
+        workItemUrl,
+        expectedRev: 4,
+        title: 'New',
+        tags: ['generated', 'plan-2'],
+        areaPath: 'P\\A',
+      },
+      world.deps,
+    );
+    expect(result).toMatchObject({ status: 'verified', id: 5, rev: 5 });
+    expect(world.bodies[0]).toEqual([
+      { op: 'test', path: '/rev', value: 4 },
+      { op: 'add', path: '/fields/System.Title', value: 'New' },
+      { op: 'add', path: '/fields/System.Tags', value: 'human; generated; plan-2' },
+      { op: 'add', path: '/fields/System.AreaPath', value: 'P\\A' },
+    ]);
+    expect(world.headers).toEqual(['Content-Type=application/json-patch+json']);
+  });
+
+  it('reports stale with the current rev and writes nothing (side-effect / isolation)', async () => {
+    const world = createWorld({ workItems: [existing()] });
+    const result = await workItemUpsert({ workItemUrl, expectedRev: 3, title: 'New' }, world.deps);
+    expect(result).toMatchObject({ status: 'error', rev: 4, id: 5 });
+    expect(String(result['error'])).toMatch(/^stale:.*rev is 4, expected 3/);
+    expect(world.bodies).toEqual([]);
+  });
+
+  it('is idempotent when everything already matches, even for another tag case', async () => {
+    const world = createWorld({
+      workItems: [
+        existing({ 'System.Tags': 'Generated', 'System.AreaPath': 'p\\a', 'System.Title': 'Old' }),
+      ],
+    });
+    const result = await workItemUpsert(
+      {
+        workItemUrl,
+        expectedRev: 1,
+        title: 'Old',
+        description: 'old',
+        tags: ['generated'],
+        areaPath: 'P\\A',
+      },
+      world.deps,
+    );
+    expect(result).toMatchObject({ status: 'already-present', rev: 4 });
+    expect(world.bodies).toEqual([]);
+  });
+
+  it('reports dropped writes on create and update', async () => {
+    expect(
+      await field(workItemUpsert(create, createWorld({ dropWrites: true }).deps), 'status'),
+    ).toBe('error');
+    const world = createWorld({ workItems: [existing()], dropWrites: true });
+    expect(
+      await field(
+        workItemUpsert({ workItemUrl, expectedRev: 4, title: 'New' }, world.deps),
+        'status',
+      ),
+    ).toBe('error');
+  });
+
+  it('validates the item (adversarial/invalid)', async () => {
+    const { deps } = createWorld({ workItems: [existing()] });
+    await expect(
+      workItemUpsert({ workItemUrl, expectedRev: 'x', title: 'a' }, deps),
+    ).rejects.toThrow(/expectedRev/);
+    await expect(workItemUpsert({ expectedRev: 4, title: 'a' }, deps)).rejects.toThrow(
+      /workItemUrl/,
+    );
+    await expect(workItemUpsert({ workItemUrl, expectedRev: 4 }, deps)).rejects.toThrow(
+      /at least one of/,
+    );
+    await expect(workItemUpsert({ type: 'Task', title: 'a' }, deps)).rejects.toThrow(/projectUrl/);
+    await expect(workItemUpsert({ projectUrl, title: 'a' }, deps)).rejects.toThrow(/type/);
+    await expect(
+      workItemUpsert({ projectUrl, type: 'Task', title: 'a', tags: [';'] }, deps),
+    ).rejects.toThrow(/tags/);
+    await expect(
+      workItemUpsert({ projectUrl, type: 'Task', title: 'a', tags: 3 }, deps),
+    ).rejects.toThrow(/tags/);
+    await expect(
+      workItemUpsert({ projectUrl: 'https://example.invalid/x', type: 'Task', title: 'a' }, deps),
+    ).rejects.toThrow(/project URL/);
+    await expect(
+      workItemUpsert(
+        { projectUrl, type: 'Task', title: 'a', description: 'x' },
+        createWorld({ markdown: 'missing' }).deps,
+      ),
+    ).rejects.toThrow(/pandoc/);
   });
 });

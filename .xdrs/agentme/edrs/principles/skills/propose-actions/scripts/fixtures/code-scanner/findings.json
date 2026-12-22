@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "kind": "findings",
+  "generator": "code-scanner",
+  "generated_at": "2026-05-01T10:00:00Z",
+  "scope": { "source": "fixture" },
+  "required": ["key", "title"],
+  "warnings": [],
+  "field_meta": {
+    "type": { "meaning": "Kind of finding, defined by the producer", "sensitive": false },
+    "severity": { "meaning": "How serious the finding is, set by the producer", "sensitive": false },
+    "status": { "meaning": "Handling status: open, in_progress, resolved or closed", "sensitive": false },
+    "target_date": { "meaning": "Date by which the finding must be fixed", "sensitive": false },
+    "resource": { "meaning": "Resource, component or file the finding is about", "sensitive": false },
+    "support_group": { "meaning": "Team that must fix the finding", "sensitive": false },
+    "description": { "meaning": "Short description of what is wrong", "sensitive": false },
+    "details": { "meaning": "Full text of the source record, notes and attachment paths", "sensitive": true }
+  },
+  "records": [
+    {
+      "key": "CS-1",
+      "title": "Outdated TLS configuration",
+      "type": "vulnerability",
+      "severity": "high",
+      "status": "open",
+      "target_date": "2026-05-10",
+      "resource": "payments-api",
+      "support_group": "Platform",
+      "description": "TLS 1.0 is still enabled"
+    },
+    {
+      "key": "CS-2",
+      "title": "Weak cipher list",
+      "type": "vulnerability",
+      "severity": "medium",
+      "status": "open",
+      "target_date": "2026-07-01",
+      "resource": "payments-api",
+      "support_group": "Platform",
+      "details": "Internal notes of the scanner"
+    },
+    {
+      "key": "CS-3",
+      "title": "Unused feature flag",
+      "type": "hygiene",
+      "severity": "low",
+      "status": "in_progress",
+      "resource": "checkout",
+      "support_group": "Web"
+    },
+    {
+      "key": "CS-4",
+      "title": "Old finding already fixed",
+      "type": "hygiene",
+      "severity": "low",
+      "status": "resolved",
+      "resource": "checkout",
+      "support_group": "Web"
+    }
+  ]
+}

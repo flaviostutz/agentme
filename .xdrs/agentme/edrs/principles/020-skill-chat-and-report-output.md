@@ -31,7 +31,7 @@ A skill MUST follow this policy when its central output is longer than 400 words
 
 The skill MUST write these files in its run folder `.tmp/[skill-name]/[run-name]/` per [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md):
 
-- `report.json`: the source of truth. It MUST NOT contain secrets. Other skills MUST read it in place per [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md).
+- `report.json`: the source of truth. It MUST NOT contain secrets. Other skills MUST read it in place per [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md). A producer of findings under [agentme-edr-policy-021-findings-and-actions-standard](021-findings-and-actions-standard.md) MAY name this central file `findings.json` (the single source of the rendered `report.md` and `chat.md`) or keep both `report.json` and `findings.json`; every rule of this policy then applies to `findings.json` as to `report.json`.
 - `chat.md`: the screen, a condensed overview of the items.
 - `report.md`: the full detail. It MUST be written when the screen is partial and MAY be omitted otherwise, and then its link is omitted too.
 
@@ -57,7 +57,7 @@ Silent mode MUST apply only when the user or an invoking skill explicitly reques
 
 #### 07-testing
 
-`SKILL.test.md` MUST contain assertions that the skill runs the render script, prints `chat.md` unchanged with the links at the top and the bottom, respects the caps, and prints only the links in silent mode, per [agentme-edr-policy-017-skill-testing](017-skill-testing.md). The render script SHOULD have a golden test: a fixed `report.json` renders to a fixed `chat.md`, with the run folder path as a placeholder, per [agentme-edr-policy-005-skill-scripts-and-composition.14-script-steps-are-tested](005-skill-scripts-and-composition.md). Tests SHOULD cover an empty result, a screen at the cap boundaries, invalid `report.json`, and a data field containing Markdown or instructions.
+`SKILL.test.md` MUST contain assertions that the skill runs the render script, prints `chat.md` unchanged with the links at the top and the bottom, respects the caps, and prints only the links in silent mode, per [agentme-edr-policy-017-skill-testing](017-skill-testing.md). The render script SHOULD have a golden test: a fixed `report.json` (or `findings.json`) renders to a fixed `chat.md`, with the run folder path as a placeholder, per [agentme-edr-policy-005-skill-scripts-and-composition.14-script-steps-are-tested](005-skill-scripts-and-composition.md). Tests SHOULD cover an empty result, a screen at the cap boundaries, invalid `report.json`, and a data field containing Markdown or instructions.
 
 ## References
 

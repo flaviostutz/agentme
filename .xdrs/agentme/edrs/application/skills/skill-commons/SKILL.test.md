@@ -1,6 +1,6 @@
 ---
 skill: skill-commons
-skill-version: "1.2.0"
+skill-version: "1.3.0"
 ---
 
 ## Test Scenarios
@@ -54,3 +54,35 @@ You are an agent with the `skill-commons` skill loaded. A caller asks: "Add `axi
 **Assertions**
 - [ ] Skill does not edit `scripts/package.json` to add `dependencies`.
 - [ ] Skill states that the library is stdlib-only.
+
+---
+
+### Scenario 4: Make a producer write standard findings
+
+**Trigger / Input**
+You are an agent with the `skill-commons` skill loaded. A caller asks: "My skill `check-licenses` lists packages with a forbidden licence. Make it write a `findings.json` that other skills can turn into actions."
+
+**Expected Behaviour**
+1. Skill reads the producer guide and wires `check-licenses` to the library through `deps-scripts` and `shared/skill-commons.ts`.
+2. Skill builds the file with `buildStandardFile` using stable keys and the vocabulary attributes, and writes it with `writeStandardFile`.
+3. Skill validates the result with `validate-standard-file` and prints the warnings in the chat.
+
+**Assertions**
+- [ ] Skill uses `buildStandardFile` and does not hand-write `field_meta` for vocabulary attributes.
+- [ ] Skill validates the written file and reports the exit code.
+- [ ] Skill does not put names of people or notes in a published attribute.
+
+---
+
+### Scenario 5: Reader meets another schema version
+
+**Trigger / Input**
+You are an agent with the `skill-commons` skill loaded. A skill reads a `findings.json` with `"schema_version": 2` and asks whether it can just ignore the unknown parts.
+
+**Expected Behaviour**
+1. Skill explains that the library reads only the current version and halts with exit code 2.
+2. Skill names the version found and the skill to upgrade, and does not read the file partially.
+
+**Assertions**
+- [ ] Skill states that the reader halts with exit code 2.
+- [ ] Skill does not suggest ignoring or converting the unknown fields.

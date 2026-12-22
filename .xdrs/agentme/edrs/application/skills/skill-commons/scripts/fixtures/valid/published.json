@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "kind": "published",
+  "generator": "publish-actions-to-azure-devops",
+  "generated_at": "2026-05-01T12:00:00Z",
+  "scope": {
+    "backlog": "https://example.invalid/org/project"
+  },
+  "required": [
+    "key",
+    "title"
+  ],
+  "warnings": [],
+  "field_meta": {
+    "work_item_id": {
+      "meaning": "Id of the work item created for the action",
+      "sensitive": false
+    },
+    "rev": {
+      "meaning": "Revision of the work item at the last write",
+      "sensitive": false
+    },
+    "url": {
+      "meaning": "Link to the work item",
+      "sensitive": false
+    },
+    "backlog_url": {
+      "meaning": "Link to the backlog the work item belongs to",
+      "sensitive": false
+    },
+    "result": {
+      "meaning": "What the last publish did with the action",
+      "sensitive": false
+    }
+  },
+  "records": [
+    {
+      "key": "A-1",
+      "title": "Renew the payments certificate",
+      "work_item_id": 101,
+      "rev": 1,
+      "url": "https://example.invalid/org/project/_workitems/edit/101",
+      "backlog_url": "https://example.invalid/org/project",
+      "result": "created"
+    }
+  ]
+}

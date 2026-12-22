@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "kind": "published",
+  "generator": "publish-actions-to-azure-devops",
+  "generated_at": "2026-05-02T09:00:00.000Z",
+  "scope": {
+    "actions_file": "/w/actions.json",
+    "plan_date": "2026-05-01",
+    "backlogs": [
+      "https://dev.example.invalid/example-org/Platform%20Backlog"
+    ]
+  },
+  "required": [
+    "key",
+    "title"
+  ],
+  "warnings": [],
+  "field_meta": {
+    "payload_hash": {
+      "meaning": "Hash of the published content, used to skip unchanged actions",
+      "sensitive": false
+    },
+    "reason": {
+      "meaning": "Why the action was not written in the last run",
+      "sensitive": false
+    },
+    "work_item_id": {
+      "meaning": "Id of the work item created for the action",
+      "sensitive": false
+    },
+    "rev": {
+      "meaning": "Revision of the work item at the last write",
+      "sensitive": false
+    },
+    "url": {
+      "meaning": "Link to the work item",
+      "sensitive": false
+    },
+    "backlog_url": {
+      "meaning": "Link to the backlog the work item belongs to",
+      "sensitive": false
+    },
+    "result": {
+      "meaning": "What the last publish did with the action",
+      "sensitive": false
+    }
+  },
+  "records": [
+    {
+      "key": "A-1",
+      "title": "Renew the payments certificate",
+      "work_item_id": 101,
+      "rev": 1,
+      "url": "https://dev.example.invalid/example-org/Platform%20Backlog/_workitems/edit/101",
+      "backlog_url": "https://dev.example.invalid/example-org/Platform%20Backlog",
+      "result": "created",
+      "payload_hash": "eb783491e6e19271"
+    },
+    {
+      "key": "A-2",
+      "title": "Rotate the exposed access token",
+      "work_item_id": 102,
+      "rev": 1,
+      "url": "https://dev.example.invalid/example-org/Platform%20Backlog/_workitems/edit/102",
+      "backlog_url": "https://dev.example.invalid/example-org/Platform%20Backlog",
+      "result": "created",
+      "payload_hash": "cf0f1b6dda2b8c62"
+    },
+    {
+      "key": "A-3",
+      "title": "Document the support rota",
+      "result": "skipped",
+      "reason": "no backlog for the support group \"Unrouted team\": add a routing row or --backlog-url"
+    }
+  ]
+}
