@@ -12,8 +12,8 @@ importers:
         specifier: ^0.42.2
         version: 0.42.2
       xdrs-core:
-        specifier: ^0.60.0
-        version: 0.60.0
+        specifier: ^0.62.0
+        version: 0.62.0
 
 packages:
 
@@ -55,8 +55,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  xdrs-core@0.60.0:
-    resolution: {integrity: sha512-bMD25lUDHOvkbZWZ00svKaA6OW+BJAnedc608yXzV4dWaH7WEhxZEjGk+nGQ3WByOchZq+DPvaNTSB6AWUfWKw==}
+  xdrs-core@0.62.0:
+    resolution: {integrity: sha512-YRcrcXMfuTXNNOY5TaLWPCH5JnGwieyt3rvcu+s08mTHazTEfcUK5BoS3eik0A9ell0DS1ZTvZa3LVhrxwBpTw==}
     hasBin: true
 
 snapshots:
@@ -94,7 +94,7 @@ snapshots:
 
   semver@7.8.1: {}
 
-  xdrs-core@0.60.0:
+  xdrs-core@0.62.0:
     dependencies:
       filedist: 0.42.2
       ignore: 7.0.5

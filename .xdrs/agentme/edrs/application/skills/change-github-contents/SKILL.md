@@ -91,7 +91,7 @@ Session setup for the PR. Continue only when `gh auth status` is authenticated.
 
 ### Confirmation
 
-Every write needs two confirmations (agentme-edr-127 rule 04):
+Every write needs two confirmations ([agentme-edr-127](../../127-external-system-adapter-skills.md) rule 04):
 
 1. **Stage 1**, before composing the input file: **System** (`github.com` `<owner>/<repo>` PR
    `#<n>`), **Operation** (reply, create or resolve), **Fields** (exact text per item) and

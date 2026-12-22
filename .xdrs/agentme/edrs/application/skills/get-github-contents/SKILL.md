@@ -56,6 +56,8 @@ read-side known issues and local checkout (rule 06). Mutations live in
 
 ## Instructions
 
+This skill is pure I/O and makes no business decisions, per [agentme-edr-127](../../127-external-system-adapter-skills.md) rule 08.
+
 Run folder layout: files go to `.tmp/get-github-contents/<run-name>/`, where `<run-name>` is `<owner>-<repo>-<n>`; never directly in `.tmp/get-github-contents/`. Throwaway scripts go in the OS temp dir.
 
 ### Pre-flight

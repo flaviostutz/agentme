@@ -113,7 +113,7 @@ Scan across 6 areas:
 | Dependencies | What upstream/downstream systems affect this? Are there required approvals or sequencing? |
 
 ### Step 3 — Ask follow-up questions
-Loop asking questions across the 6 areas. After each answer, evaluate whether new ambiguities surfaced in areas not yet explored before continuing. Apply the Phase navigation rule — loop until convergence, then proceed to Step 4.
+Loop asking questions across the 6 areas, each following the question content rule of [`agentme-edr-003`](../../003-hitl-question-content.md). After each answer, evaluate whether new ambiguities surfaced in areas not yet explored before continuing. Apply the Phase navigation rule — loop until convergence, then proceed to Step 4.
 
 ### Step 4 — Scope item review (separate pass after Step 3 converges)
 For every in-scope item, run these three checks. For each check, ask questions about findings — only skip trivially obvious ones. Apply the Phase navigation rule — loop until all items pass.
@@ -279,7 +279,7 @@ Before approving execution, verify ALL items in the checklist below. If any item
 Once all items are checked or explicitly marked N/A, present a **brief scenario summary** — a short bulleted list of the most significant scenarios discovered across all phases (aim for 5–10 entries), each showing: the angle or check that surfaced it, what it revealed, and what test case was added to the plan. This makes the depth of analysis visible before handoff.
 
 If any features were placed in the **Deferred Features** list during Phase 2 Step 5 (scope split) or explicitly excluded from scope at any point, present a **Deferred Features summary** — a bulleted list of each deferred part with a one-line description of what it covers and why it was deferred. This is an instance of the general "ask before deferring" rule in `agentme-edr-001` rule 06 — this skill does not own that behavior, it only triggers it. Then use `vscode_askQuestions` with:
-- **"Save to TODO.md"** (recommended) — append an entry to `TODO.md` at the workspace root (create the file if it does not exist), following the entry format and numbering algorithm in `agentme-edr-001` rules 04-05, so anyone can pick up the work later without losing context.
+- **"Save to TODO.md"** (recommended) — append an entry to `TODO.md` at the workspace root (create the file if it does not exist), following the entry format and numbering algorithm in [`agentme-edr-001`](../../001-deferred-work-tracking.md) rules 04-05, so anyone can pick up the work later without losing context.
 - **"Save to a different file"** (open box) — human specifies the file path; append there instead using the same entry format.
 - **"Skip — do not save"** — proceed without saving.
 This step is skipped if no features were deferred.

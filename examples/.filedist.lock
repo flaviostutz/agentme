@@ -10,13 +10,13 @@ sets:
       path: ./output
 files:
   output:
-    - .xdrs/_core/adrs/index.md|agentme|0.0.1|file|a66d7f6fc2c8|0
+    - .xdrs/_core/adrs/index.md|agentme|0.0.1|file|8e318af03450|0
     - .xdrs/_core/adrs/principles/001-xdrs-standards.md|agentme|0.0.1|file|737a466eabdf|0
-    - .xdrs/_core/adrs/principles/002-policy-standards.md|agentme|0.0.1|file|24a1e1fddef5|0
-    - .xdrs/_core/adrs/principles/003-skill-standards.md|agentme|0.0.1|file|bf10765f937a|0
-    - .xdrs/_core/adrs/principles/004-article-standards.md|agentme|0.0.1|file|d2093407f8a1|0
+    - .xdrs/_core/adrs/principles/002-policy-standards.md|agentme|0.0.1|file|b023c802042f|0
+    - .xdrs/_core/adrs/principles/003-skill-standards.md|agentme|0.0.1|file|59f3402f713c|0
+    - .xdrs/_core/adrs/principles/004-article-standards.md|agentme|0.0.1|file|bccb534caa0b|0
     - .xdrs/_core/adrs/principles/005-semantic-versioning-for-xdrs-packages.md|agentme|0.0.1|file|57c9bbb2af53|0
-    - .xdrs/_core/adrs/principles/006-research-standards.md|agentme|0.0.1|file|4dc1a22669f5|0
+    - .xdrs/_core/adrs/principles/006-research-standards.md|agentme|0.0.1|file|ba5fee8a3212|0
     - .xdrs/_core/adrs/principles/007-initiative-standards.md|agentme|0.0.1|file|f1ad894d44b3|0
     - .xdrs/_core/adrs/principles/008-policy-structured-standards.md|agentme|0.0.1|file|6bb5970162cb|0
     - .xdrs/_core/adrs/principles/009-presentation-standards.md|agentme|0.0.1|file|6a8a523afc45|0
@@ -31,10 +31,10 @@ files:
     - .xdrs/_core/adrs/principles/018-external-path-symlinks.md|agentme|0.0.1|file|9d175d1576c0|0
     - .xdrs/_core/adrs/principles/019-compiled-scope-type.md|agentme|0.0.1|file|6dbb8f2d7f96|0
     - .xdrs/_core/adrs/principles/020-media-and-asset-standards.md|agentme|0.0.1|file|a468a30588b5|0
-    - .xdrs/_core/adrs/principles/021-skill-bundling.md|agentme|0.0.1|file|36800f490120|0
     - .xdrs/_core/adrs/principles/022-scope-activation.md|agentme|0.0.1|file|711f04188751|0
-    - .xdrs/_core/adrs/principles/023-skill-runtime-standards.md|agentme|0.0.1|file|337dcfa7034e|0
+    - .xdrs/_core/adrs/principles/023-skill-runtime-standards.md|agentme|0.0.1|file|bfc984f4bf33|0
     - .xdrs/_core/adrs/principles/024-sync-date-frontmatter.md|agentme|0.0.1|file|78c638269a66|0
+    - .xdrs/_core/adrs/principles/025-skill-dependencies.md|agentme|0.0.1|file|389b3214b693|0
     - .xdrs/_core/adrs/principles/articles/.assets/001-xdrs-overview-slides.md|agentme|0.0.1|file|4f7be889386d|0
     - .xdrs/_core/adrs/principles/articles/.assets/001-xdrs-overview.svg|agentme|0.0.1|file|13ac32baab7e|0
     - .xdrs/_core/adrs/principles/articles/001-xdrs-overview.md|agentme|0.0.1|file|5265b2a13dd5|0
@@ -44,20 +44,20 @@ files:
     - .xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md|agentme|0.0.1|file|60d44c878f10|0
     - .xdrs/_core/adrs/principles/skills/.assets/scope-placement.md|agentme|0.0.1|file|a99a55203b38|0
     - .xdrs/_core/adrs/principles/skills/.assets/scope-selection.md|agentme|0.0.1|file|421dc79374b5|0
-    - .xdrs/_core/adrs/principles/skills/compile-scope/SKILL.md|agentme|0.0.1|file|be531c448ff8|0
-    - .xdrs/_core/adrs/principles/skills/review/SKILL.md|agentme|0.0.1|file|df3e446cf010|0
+    - .xdrs/_core/adrs/principles/skills/compile-scope/SKILL.md|agentme|0.0.1|file|eebe65e41074|0
+    - .xdrs/_core/adrs/principles/skills/review/SKILL.md|agentme|0.0.1|file|a738536a6f27|0
     - .xdrs/_core/adrs/principles/skills/review/SKILL.test.md|agentme|0.0.1|file|ece558bd938a|0
-    - .xdrs/_core/adrs/principles/skills/write-article/SKILL.md|agentme|0.0.1|file|e00e5fbfd375|0
-    - .xdrs/_core/adrs/principles/skills/write-initiative/SKILL.md|agentme|0.0.1|file|741f86689737|0
-    - .xdrs/_core/adrs/principles/skills/write-policy/SKILL.md|agentme|0.0.1|file|2849f818eaff|0
-    - .xdrs/_core/adrs/principles/skills/write-presentation/SKILL.md|agentme|0.0.1|file|8e730cf3999c|0
-    - .xdrs/_core/adrs/principles/skills/write-research/SKILL.md|agentme|0.0.1|file|64bc903229f4|0
-    - .xdrs/_core/adrs/principles/skills/write-skill/SKILL.md|agentme|0.0.1|file|ddf39b4db760|0
-    - .xdrs/_core/adrs/principles/skills/write-xdrs-doc/SKILL.md|agentme|0.0.1|file|b1dada50bb39|0
+    - .xdrs/_core/adrs/principles/skills/write-article/SKILL.md|agentme|0.0.1|file|ea7781de46ca|0
+    - .xdrs/_core/adrs/principles/skills/write-initiative/SKILL.md|agentme|0.0.1|file|e6d4be312ced|0
+    - .xdrs/_core/adrs/principles/skills/write-policy/SKILL.md|agentme|0.0.1|file|e1a42bf954b4|0
+    - .xdrs/_core/adrs/principles/skills/write-presentation/SKILL.md|agentme|0.0.1|file|f31c609fcc93|0
+    - .xdrs/_core/adrs/principles/skills/write-research/SKILL.md|agentme|0.0.1|file|97d255104a1a|0
+    - .xdrs/_core/adrs/principles/skills/write-skill/SKILL.md|agentme|0.0.1|file|198a35a7295c|0
+    - .xdrs/_core/adrs/principles/skills/write-xdrs-doc/SKILL.md|agentme|0.0.1|file|120ccb71b266|0
     - .xdrs/_core/adrs/principles/skills/write-xdrs-doc/SKILL.test.md|agentme|0.0.1|file|a6dcbb1a43f5|0
-    - .xdrs/_core/index.md|agentme|0.0.1|file|2167e2b35a0d|0
+    - .xdrs/_core/index.md|agentme|0.0.1|file|560553cce63a|0
     - AGENTS.md|agentme|0.0.1|file|a5dda68d515c|0
-    - .xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.md|agentme|0.0.1|file|22f26a7b3f0f|0
-    - .xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.test.md|agentme|0.0.1|file|17d5abe42512|0
-checksum: 7d9d73fe06b8
+    - .xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.md|agentme|0.0.1|file|00724d275439|0
+    - .xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.test.md|agentme|0.0.1|file|b22263ccd1e2|0
+checksum: 37841d87d60a
 

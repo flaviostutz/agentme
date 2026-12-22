@@ -94,7 +94,7 @@ keychain PAT is exported for the command.
 
 ### Confirmation
 
-Every write needs two confirmations (agentme-edr-127 rule 04):
+Every write needs two confirmations ([agentme-edr-127](../../127-external-system-adapter-skills.md) rule 04):
 
 1. **Stage 1**, before composing the input file: **System** (`<org>/<project>/<repo>` PR
    `#<n>` or work item `#<id>`), **Operation** (reply, create, status change, comment, update), **Fields** (exact text or status

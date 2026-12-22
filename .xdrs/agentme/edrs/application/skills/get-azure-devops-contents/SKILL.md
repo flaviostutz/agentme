@@ -65,6 +65,8 @@ logic (rule 08).
 
 ## Instructions
 
+This skill is pure I/O and makes no business decisions, per [agentme-edr-127](../../127-external-system-adapter-skills.md) rule 08.
+
 Run folder layout: files go to `.tmp/get-azure-devops-contents/<run-name>/`, where `<run-name>` is `<org>-<id>` (`<org>-<project>-<runId>` for pipeline logs, `<org>-<project>-<repo>` for repository files); never directly in `.tmp/get-azure-devops-contents/`. Throwaway scripts go in the OS temp dir.
 
 ### Pre-flight
