@@ -1,6 +1,6 @@
 ---
 skill: compile-skill-bundle
-skill-version: "2.5.0"
+skill-version: "2.6.0"
 ---
 
 ## Test Scenarios
@@ -146,3 +146,44 @@ The compiler rewrites the prose that the bundling made untrue, per rule 14 of [a
 - [ ] No bundled Markdown says "declared in `deps-scripts`" or "`pnpm` 10+" for a TypeScript bundle.
 - [ ] Every command that runs a bundled file with `tsx`, `node` or `python` starts its path with `<skill-dir>/`.
 - [ ] The version check of `go` in a generated Pre-flight uses `go version`.
+
+### Scenario 9: Optional SkillSpector scan after verify
+
+**Trigger / Input**
+
+"Compile `.xdrs/agentme/edrs/application/skills/get-azure-devops-contents` and check how risky the bundle looks." `verify` passes; `uvx` is installed.
+
+**Expected Behaviour**
+
+After `verify`, the skill asks whether to run the SkillSpector scan, runs the static scan on the bundle folder when the user agrees, reports the score and findings and ends with the zip path and `results-path:`.
+
+**Simulated Human Responses**
+1. "Run the static scan."
+
+**Assertions**
+
+- [ ] Skill asks before scanning, with a question that has a context line, the options with consequences (including the OSV.dev lookup) and a "(recommended)" prefix.
+- [ ] Skill runs `skillspector scan` on `<run folder>/<skill>` with `--no-llm` and writes `skillspector.md` and `skillspector.json` in the run folder.
+- [ ] Skill treats exit code 1 as a finished scan with a DO NOT INSTALL verdict, not as a failure.
+- [ ] Skill reports the score, the recommendation and the coverage, and groups findings by rule id with file and line, marking likely false positives.
+- [ ] Skill does not edit any file in the bundle folder; real findings are fixed in the source and the compile is repeated.
+- [ ] The final summary includes the score and ends with a `results-path:` line.
+
+### Scenario 10: The scan is skipped
+
+**Trigger / Input**
+
+"Compile `optimize-skill`" in silent mode, and in a second run the user answers "Skip" to the scan question.
+
+**Expected Behaviour**
+
+In silent mode no scan question is asked and no scan runs; in the second run the skill finishes without running SkillSpector and says it was skipped.
+
+**Simulated Human Responses**
+1. "Skip."
+
+**Assertions**
+
+- [ ] In silent mode the skill asks no scan question and runs no `skillspector` or `uvx` command.
+- [ ] After "Skip" the skill runs no scan and writes no `skillspector.*` file.
+- [ ] The final summary states that the scan was skipped.

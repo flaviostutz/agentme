@@ -4,7 +4,7 @@ description: >
   Compiles a skill with any folder structure into one flat folder and zip (no subfolders, prefixed file names, one generated Pre-flight, bundling.json with git references) that works after unzipping on another machine, then verifies the bundle against the sources. The bundle contains exactly what the skill declares in deps-skills, deps-scripts, deps-res and deps-bin. Mechanical near-copy, no bundler. Activate when a skill must be distributed standalone, recompiled after its sources changed, checked for bundlability, or when proposing deps-* declarations for skills.
 metadata:
   author: flaviostutz
-  version: "2.5.0"
+  version: "2.6.0"
   updated: 2026-12-22
   deps-res: "../../006-flat-skill-bundling.md, ../../003-hitl-question-content.md"
   deps-bin: "node>=25, npx, pnpm>=10, npm, git, zip, unzip, python3>=3.11, uv>=0.3"
@@ -12,7 +12,7 @@ metadata:
 
 ## Overview
 
-Turns one source skill into a self-contained flat bundle per [`agentme-edr-006`](../../006-flat-skill-bundling.md): a script reads the `deps-*` declarations defined by [`_core-adr-policy-025`](../../../../../_core/adrs/principles/025-skill-dependencies.md), plans, compiles and verifies; the LLM only reads the plan, resolves blockers and reviews the `SKILL.md` diff. Phases: read sources, plan changes, compile, check with source.
+Turns one source skill into a self-contained flat bundle per [`agentme-edr-006`](../../006-flat-skill-bundling.md): a script reads the `deps-*` declarations defined by [`_core-adr-policy-025`](../../../../../_core/adrs/principles/025-skill-dependencies.md), plans, compiles and verifies; the LLM only reads the plan, resolves blockers and reviews the `SKILL.md` diff. Phases: read sources, plan changes, compile, check with source, optional security scan with [SkillSpector](https://github.com/NVIDIA/SkillSpector) (asked first), finish.
 
 ### Inputs
 
@@ -29,6 +29,7 @@ Turns one source skill into a self-contained flat bundle per [`agentme-edr-006`]
 - Run folder `.tmp/compile-skill-bundle/<skill>/` with `chat.md`, `report.md` and `report.json` (script-rendered, uncapped: full detail)
 - Flat bundle folder `<skill>/`, `bundling.json` and `<skill>.zip` inside the run folder
 - `SKILL.md.diff` of source versus compiled `SKILL.md` in the run folder (uncapped: full diff)
+- Only when the user accepts the optional scan: `skillspector.md` and `skillspector.json` (SkillSpector's own reports) in the run folder
 - Chat screen: `chat.md` printed unchanged, ending with `results-path: <run folder>/`
 
 #### Changes
@@ -44,9 +45,10 @@ Turns one source skill into a self-contained flat bundle per [`agentme-edr-006`]
 - Pre-flight install choices for missing commands
 - Approval before editing source skills to clear blockers or to add `deps-*` declarations
 - Review of the `suggest-metadata` candidates before they are written by hand
+- Question before the optional SkillSpector scan (Phase 5), never asked in silent mode
 
 ### Runtime Requirements
-- Commands listed in `deps-bin`; scripts run with `npx -y tsx@4.23.15`; network for `npm install --package-lock-only` and the verify install
+- Commands listed in `deps-bin`; scripts run with `npx -y tsx@4.23.15`; network for `npm install --package-lock-only` and the verify install; only for the optional scan: `uvx` with network to fetch SkillSpector and Python 3.12 or 3.13 (3.14 and newer have no prebuilt YARA wheels)
 
 ## Instructions
 
@@ -110,15 +112,33 @@ The CLI prints `chat.md` and the `results-path:` line itself. After every `plan`
 3. Read `SKILL.md.diff` from the run folder, the only file that may differ in meaning: it must show only the generated Pre-flight, the merged `deps-bin`, the dropped `deps-*` keys, renamed paths, links turned into plain text and the `compile-note` comments. Report any other behaviour change and propose a fix, in a message <150 words.
 4. The result is `<run folder>/<skill>.zip`: unzip it anywhere, then follow the Pre-flight at the top of the bundled `SKILL.md`.
 
-### Phase 5: Finish
+### Phase 5: Security scan (optional)
 
-1. Final summary <150 words: bundle path, zip path, blockers cleared, warnings and anything reviewed in the `SKILL.md.diff`. End the message with `results-path: .tmp/compile-skill-bundle/<skill>/`.
+SkillSpector is a static scanner of agent skills that gives a 0-100 risk score. It is not a `deps-bin` entry because the scan is optional, and the bundle is not changed by it.
+
+1. In silent mode skip this phase, unless the user asked for the scan. Otherwise ask the user per [`agentme-edr-003`](../../003-hitl-question-content.md), with the bundle path in the context and these options, then follow the answer:
+   - A: (recommended) Run the static scan. Runs locally with no model, downloads SkillSpector through `uvx` on first use and sends dependency names and versions to OSV.dev for the CVE lookup.
+   - B: Skip the scan. The bundle is done; nothing is checked for security patterns.
+2. Run it on the bundle folder with `--no-llm`, so that no file content goes to a model provider (an LLM scan only when the user asks for it and has configured a provider):
+
+   ```bash
+   uvx --python 3.12 --from skillspector==2.14.0 skillspector scan <run folder>/<skill> --no-llm --format markdown --output <run folder>/skillspector.md --report json=<run folder>/skillspector.json
+   ```
+
+   Exit code 0 or 1 means the scan ran (1 is a DO NOT INSTALL verdict, not a failure); 2 is an error: show the last lines and offer to retry with `--python 3.13` or the path of a Python 3.12 or 3.13, or to skip. A `uv` that cannot reach the Python download host fails here: use a local interpreter path.
+3. Read `risk_assessment` (`score`, `severity`, `recommendation`) and `analysis_completeness.coverage_percent` from `skillspector.json`. Report in a message <150 words: the score and recommendation, the coverage, and the findings grouped by rule id with file and line, marking each as real or a likely false positive after reading its snippet. Typical false positives: a policy or document that only mentions "keychain" or "no length limit" (PE3, OH3), the bundler's own `bundling.json` paths (AS3), and an OSV lookup that failed on a network with TLS interception (SC4 fallback). A missing `allowed-tools` (LP3) is real but optional to fix; declaring it can raise LP1 findings for capabilities it does not cover.
+4. Fix real findings in the source skill and repeat from Phase 3, never in the bundle. Ask before accepting findings as known; the scanner supports a baseline file (`skillspector baseline`, then `--baseline`) outside the bundle.
+
+### Phase 6: Finish
+
+1. Final summary <150 words: bundle path, zip path, blockers cleared, warnings, anything reviewed in the `SKILL.md.diff` and, when the scan ran, its score and recommendation (or that it was skipped). End the message with `results-path: .tmp/compile-skill-bundle/<skill>/`.
 
 ## Examples
 
 - "Compile `get-github-contents` into a zip I can send to a colleague" - run plan, clear blockers, compile, verify and report the zip.
 - "I changed `skill-commons`, which bundles need recompiling?" - run `status` per bundle, then compile the stale ones.
 - "Declare the dependencies of all skills" - run `suggest-metadata`, review, edit each skill by hand, then run `check`.
+- "Compile `get-azure-devops-contents` and check how risky the bundle looks" - compile and verify, accept the scan question and report the SkillSpector score and findings.
 
 ## Edge Cases
 
@@ -126,6 +146,8 @@ The CLI prints `chat.md` and the `results-path:` line itself. After every `plan`
 - The skill has no dependencies: the bundle still gets the flat layout and `bundling.json`; it gets a generated Pre-flight only when a binary is needed.
 - A Python skill needs a non-empty `__init__.py`: the compile blocks; move the code to a module.
 - The user wants a bundler or a single file: out of scope, the bundle is a near-copy by design.
+- The scan shows a HIGH score only from documentation words or bundler metadata: report it as a likely false positive; the score is heuristic and the scan does not certify the bundle either way.
+- The user already has `skillspector` installed: run that command instead of `uvx`, with the same arguments.
 
 ## Anti-Patterns
 
@@ -138,6 +160,12 @@ The CLI prints `chat.md` and the `results-path:` line itself. After every `plan`
 - **Mistake:** Silencing a blocker by listing an unrelated skill in `deps-skills`.
   **Why it happens:** The plan stops until the declaration exists.
   **Instead:** Declare only skills the skill needs at runtime; turn see-also links into plain text.
+- **Mistake:** Running the SkillSpector scan without asking, or with a model provider by default.
+  **Why it happens:** The scan looks harmless and an LLM pass gives richer findings.
+  **Instead:** Ask first (Phase 5), use `--no-llm`, and run an LLM scan only on request.
+- **Mistake:** Editing the bundle, or its `allowed-tools`, only to lower the score.
+  **Why it happens:** A DO NOT INSTALL verdict feels like a blocker.
+  **Instead:** Read each finding; fix real ones in the source, report false positives and let the user decide on a baseline.
 - **Mistake:** Skipping verify because the compile succeeded.
   **Why it happens:** The compile screen already looks complete.
   **Instead:** Run verify; compile proves the files were written, verify proves they behave like the sources.
@@ -148,6 +176,7 @@ The CLI prints `chat.md` and the `results-path:` line itself. After every `plan`
 - [agentme-edr-005 - Skill scripts and composition](../../005-skill-scripts-and-composition.md)
 - [agentme-edr-020 - Skill chat and report output](../../020-skill-chat-and-report-output.md)
 - [agentme-edr-003 - HITL question content](../../003-hitl-question-content.md)
+- [SkillSpector - NVIDIA security scanner for agent skills](https://github.com/NVIDIA/SkillSpector)
 - [_core-adr-policy-003 - Skill standards](../../../../../_core/adrs/principles/003-skill-standards.md)
 - [_core-adr-policy-023 - Skill runtime standards](../../../../../_core/adrs/principles/023-skill-runtime-standards.md)
 - [_core-adr-policy-025 - Skill dependencies](../../../../../_core/adrs/principles/025-skill-dependencies.md)
