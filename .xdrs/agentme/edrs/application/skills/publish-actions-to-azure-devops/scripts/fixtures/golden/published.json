@@ -54,7 +54,7 @@
       "url": "https://dev.example.invalid/example-org/Platform%20Backlog/_workitems/edit/101",
       "backlog_url": "https://dev.example.invalid/example-org/Platform%20Backlog",
       "result": "created",
-      "payload_hash": "eb783491e6e19271"
+      "payload_hash": "b90066ea6ca5fbde"
     },
     {
       "key": "A-2",
@@ -64,7 +64,7 @@
       "url": "https://dev.example.invalid/example-org/Platform%20Backlog/_workitems/edit/102",
       "backlog_url": "https://dev.example.invalid/example-org/Platform%20Backlog",
       "result": "created",
-      "payload_hash": "cf0f1b6dda2b8c62"
+      "payload_hash": "9590a5082c3cf1dc"
     },
     {
       "key": "A-3",

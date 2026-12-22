@@ -1,17 +1,39 @@
 import {
   DEFAULT_CLUSTER_BY,
   DEFAULT_DETAIL_TOP,
+  DEFAULT_HIGH_NOW_DAYS,
   DEFAULT_MAX_ROWS,
   DEFAULT_URGENCY_DAYS,
   DEFAULT_WORD_CAPS,
+  HIGH_SEVERITIES,
 } from '../shared/constants';
 import type { WordCapName } from '../shared/constants';
 import { usageError } from '../shared/errors';
-import type { Config } from '../shared/types';
+import { SEVERITIES, URGENCIES } from '../shared/skill-commons';
+import type { Severity, Urgency } from '../shared/skill-commons';
+import type { Config, UrgencyRule, UrgencyRules } from '../shared/types';
+
+// Critical and high are now within DEFAULT_HIGH_NOW_DAYS and without a date; the other severities
+// are now only when due and later without a date. `thenDays` is the `urgency_days` of the config.
+export const defaultUrgencyRules = (thenDays: number): UrgencyRules =>
+  Object.fromEntries(
+    SEVERITIES.map((severity): [Severity, UrgencyRule] => {
+      const high = HIGH_SEVERITIES.includes(severity);
+      return [
+        severity,
+        {
+          now_days: high ? Math.min(DEFAULT_HIGH_NOW_DAYS, thenDays) : 0,
+          then_days: thenDays,
+          no_date: high ? 'now' : 'later',
+        },
+      ];
+    }),
+  ) as UrgencyRules;
 
 export const defaultConfig = (): Config => ({
   cluster_by: [...DEFAULT_CLUSTER_BY],
   urgency_days: DEFAULT_URGENCY_DAYS,
+  urgency_rules: defaultUrgencyRules(DEFAULT_URGENCY_DAYS),
   detail_top: DEFAULT_DETAIL_TOP,
   max_rows: DEFAULT_MAX_ROWS,
   max_effort_days: null,
@@ -44,6 +66,59 @@ const wordCapsOf = (value: unknown, source: string): Config['word_caps'] => {
   return caps;
 };
 
+const RULE_KEYS = ['now_days', 'then_days', 'no_date'];
+
+// `urgency_rules` overrides, per severity, the default rule built from `urgency_days`; any key of
+// a rule may be left out.
+const urgencyRulesOf = (value: unknown, thenDays: number, source: string): UrgencyRules => {
+  const base = defaultUrgencyRules(thenDays);
+  if (value === undefined) return base;
+  if (!isObject(value)) throw usageError(`${source}: urgency_rules must be an object`);
+  const unknown = Object.keys(value).filter(
+    (name) => !(SEVERITIES as readonly string[]).includes(name),
+  );
+  if (unknown.length > 0) {
+    throw usageError(
+      `${source}: unknown urgency_rules severity ${unknown.join(', ')} (allowed: ${SEVERITIES.join(', ')})`,
+    );
+  }
+  const merged = Object.fromEntries(
+    SEVERITIES.map((severity): [Severity, UrgencyRule] => {
+      const rule = value[severity];
+      if (rule === undefined) return [severity, base[severity]];
+      if (!isObject(rule))
+        throw usageError(`${source}: urgency_rules.${severity} must be an object`);
+      const extra = Object.keys(rule).filter((name) => !RULE_KEYS.includes(name));
+      if (extra.length > 0) {
+        throw usageError(
+          `${source}: unknown urgency_rules.${severity} key ${extra.join(', ')} (allowed: ${RULE_KEYS.join(', ')})`,
+        );
+      }
+      const { now_days: nowDays, then_days: thenDays2, no_date: noDate } = rule;
+      if (nowDays !== undefined && typeof nowDays !== 'number')
+        throw usageError(`${source}: urgency_rules.${severity}.now_days must be an integer`);
+      if (thenDays2 !== undefined && !wholeNumber(thenDays2, 0))
+        throw usageError(`${source}: urgency_rules.${severity}.then_days must be an integer >= 0`);
+      if (noDate !== undefined && !(URGENCIES as readonly unknown[]).includes(noDate))
+        throw usageError(
+          `${source}: urgency_rules.${severity}.no_date must be one of ${URGENCIES.join(', ')}`,
+        );
+      const resolved: UrgencyRule = {
+        now_days: (nowDays as number | undefined) ?? base[severity].now_days,
+        then_days: (thenDays2 as number | undefined) ?? base[severity].then_days,
+        no_date: (noDate as Urgency | undefined) ?? base[severity].no_date,
+      };
+      if (!Number.isInteger(resolved.now_days) || resolved.now_days > resolved.then_days) {
+        throw usageError(
+          `${source}: urgency_rules.${severity} needs an integer now_days that is at most then_days`,
+        );
+      }
+      return [severity, resolved];
+    }),
+  ) as UrgencyRules;
+  return merged;
+};
+
 const maxEffortOf = (value: unknown, source: string): number | null => {
   if (value === undefined || value === null) return null;
   if (typeof value === 'number' && value > 0) return value;
@@ -53,6 +128,7 @@ const maxEffortOf = (value: unknown, source: string): number | null => {
 const KEYS = [
   'cluster_by',
   'urgency_days',
+  'urgency_rules',
   'detail_top',
   'max_rows',
   'max_effort_days',
@@ -81,11 +157,13 @@ export const parseConfig = (raw: unknown, source: string): Config => {
   };
   const clusterBy = pick('cluster_by', textList, 'a list of finding attribute names');
   if (clusterBy?.length === 0) throw usageError(`${source}: cluster_by must not be empty`);
+  const urgencyDays =
+    pick('urgency_days', (v): v is number => wholeNumber(v, 0), 'an integer >= 0') ??
+    base.urgency_days;
   return {
     cluster_by: clusterBy ?? base.cluster_by,
-    urgency_days:
-      pick('urgency_days', (v): v is number => wholeNumber(v, 0), 'an integer >= 0') ??
-      base.urgency_days,
+    urgency_days: urgencyDays,
+    urgency_rules: urgencyRulesOf(raw.urgency_rules, urgencyDays, source),
     detail_top:
       pick('detail_top', (v): v is number => wholeNumber(v, 0), 'an integer >= 0') ??
       base.detail_top,

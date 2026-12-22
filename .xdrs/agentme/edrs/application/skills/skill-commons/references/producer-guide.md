@@ -5,7 +5,7 @@ How a skill writes `findings.json` so that `propose-actions` and the publish ski
 ## Steps
 
 1. Map each finding of the producer to a record with a stable `key` (the same finding gets the same key in every run) and a `title`.
-2. Fill the vocabulary attributes that apply: `severity`, `status`, `target_date`, `resource`, `description`, `support_group`, `type`, `url`. Leave a missing value out; do not invent it.
+2. Fill the vocabulary attributes that apply: `severity`, `status`, `target_date`, `resource`, `description`, `support_group`, `type`, `url`. Leave a missing value out; do not invent it. Set `severity` and `target_date` only; `urgency` and the severity of an action are computed by `propose-actions`, never by the producer.
 3. Put text that must never leave the machine (notes, attachment paths) in `details`, which is sensitive by default.
 4. Build the file with `buildStandardFile({ kind: 'findings', generator, records, scope, warnings })`. Vocabulary attributes get their `field_meta` automatically. For an attribute of the producer, pass `fieldMeta: { name: { meaning, sensitive } }` with a meaning under 20 words.
 5. Write it with `writeStandardFile(<run-folder>/findings.json, file)`, which validates before writing.

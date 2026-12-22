@@ -142,6 +142,16 @@ const optionalTags = (item: Item): string[] | undefined => {
   return [...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values()];
 };
 
+const PRIORITY_FIELD = 'Microsoft.VSTS.Common.Priority';
+
+const optionalPriority = (item: Item): number | undefined => {
+  const value = item['priority'];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1)
+    throw new Error('item field priority must be a positive integer');
+  return value;
+};
+
 const sameText = (left: string, right: string): boolean =>
   left.toLowerCase() === right.toLowerCase();
 
@@ -164,6 +174,7 @@ type Desired = {
   tags?: string[];
   areaPath?: string;
   iterationPath?: string;
+  priority?: number;
 };
 
 const readDesired = (item: Item, deps: Deps): Desired => {
@@ -175,6 +186,7 @@ const readDesired = (item: Item, deps: Deps): Desired => {
     tags: optionalTags(item),
     areaPath: optionalString(item, 'areaPath'),
     iterationPath: optionalString(item, 'iterationPath'),
+    priority: optionalPriority(item),
   };
 };
 
@@ -184,6 +196,7 @@ const satisfies = (workItem: WorkItem, wanted: Desired, withPaths: boolean): boo
   (wanted.html === undefined ||
     plainText(wanted.html) === plainText(field(workItem, wanted.bodyField))) &&
   (wanted.tags === undefined || hasTags(workItem, wanted.tags)) &&
+  (wanted.priority === undefined || workItem.fields[PRIORITY_FIELD] === wanted.priority) &&
   (!withPaths ||
     ((wanted.areaPath === undefined ||
       sameText(wanted.areaPath, field(workItem, 'System.AreaPath'))) &&
@@ -191,15 +204,16 @@ const satisfies = (workItem: WorkItem, wanted: Desired, withPaths: boolean): boo
         sameText(wanted.iterationPath, field(workItem, 'System.IterationPath')))));
 
 const fieldOperations = (wanted: Desired, current?: WorkItem): Record<string, unknown>[] => {
-  const entries: [string, string | undefined][] = [
+  const entries: [string, string | number | undefined][] = [
     ['System.Title', wanted.title],
     [wanted.bodyField, wanted.html],
     [TAGS_FIELD, wanted.tags && mergeTags(current ?? { id: 0, rev: 0, fields: {} }, wanted.tags)],
     ['System.AreaPath', wanted.areaPath],
     ['System.IterationPath', wanted.iterationPath],
+    [PRIORITY_FIELD, wanted.priority],
   ];
   return entries
-    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
     .map(([name, value]) => ({ op: 'add', path: `/fields/${name}`, value }));
 };
 
@@ -208,7 +222,7 @@ const upsertUpdate = async (item: Item, deps: Deps, expectedRev: number): Promis
   const wanted = readDesired(item, deps);
   if (fieldOperations(wanted).length === 0)
     throw new Error(
-      'item needs at least one of title, description, tags, areaPath or iterationPath',
+      'item needs at least one of title, description, tags, areaPath, iterationPath or priority',
     );
   const uri = workItemApi(ref, ref.id);
   const current = await getWorkItem(deps, uri);

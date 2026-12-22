@@ -58,6 +58,7 @@ export type Action = StandardRecord & {
   depends_on?: string[];
   depends_reason?: string;
   related?: string[];
+  severity?: Severity;
   urgency?: Urgency;
   target?: { date?: string; days?: number; source?: string; policy_link?: string };
   sensitive?: boolean;

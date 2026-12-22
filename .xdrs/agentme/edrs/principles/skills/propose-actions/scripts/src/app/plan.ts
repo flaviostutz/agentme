@@ -5,7 +5,7 @@ import type { CandidateFinding, Config } from '../shared/types';
 
 import { daysBetween } from './dates';
 import { refId } from './files';
-import { mostUrgent } from './standard-rules';
+import { highestSeverity, mostUrgent } from './standard-rules';
 
 export type Coverage = {
   uncovered: string[];
@@ -82,6 +82,7 @@ export const enrich = (
     return found;
   });
   const urgency = mostUrgent(members.map((member) => member.urgency));
+  const severity = highestSeverity(members.map((member) => member.severity));
   const dates = sorted(
     members.flatMap((member) => (member.target_date ? [member.target_date.slice(0, 10)] : [])),
   );
@@ -97,6 +98,7 @@ export const enrich = (
     ...(action.support_group === undefined && groups.length === 1
       ? { support_group: groups[0] }
       : {}),
+    severity,
     urgency,
     ...(dates.length === 0
       ? {}

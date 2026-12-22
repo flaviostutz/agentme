@@ -39,6 +39,22 @@ describe('buildPayload', () => {
       expect(payload?.description).not.toContain(secret);
   });
 
+  it('shows the severity with the urgency and publishes the priority', () => {
+    const file = actionsFile();
+    const { payload } = buildPayload(
+      file,
+      file.records[0] as Action,
+      destination,
+      'Task',
+      '2026-05-01',
+      2,
+    );
+    expect(payload?.description).toContain('Severity: high. Urgency: then.');
+    expect(payload?.description).not.toContain('- severity:');
+    expect(payload?.priority).toBe(2);
+    expect(payload?.hash).not.toBe(build().payload?.hash);
+  });
+
   it('changes the hash when the content changes and keeps it otherwise', () => {
     const first = build().payload?.hash;
     expect(build().payload?.hash).toBe(first);

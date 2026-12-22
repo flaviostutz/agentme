@@ -1,30 +1,57 @@
 import { action, finding, findingsFile } from './standard-fixtures_mock';
+import { defaultUrgencyRules } from './config';
 import {
   applyAssumptions,
+  highestSeverity,
   isPending,
   missingValues,
   mostUrgent,
   orderActions,
   producerConflicts,
-  urgencyOfDate,
+  urgencyOf,
 } from './standard-rules';
 
-describe('urgencyOfDate', () => {
-  it.each([
-    ['2026-05-01', 'now'],
-    ['2026-04-01', 'now'],
-    ['2026-05-02', 'then'],
-    ['2026-05-22', 'then'],
-    ['2026-05-23', 'later'],
-    [undefined, 'later'],
-    ['not-a-date', 'later'],
-  ])('maps %s to %s with a 21 day window (acceptance)', (date, expected) => {
-    expect(urgencyOfDate(date, '2026-05-01')).toBe(expected);
-  });
+const RULES = defaultUrgencyRules(21);
 
-  it('honours a configured window', () => {
-    expect(urgencyOfDate('2026-05-10', '2026-05-01', 7)).toBe('later');
-    expect(urgencyOfDate('2026-05-08', '2026-05-01', 7)).toBe('then');
+describe('urgencyOf', () => {
+  it.each([
+    ['medium', '2026-05-01', 'now'],
+    ['medium', '2026-04-01', 'now'],
+    ['medium', '2026-05-02', 'then'],
+    ['medium', '2026-05-22', 'then'],
+    ['medium', '2026-05-23', 'later'],
+    ['medium', undefined, 'later'],
+    ['medium', 'not-a-date', 'later'],
+    ['high', '2026-05-15', 'now'],
+    ['high', '2026-05-16', 'then'],
+    ['critical', '2026-05-22', 'then'],
+    ['critical', '2026-05-23', 'later'],
+    ['high', undefined, 'now'],
+    ['low', '2026-05-02', 'then'],
+    ['info', undefined, 'later'],
+    [undefined, '2026-05-02', 'then'],
+  ])(
+    'maps %s with target %s to %s by the default rules (acceptance)',
+    (severity, date, expected) => {
+      expect(urgencyOf(severity, date, '2026-05-01', RULES)).toBe(expected);
+    },
+  );
+
+  it('honours configured rules per severity', () => {
+    const rules = { ...RULES, low: { now_days: 3, then_days: 7, no_date: 'then' as const } };
+    expect(urgencyOf('low', '2026-05-04', '2026-05-01', rules)).toBe('now');
+    expect(urgencyOf('low', '2026-05-09', '2026-05-01', rules)).toBe('later');
+    expect(urgencyOf('low', undefined, '2026-05-01', rules)).toBe('then');
+  });
+});
+
+describe('severity', () => {
+  it('takes the highest severity and treats unknown or missing values as medium', () => {
+    expect(highestSeverity(['low', 'high', 'info'])).toBe('high');
+    expect(highestSeverity(['info', 'low'])).toBe('low');
+    expect(highestSeverity([undefined, 'info'])).toBe('medium');
+    expect(highestSeverity(['bogus'])).toBe('medium');
+    expect(highestSeverity([])).toBe('info');
   });
 });
 
@@ -93,5 +120,14 @@ describe('orderActions', () => {
       action('then-1', ['f5'], { urgency: 'then', target: { date: '2026-05-02' } }),
     ]);
     expect(ordered.map((item) => item.key)).toEqual(['then-2', 'then-1', 'later-1', 'now-1']);
+  });
+
+  it('puts the more severe action first when the urgency is the same (acceptance)', () => {
+    const ordered = orderActions([
+      action('low-big', ['f1', 'f2', 'f3'], { urgency: 'then', severity: 'low' }),
+      action('high-small', ['f4'], { urgency: 'then', severity: 'high' }),
+      action('none', ['f5'], { urgency: 'then' }),
+    ]);
+    expect(ordered.map((item) => item.key)).toEqual(['high-small', 'none', 'low-big']);
   });
 });

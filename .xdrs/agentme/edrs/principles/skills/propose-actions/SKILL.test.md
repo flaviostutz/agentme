@@ -19,6 +19,7 @@ The skill runs `candidates` with both files, grounds the top clusters in the XDR
 
 - [ ] Skill runs `candidates.ts`, `upsert-action.ts`, `check.ts` and `build.ts` and does not compute urgency, order or word counts in chat.
 - [ ] One `actions.json` holds one action closing findings of both producers, and every pending finding is in exactly one action.
+- [ ] Every action has the `severity` of its most severe finding and an `urgency` computed from severity and target date; the skill sets neither.
 - [ ] The resolved finding is not planned and is shown as no longer pending.
 - [ ] Findings outside the top 3 clusters are listed as "not detailed" actions, not dropped.
 - [ ] Skill prints `chat.md` unchanged with the links at the top and the bottom and `results-path:` as the last line.

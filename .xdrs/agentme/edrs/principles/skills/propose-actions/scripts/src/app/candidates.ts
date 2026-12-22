@@ -25,10 +25,11 @@ import { dayOf, isIsoDate, stampOf } from './dates';
 import { joinPath, readJson, resolvePath, writeJson } from './files';
 import {
   applyAssumptions,
+  asSeverity,
   isPending,
   missingValues,
   producerConflicts,
-  urgencyOfDate,
+  urgencyOf,
 } from './standard-rules';
 import type { AssumedAnswers } from './standard-rules';
 import type { Command, Deps } from './ports';
@@ -135,9 +136,9 @@ const candidateOf = (
   key: record.key,
   title: record.title,
   source_file: loaded.path,
-  severity: record.severity ?? 'medium',
+  severity: asSeverity(record.severity),
   status: record.status ?? 'open',
-  urgency: urgencyOfDate(record.target_date, today, config.urgency_days),
+  urgency: urgencyOf(record.severity, record.target_date, today, config.urgency_rules),
   cluster: '',
   ...(record.support_group === undefined ? {} : { support_group: record.support_group }),
   ...(record.type === undefined ? {} : { type: record.type }),
@@ -241,7 +242,7 @@ export const runCandidates: Command = async (argv, deps) => {
   const items: ClusterItem[] = pendingRows.map(({ item, record }) => ({
     ref: { producer: item.file.generator, key: record.key },
     record,
-    urgency: urgencyOfDate(record.target_date, today, config.urgency_days),
+    urgency: urgencyOf(record.severity, record.target_date, today, config.urgency_rules),
   }));
   const { clusters, clusterOf } = buildClusters(items, config.cluster_by, config.detail_top);
   const pending = pendingRows.map(({ item, record }) => ({

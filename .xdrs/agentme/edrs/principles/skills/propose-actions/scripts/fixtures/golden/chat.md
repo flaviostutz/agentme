@@ -13,21 +13,21 @@ Files: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.js
 
 ## Platform
 
-| # | Status | Action | Est. | Target date | Findings |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 🔴 | Disable TLS 1.0 and weak ciphers on the payments API | 2d | 2026-05-04 | CS-1, CS-2, AT-7 |
-
-## Web
-
-| # | Status | Action | Est. | Target date | Findings |
-| --- | --- | --- | --- | --- | --- |
-| 2 | 🔵 | Find the owner of the unused checkout flag | - | - | CS-3 |
+| # | Status | Severity | Action | Est. | Target date | Findings |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 🔴 | high | Disable TLS 1.0 and weak ciphers on the payments API | 2d | 2026-05-04 | CS-1, CS-2, AT-7 |
 
 ## Security
 
-| # | Status | Action | Est. | Target date | Findings |
-| --- | --- | --- | --- | --- | --- |
-| 3 | 🔵 | Security / compliance / access-control: 1 finding(s), not detailed | - | - | AT-8 |
+| # | Status | Severity | Action | Est. | Target date | Findings |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 🔵 | medium | Security / compliance / access-control: 1 finding(s), not detailed | - | - | AT-8 |
+
+## Web
+
+| # | Status | Severity | Action | Est. | Target date | Findings |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 | 🔵 | low | Find the owner of the unused checkout flag | - | - | CS-3 |
 
 1 action(s) are only listed, not detailed. Ask to detail the next ones (refine --out-dir <RUN> --next 3).
 

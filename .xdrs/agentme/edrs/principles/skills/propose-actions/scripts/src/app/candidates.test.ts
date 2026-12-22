@@ -78,17 +78,22 @@ describe('candidates', () => {
     const urgency = Object.fromEntries(candidates.pending.map((item) => [item.key, item.urgency]));
     expect(urgency).toEqual({
       'AT-7': 'now',
-      'CS-1': 'then',
+      'CS-1': 'now',
       'CS-2': 'later',
       'CS-3': 'later',
       'AT-8': 'later',
     });
     expect(
-      candidates.clusters.map((cluster) => [cluster.rank, cluster.id, cluster.urgency]),
+      candidates.clusters.map((cluster) => [
+        cluster.rank,
+        cluster.id,
+        cluster.urgency,
+        cluster.severity,
+      ]),
     ).toEqual([
-      [1, 'platform-vulnerability-payments-api', 'now'],
-      [2, 'security-compliance-access-control', 'later'],
-      [3, 'web-hygiene-checkout', 'later'],
+      [1, 'platform-vulnerability-payments-api', 'now', 'high'],
+      [2, 'security-compliance-access-control', 'later', 'medium'],
+      [3, 'web-hygiene-checkout', 'later', 'low'],
     ]);
     expect(candidates.clusters.every((cluster) => cluster.suggested_detail)).toBe(true);
     expect(candidates.warnings.join('\n')).toContain('1 finding(s) are resolved or closed');

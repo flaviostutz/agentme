@@ -3,12 +3,12 @@ name: propose-actions
 description: >
   Turns one or more findings.json files (agentme-edr-021) from any producer into one actions.json
   with chat.md and actions.md: findings grouped by root cause into actions, each grounded in the
-  guides found in the XDRS, ordered by urgency and compared with a previous run. Activate when the
+  guides found in the XDRS, ordered by severity-aware urgency and compared with a previous run. Activate when the
   user asks to propose, plan, group, prioritize or write actions for findings, to merge the
   findings of several scans into one plan, or to refine the top actions of an earlier plan.
 metadata:
   author: flaviostutz
-  version: "1.0.0"
+  version: "1.1.0"
   updated: 2026-12-22
   deps-scripts: "../../../application/skills/skill-commons/scripts/src/index.ts"
   deps-res: "../../021-findings-and-actions-standard.md, ../../020-skill-chat-and-report-output.md, ../../003-hitl-question-content.md"
@@ -17,7 +17,7 @@ metadata:
 
 ## Overview
 
-Reads `findings.json` files, plans every open or in-progress finding into exactly one action, grounds each action in guides found in the XDRS (never invented), and builds `actions.json`, `chat.md` and `actions.md` with scripts. The LLM only groups, researches and writes the short text fields; validation, urgency, ordering, comparison, caps and rendering belong to the scripts ([agentme-edr-005](../../005-skill-scripts-and-composition.md)). The standard is [agentme-edr-021](../../021-findings-and-actions-standard.md).
+Reads `findings.json` files, plans every open or in-progress finding into exactly one action, grounds each action in guides found in the XDRS (never invented), and builds `actions.json`, `chat.md` and `actions.md` with scripts. The LLM only groups, researches and writes the short text fields; validation, severity, urgency, ordering, comparison, caps and rendering belong to the scripts ([agentme-edr-005](../../005-skill-scripts-and-composition.md)). The standard is [agentme-edr-021](../../021-findings-and-actions-standard.md).
 
 ### Inputs
 
@@ -109,7 +109,8 @@ The optional `--config <file>` is a JSON object. An unknown key or a wrong type 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `cluster_by` | `["support_group", "type", "resource"]` | Attributes whose equal values form a candidate cluster |
-| `urgency_days` | `21` | Target within this many days from today means `then`; today or past means `now`; later or no date means `later` |
+| `urgency_days` | `21` | Default `then_days`: a target within this many days from today is at most `then` |
+| `urgency_rules` | critical/high: `now_days` 14, `no_date` `now`; others: `now_days` 0, `no_date` `later` | Per severity override of `{now_days, then_days, no_date}`; `days <= now_days` is `now`, `days <= then_days` is `then`, otherwise `later`; `now_days` must not exceed `then_days` |
 | `detail_top` | `3` | Clusters detailed in the first pass; the rest are listed only |
 | `max_rows` | `30` | Actions shown in `chat.md` before "N more in actions.md" |
 | `max_effort_days` | none | A number above 0 rejects actions with a bigger effort; `null` means no cap |
@@ -123,7 +124,7 @@ Default `word_caps`: description 200, affected_elements 300, how_to_guides 150, 
 
 - "Propose actions for the findings of `.tmp/code-scanner/20260504/` and `.tmp/audit-tool/20260504/`." The agent runs `candidates` with both folders, asks once per producer for missing severity or date, grounds and upserts the top 3 clusters, runs `check` and `build --placeholders`, prints `chat.md` and the `results-path:` line.
 - "Detail the next 3 actions of the last plan." The agent runs `refine --out-dir <run-dir> --next 3`, grounds the skeletons, upserts them and builds again with the same `--previous`.
-- "Plan the findings but make anything within 30 days urgent." The agent writes a config with `urgency_days: 30` and passes it with `--config`.
+- "Plan the findings but make anything within 30 days urgent." The agent writes a config with `urgency_days: 30` and `urgency_rules` for the severities that need a different `now_days`, and passes it with `--config`.
 
 ## Edge Cases
 

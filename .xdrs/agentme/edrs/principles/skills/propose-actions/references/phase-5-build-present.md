@@ -10,7 +10,7 @@ npx -y tsx@4.23.15 src/adapters/cli/build.ts --out-dir <run-dir> [--previous <ac
 
 1. Pass `--placeholders` so findings with no detailed action are listed as "not detailed" actions. Without it, uncovered findings exit 2 with a hint.
 2. Pass `--previous` when the user confirmed the `previous-candidate:` of phase 1 (or gave a path). The script compares by finding and writes `change` and `changelog` on each action: new, changed, unchanged. A rebuild in the same run passes the same `--previous` again. A path that does not exist exits 2; an unreadable file only gives a warning and no changelog.
-3. The script computes `urgency`, `target` (the earliest target date), `sensitive` and the order of the actions, writes `actions.json`, `chat.md` and `actions.md`, and prints the chat followed by `results-path: <run-dir>/`.
+3. The script computes `severity` (the highest of the findings), `urgency`, `target` (the earliest target date), `sensitive` and the order of the actions, writes `actions.json`, `chat.md` and `actions.md`, and prints the chat followed by `results-path: <run-dir>/`.
 4. `chat.md` shows at most `max_rows` actions (default 30), then a line "N more in actions.md"; it keeps the highest priority first and stays under 3000 words.
 
 ## Present

@@ -81,6 +81,15 @@ describe('plan', () => {
     });
   });
 
+  it('sets the work item priority from the action severity and the config map (acceptance)', async () => {
+    const w = world({
+      '/c.json': JSON.stringify({ priority_by_severity: { high: 1 } }),
+    });
+    expect(await run(w, '--backlog-url', BACKLOG, '--config', '/c.json')).toBe(0);
+    const items = jsonAt<Json[]>(w, '/r/.work/items.json');
+    expect(items.map((item) => item.priority)).toEqual([1, 4]);
+  });
+
   it('skips the excluded actions and rejects unknown keys', async () => {
     const w = world();
     await run(w, '--config', '/c.json', '--exclude', 'A-1');

@@ -15,6 +15,7 @@ export type Payload = {
   tags: string[];
   areaPath?: string;
   iterationPath?: string;
+  priority?: number;
   hash: string;
 };
 
@@ -69,6 +70,7 @@ const HANDLED = new Set([
   'affected_elements',
   'how_to_guides',
   'how_to_test',
+  'severity',
   'urgency',
   'target',
   'assumed',
@@ -83,6 +85,7 @@ const text = (value: unknown): string[] =>
 const whenLines = (attributes: Json): string[] => {
   const target = isObject(attributes.target) ? attributes.target : {};
   const parts = [
+    attributes.severity === undefined ? undefined : `Severity: ${scalar(attributes.severity)}`,
     attributes.urgency === undefined ? undefined : `Urgency: ${scalar(attributes.urgency)}`,
     target.date === undefined ? undefined : `Target date: ${scalar(target.date)}`,
   ].filter((part): part is string => part !== undefined);
@@ -178,6 +181,7 @@ export const buildPayload = (
   destination: Destination,
   type: string,
   planDate: string,
+  priority?: number,
 ): PayloadResult => {
   const { attributes, omitted } = redactRecord(file, action);
   const unsafe = findUnsafeAttributes(file, attributes);
@@ -202,6 +206,7 @@ export const buildPayload = (
     ...(destination.iterationPath === undefined
       ? {}
       : { iterationPath: destination.iterationPath }),
+    ...(priority === undefined ? {} : { priority }),
   };
   return {
     payload: { ...base, hash: hashOf(base, destination, type) },

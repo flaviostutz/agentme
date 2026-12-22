@@ -36,7 +36,14 @@ The command prints `config:` (the file, or `none, generic defaults apply`), `run
 
 Files in the run folder: `.work/candidates.json` (pending findings, clusters, warnings) and `.work/config.json` (the resolved config).
 
-Urgency comes from the target date: today or past is `now`, within `urgency_days` (21) is `then`, otherwise or without a date `later`. A cluster and an action take the most urgent of their findings.
+Urgency comes from the severity and the target date of each finding, with `days = target date - today`. Per severity the rule has `now_days`, `then_days` and `no_date`: `days <= now_days` is `now`, `days <= then_days` is `then`, otherwise `later`; without a date the result is `no_date`. Defaults (`then_days` is `urgency_days`, 21):
+
+| Severity | `now_days` | `no_date` |
+| --- | --- | --- |
+| critical, high | 14 | `now` |
+| medium, low, info | 0 | `later` |
+
+`info` counts as `low` when comparing severities. A cluster and an action take the most urgent urgency and the highest severity of their findings, and are ranked by urgency, severity, size and earliest date. The `urgency_rules` config key overrides the rules per severity.
 
 ## Previous plan
 

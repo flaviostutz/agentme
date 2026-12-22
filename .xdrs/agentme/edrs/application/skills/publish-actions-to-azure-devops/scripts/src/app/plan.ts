@@ -3,7 +3,13 @@
 import { PLAN_SCHEMA, SKILL_NAME } from '../shared/constants';
 import type { ActionsFile, Published, PublishedFile } from '../shared/skill-commons';
 
-import { destinationOf, type Config, type Destination, type RouteFlags } from './config';
+import {
+  destinationOf,
+  priorityOf,
+  type Config,
+  type Destination,
+  type RouteFlags,
+} from './config';
 import { buildPayload, type Payload } from './payload';
 
 export type Operation = 'create' | 'update' | 'skip' | 'resolved-comment';
@@ -52,6 +58,7 @@ export type UpsertItem = {
   tags: string[];
   areaPath?: string;
   iterationPath?: string;
+  priority?: number;
 };
 
 export type CommentItem = { workItemUrl: string; body: string };
@@ -124,13 +131,14 @@ const upsertOf = (
   type: string,
   previous: Published | undefined,
 ): UpsertItem => {
-  const { title, description, tags, areaPath, iterationPath } = payload;
+  const { title, description, tags, areaPath, iterationPath, priority } = payload;
   const content = {
     title,
     description,
     tags,
     ...(areaPath === undefined ? {} : { areaPath }),
     ...(iterationPath === undefined ? {} : { iterationPath }),
+    ...(priority === undefined ? {} : { priority }),
   };
   return operation === 'update' && previous !== undefined
     ? { workItemUrl: previous.url, expectedRev: previous.rev, ...content }
@@ -170,7 +178,14 @@ const planAction = (
     );
   }
   if (input.exclude.has(action.key)) return skip('excluded by the user');
-  const built = buildPayload(input.actions, action, destination, input.type, date);
+  const built = buildPayload(
+    input.actions,
+    action,
+    destination,
+    input.type,
+    date,
+    priorityOf(input.config, action.severity),
+  );
   if (built.payload === undefined) {
     return skip(`blocked: ${built.blocked}`, [`${action.key}: blocked: ${built.blocked}`]);
   }

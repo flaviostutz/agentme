@@ -1,7 +1,7 @@
 import type { Finding, FindingRef, Urgency } from '../shared/skill-commons';
 import type { Cluster } from '../shared/types';
 
-import { mostUrgent, URGENCY_RANK } from './standard-rules';
+import { highestSeverity, mostUrgent, SEVERITY_RANK, URGENCY_RANK } from './standard-rules';
 
 export type ClusterItem = { ref: FindingRef; record: Finding; urgency: Urgency };
 
@@ -28,7 +28,7 @@ const uniqueId = (base: string, used: Set<string>): string => {
 };
 
 // Candidate groups of findings with the same values in the `clusterBy` attributes. A cluster is a
-// starting point: the analysis merges or splits it by judgement. Most urgent first, then bigger,
+// starting point: the analysis merges or splits it by judgement. Most urgent first, then most severe, then bigger,
 // then the nearest date; the first `detailTop` are suggested for detail.
 export const buildClusters = (
   items: readonly ClusterItem[],
@@ -54,6 +54,7 @@ export const buildClusters = (
       label: labelOf(by),
       by,
       members,
+      severity: highestSeverity(members.map((member) => member.record.severity)),
       urgency: mostUrgent(members.map((member) => member.urgency)),
       date: [...dates].sort()[0] ?? '9999-12-31',
     };
@@ -61,6 +62,7 @@ export const buildClusters = (
   const ranked = [...unranked].sort(
     (a, b) =>
       URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] ||
+      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
       b.members.length - a.members.length ||
       a.date.localeCompare(b.date) ||
       a.id.localeCompare(b.id),
@@ -70,6 +72,7 @@ export const buildClusters = (
     label: group.label,
     by: group.by,
     findings: group.members.map((member) => member.ref),
+    severity: group.severity,
     urgency: group.urgency,
     rank: index + 1,
     suggested_detail: index < detailTop,

@@ -13,6 +13,10 @@ export const SCHEMA_VERSION = 1;
 // Rules of agentme-edr-021: only open and in-progress findings are pending, and the missing values are assumed.
 export const PENDING_STATUSES: readonly string[] = ['open', 'in_progress'];
 export const DEFAULT_URGENCY_DAYS = 21;
+// Default urgency rules of agentme-edr-021 rule 06: critical and high findings are now within
+// DEFAULT_HIGH_NOW_DAYS and without a date; the others are now only when due and later without a date.
+export const HIGH_SEVERITIES: readonly string[] = ['critical', 'high'];
+export const DEFAULT_HIGH_NOW_DAYS = 14;
 export const DEFAULT_SEVERITY = 'medium';
 export const DEFAULT_STATUS = 'open';
 
@@ -22,6 +26,7 @@ export const NOT_DETAILED = 'not detailed';
 
 // Computed by `build` from the findings, so the analysis must not set them.
 export const COMPUTED_ATTRIBUTES: readonly string[] = [
+  'severity',
   'urgency',
   'target',
   'sensitive',

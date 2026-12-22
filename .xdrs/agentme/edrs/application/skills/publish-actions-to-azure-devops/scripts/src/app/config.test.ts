@@ -4,6 +4,7 @@ import {
   loadConfig,
   normalizeBacklogUrl,
   parseConfig,
+  priorityOf,
   workItemType,
 } from './config';
 import { createWorld } from './world_mock';
@@ -73,6 +74,26 @@ describe('config', () => {
     [JSON.stringify({ routing: [], work_item_type: 3 })],
   ])('exits 2 for %s', (text) => {
     expect(usage(() => parseConfig(text, 'c.json'))).toBe(2);
+  });
+
+  it('maps the severity to the priority with defaults and overrides', () => {
+    const config = parseConfig(
+      JSON.stringify({ routing: [], priority_by_severity: { critical: 2 } }),
+      'c.json',
+    );
+    expect(priorityOf(config, 'critical')).toBe(2);
+    expect(priorityOf(config, 'high')).toBe(2);
+    expect(priorityOf({ routing: [] }, 'medium')).toBe(3);
+    expect(priorityOf({ routing: [] }, undefined)).toBeUndefined();
+  });
+
+  it.each([
+    [{ priority_by_severity: [] }],
+    [{ priority_by_severity: { urgent: 1 } }],
+    [{ priority_by_severity: { high: 0 } }],
+    [{ priority_by_severity: { high: 'x' } }],
+  ])('exits 2 for a bad priority map %j', (raw) => {
+    expect(usage(() => parseConfig(JSON.stringify({ routing: [], ...raw }), 'c.json'))).toBe(2);
   });
 
   it('loads a file and treats a missing path as an empty config', async () => {

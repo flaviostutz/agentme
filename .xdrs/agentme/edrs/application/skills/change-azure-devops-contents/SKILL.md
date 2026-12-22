@@ -9,7 +9,7 @@ description: >
   write to an Azure DevOps PR or work item.
 metadata:
   author: flaviostutz
-  version: "1.8.0"
+  version: "1.9.0"
   updated: 2026-12-22
   deps-skills: "../get-azure-devops-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
@@ -179,8 +179,8 @@ Creates a work item or updates a known one in a single batch command, for caller
 decided what to write and keep the mapping to the work item themselves (they de-duplicate, this
 command never does). Items:
 
-- Update, when `expectedRev` is present: `{ "workItemUrl", "expectedRev", "title"?, "description"?, "tags"?, "areaPath"?, "iterationPath"?, "bodyField"? }` with at least one optional field. Refused with an error starting `stale:` (and the current `rev` in the result) when the work item changed since `expectedRev`, checked up front and again atomically by a json-patch `test` on `/rev`; nothing is written then.
-- Create, when `expectedRev` is absent: `{ "projectUrl", "type", "title", "description"?, "tags"?, "areaPath"?, "iterationPath"?, "bodyField"? }`. `projectUrl` is `https://dev.azure.com/<org>/<project>`; a `workItemUrl` of any work item in the project also works as the anchor, but a mapped work item MUST always be sent with its `expectedRev`, otherwise a new work item is created. Creates every time: there is no title de-duplication.
+- Update, when `expectedRev` is present: `{ "workItemUrl", "expectedRev", "title"?, "description"?, "tags"?, "areaPath"?, "iterationPath"?, "priority"?, "bodyField"? }` with at least one optional field. Refused with an error starting `stale:` (and the current `rev` in the result) when the work item changed since `expectedRev`, checked up front and again atomically by a json-patch `test` on `/rev`; nothing is written then.
+- Create, when `expectedRev` is absent: `{ "projectUrl", "type", "title", "description"?, "tags"?, "areaPath"?, "iterationPath"?, "priority"?, "bodyField"? }`. `projectUrl` is `https://dev.azure.com/<org>/<project>`; a `workItemUrl` of any work item in the project also works as the anchor, but a mapped work item MUST always be sent with its `expectedRev`, otherwise a new work item is created. Creates every time: there is no title de-duplication.
 
 `description` is markdown converted to HTML (needs `pandoc`; `body` is accepted as an alias).
 `tags` is an array of strings (or one `;`-joined string) written to `System.Tags` joined by `; `;

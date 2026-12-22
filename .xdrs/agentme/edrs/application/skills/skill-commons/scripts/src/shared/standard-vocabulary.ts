@@ -82,6 +82,7 @@ const actions: Record<string, VocabularyEntry> = {
   depends_on: entry('Keys of the actions that must be done first', 'strings'),
   depends_reason: entry('Why the dependency exists', 'string'),
   related: entry('Keys of related actions', 'strings'),
+  severity: entry('Highest severity of the findings of the action', { enum: SEVERITIES }),
   urgency: entry('When to do it: now, then or later', { enum: URGENCIES }),
   target: entry('Target date with days, source and policy link', 'object'),
   sensitive: entry('True when a covered finding is of a sensitive type', 'boolean'),

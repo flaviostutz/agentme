@@ -1,9 +1,15 @@
-import type { Action, FindingRef, Urgency } from './skill-commons';
+import type { Action, FindingRef, Severity, Urgency } from './skill-commons';
 import type { WordCapName } from './constants';
+
+// A finding is `now` when its days to the target date are at most now_days, `then` when at most
+// then_days, otherwise `later`; no_date is the urgency of a finding without a target date.
+export type UrgencyRule = { now_days: number; then_days: number; no_date: Urgency };
+export type UrgencyRules = Record<Severity, UrgencyRule>;
 
 export type Config = {
   cluster_by: string[];
   urgency_days: number;
+  urgency_rules: UrgencyRules;
   detail_top: number;
   max_rows: number;
   // null: no cap on the effort of an action.
@@ -18,7 +24,7 @@ export type CandidateFinding = {
   key: string;
   title: string;
   source_file: string;
-  severity: string;
+  severity: Severity;
   status: string;
   urgency: Urgency;
   cluster: string;
@@ -37,6 +43,7 @@ export type Cluster = {
   label: string;
   by: Record<string, string>;
   findings: FindingRef[];
+  severity: Severity;
   urgency: Urgency;
   rank: number;
   suggested_detail: boolean;

@@ -24,6 +24,7 @@ const overlap = (a: Action, b: Action): number => {
 const TRACKED: { name: string; read: (action: Action) => string }[] = [
   { name: 'title', read: (action) => action.title },
   { name: 'support_group', read: (action) => action.support_group ?? '-' },
+  { name: 'severity', read: (action) => action.severity ?? '-' },
   { name: 'urgency', read: (action) => action.urgency ?? '-' },
   { name: 'effort_days', read: (action) => String(action.effort_days ?? '-') },
   { name: 'target date', read: (action) => action.target?.date ?? '-' },

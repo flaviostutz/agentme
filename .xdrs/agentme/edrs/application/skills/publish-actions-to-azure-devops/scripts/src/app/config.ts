@@ -1,6 +1,8 @@
 // The optional --config file and the routing of an action to a backlog (see SKILL.md).
 import { DEFAULT_WORK_ITEM_TYPE } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { SEVERITIES } from '../shared/skill-commons';
+import type { Severity } from '../shared/skill-commons';
 
 import type { Files } from './ports';
 
@@ -11,13 +13,28 @@ export type Route = {
   iteration_path?: string;
 };
 
-export type Config = { work_item_type?: string; routing: Route[] };
+export type PriorityMap = Partial<Record<Severity, number>>;
+
+export type Config = {
+  work_item_type?: string;
+  routing: Route[];
+  priority_by_severity?: PriorityMap;
+};
 
 export type RouteFlags = { backlogUrl?: string; areaPath?: string; iterationPath?: string };
 
 export type Destination = { backlogUrl: string; areaPath?: string; iterationPath?: string };
 
-const TOP_KEYS = ['work_item_type', 'routing'];
+const TOP_KEYS = ['work_item_type', 'routing', 'priority_by_severity'];
+
+// Work item Priority per action severity; 1 is the most urgent.
+export const DEFAULT_PRIORITY_BY_SEVERITY: Record<Severity, number> = {
+  critical: 1,
+  high: 2,
+  medium: 3,
+  low: 4,
+  info: 4,
+};
 const ROUTE_KEYS = ['support_group', 'backlog_url', 'area_path', 'iteration_path'];
 
 type Json = Record<string, unknown>;
@@ -74,6 +91,20 @@ const routeOf = (value: unknown, file: string, index: number): Route => {
   };
 };
 
+const priorityMapOf = (value: unknown, file: string): PriorityMap => {
+  const where = `${file}: priority_by_severity`;
+  if (!isObject(value)) throw usageError(`${where} must be an object`);
+  unknownKeys(value, SEVERITIES, where);
+  return Object.fromEntries(
+    Object.entries(value).map(([severity, priority]) => {
+      if (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 1) {
+        throw usageError(`${where}.${severity} must be an integer >= 1`);
+      }
+      return [severity, priority];
+    }),
+  ) as PriorityMap;
+};
+
 export const parseConfig = (source: string, file: string): Config => {
   const parsed = ((): unknown => {
     try {
@@ -92,11 +123,23 @@ export const parseConfig = (source: string, file: string): Config => {
   if (repeated !== undefined)
     throw usageError(`${file}: support_group ${repeated} appears twice in routing`);
   const type = text(parsed.work_item_type, `${file}: work_item_type`, false);
-  return { routing: rows, ...(type === undefined ? {} : { work_item_type: type }) };
+  return {
+    routing: rows,
+    ...(type === undefined ? {} : { work_item_type: type }),
+    ...(parsed.priority_by_severity === undefined
+      ? {}
+      : { priority_by_severity: priorityMapOf(parsed.priority_by_severity, file) }),
+  };
 };
 
 export const loadConfig = async (files: Files, path: string | undefined): Promise<Config> =>
   path === undefined ? { routing: [] } : parseConfig(await files.readText(path), path);
+
+// An action without a severity keeps the work item default Priority.
+export const priorityOf = (config: Config, severity: Severity | undefined): number | undefined =>
+  severity === undefined
+    ? undefined
+    : (config.priority_by_severity?.[severity] ?? DEFAULT_PRIORITY_BY_SEVERITY[severity]);
 
 export const workItemType = (config: Config, flag: string | undefined): string =>
   flag ?? config.work_item_type ?? DEFAULT_WORK_ITEM_TYPE;

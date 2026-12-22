@@ -54,6 +54,21 @@ describe('config', () => {
     expect(parseConfig({ max_effort_days: null }, 'c.json').max_effort_days).toBeNull();
   });
 
+  it('builds severity aware urgency rules from the window and the overrides (acceptance)', () => {
+    expect(defaultConfig().urgency_rules).toMatchObject({
+      critical: { now_days: 14, then_days: 21, no_date: 'now' },
+      high: { now_days: 14, then_days: 21, no_date: 'now' },
+      medium: { now_days: 0, then_days: 21, no_date: 'later' },
+      info: { now_days: 0, then_days: 21, no_date: 'later' },
+    });
+    const config = parseConfig(
+      { urgency_days: 7, urgency_rules: { low: { now_days: 2, no_date: 'then' } } },
+      'c.json',
+    );
+    expect(config.urgency_rules.high).toEqual({ now_days: 7, then_days: 7, no_date: 'now' });
+    expect(config.urgency_rules.low).toEqual({ now_days: 2, then_days: 7, no_date: 'then' });
+  });
+
   it.each([
     [[], 'must be a JSON object'],
     [{ nope: 1 }, 'unknown key nope'],
@@ -62,6 +77,14 @@ describe('config', () => {
     [{ urgency_days: -1 }, 'urgency_days must be'],
     [{ max_rows: 0 }, 'max_rows must be'],
     [{ max_effort_days: 0 }, 'max_effort_days must be'],
+    [{ urgency_rules: 3 }, 'urgency_rules must be an object'],
+    [{ urgency_rules: { urgent: {} } }, 'unknown urgency_rules severity urgent'],
+    [{ urgency_rules: { low: 3 } }, 'urgency_rules.low must be an object'],
+    [{ urgency_rules: { low: { days: 3 } } }, 'unknown urgency_rules.low key days'],
+    [{ urgency_rules: { low: { now_days: 'x' } } }, 'now_days must be an integer'],
+    [{ urgency_rules: { low: { then_days: -1 } } }, 'then_days must be an integer >= 0'],
+    [{ urgency_rules: { low: { no_date: 'soon' } } }, 'no_date must be one of'],
+    [{ urgency_rules: { low: { now_days: 30 } } }, 'at most then_days'],
     [{ word_caps: 3 }, 'word_caps must be an object'],
     [{ word_caps: { nope: 3 } }, 'unknown word_caps key nope'],
     [{ word_caps: { description: 0 } }, 'word_caps.description must be'],

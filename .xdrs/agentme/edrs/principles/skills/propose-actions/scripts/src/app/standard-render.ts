@@ -67,10 +67,11 @@ const chatOnce = (
         `## ${escapeMarkdown(group)}`,
         '',
         ...table(
-          ['#', 'Status', 'Action', 'Est.', 'Target date', 'Findings'],
+          ['#', 'Status', 'Severity', 'Action', 'Est.', 'Target date', 'Findings'],
           items.map((action) => [
             String(position.get(action.key)),
             URGENCY_ICON[action.urgency ?? 'later'],
+            cell(action.severity),
             cell(action.title),
             action.effort_days === undefined ? '-' : `${action.effort_days}d`,
             cell(action.target?.date ?? '-'),
@@ -125,6 +126,7 @@ const actionSection = (
   return [
     `### ${URGENCY_ICON[visible.urgency ?? 'later']} ${escapeMarkdown(visible.title)}`,
     '',
+    ...section('Severity', visible.severity),
     ...section('Summary', visible.executive_summary),
     ...section('Root cause', visible.root_cause),
     ...stepsOf(visible.description),

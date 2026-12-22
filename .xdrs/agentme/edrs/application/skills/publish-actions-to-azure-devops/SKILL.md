@@ -8,7 +8,7 @@ description: >
   findings and actions standard) must become work items in a team backlog.
 metadata:
   author: flaviostutz
-  version: "1.0.0"
+  version: "1.1.0"
   updated: 2026-12-22
   deps-skills: "../change-azure-devops-contents/SKILL.md, ../get-azure-devops-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
@@ -131,6 +131,7 @@ value or a non-https URL exits 2.
 ```json
 {
   "work_item_type": "Task",
+  "priority_by_severity": { "critical": 1, "high": 2, "medium": 3, "low": 4, "info": 4 },
   "routing": [
     {
       "support_group": "Platform",
@@ -147,6 +148,11 @@ value or a non-https URL exits 2.
 `--iteration-path` win over the row columns, and `--backlog-url` is the destination of every action
 whose group has no row. An action with no destination is skipped with a reason. Without a config,
 ask the human for the backlog URL (and the paths) before running `plan`.
+
+`priority_by_severity` (optional) maps the `severity` of an action to the integer Priority of the
+work item (1 is the most urgent); the values above are the defaults and the keys given replace them
+one by one. An action without `severity` keeps the Priority default of the backlog. The description
+of the work item also shows `Severity: <value>` next to the urgency.
 
 ### Confirmation
 

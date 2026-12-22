@@ -22,6 +22,10 @@
       "meaning": "Findings closed by this action, by producer and key",
       "sensitive": false
     },
+    "severity": {
+      "meaning": "Highest severity of the findings of the action",
+      "sensitive": false
+    },
     "urgency": {
       "meaning": "When to do it: now, then or later",
       "sensitive": false
@@ -50,12 +54,13 @@
           "key": "F-1"
         }
       ],
-      "urgency": "then",
       "description": "1. Request a new certificate\n2. Deploy it",
       "effort_days": 1,
       "target": {
         "date": "2026-05-10"
-      }
+      },
+      "severity": "high",
+      "urgency": "then"
     },
     {
       "key": "A-2",
@@ -67,6 +72,7 @@
           "key": "F-2"
         }
       ],
+      "severity": "low",
       "urgency": "later"
     }
   ]

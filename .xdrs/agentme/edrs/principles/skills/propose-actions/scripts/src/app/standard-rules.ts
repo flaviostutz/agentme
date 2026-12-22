@@ -1,20 +1,17 @@
-// Rules of agentme-edr-policy-021 used by this skill: pending findings, urgency from the target
-// date, assumed values, ordering and the one-file-per-producer check.
-import {
-  DEFAULT_SEVERITY,
-  DEFAULT_STATUS,
-  DEFAULT_URGENCY_DAYS,
-  PENDING_STATUSES,
-} from '../shared/constants';
+// Rules of agentme-edr-policy-021 used by this skill: pending findings, urgency from severity and
+// target date, assumed values, ordering and the one-file-per-producer check.
+import { DEFAULT_SEVERITY, DEFAULT_STATUS, PENDING_STATUSES } from '../shared/constants';
 import { VOCABULARY } from '../shared/skill-commons';
 import type {
   Action,
   Finding,
   FindingsFile,
+  Severity,
   StandardFile,
   Urgency,
   ValidationIssue,
 } from '../shared/skill-commons';
+import type { UrgencyRules } from '../shared/types';
 
 const DAY_MS = 86_400_000;
 
@@ -30,16 +27,41 @@ export const isPending = (finding: Finding): boolean =>
 
 const dayOf = (isoDate: string): number => Date.parse(isoDate.slice(0, 10));
 
-// Rule 06: today or past is now; within `urgencyDays` is then; otherwise, or without a date, later.
-export const urgencyOfDate = (
+export const SEVERITY_RANK: Record<Severity, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  info: 4,
+};
+
+const isSeverity = (value: string): value is Severity => Object.hasOwn(SEVERITY_RANK, value);
+
+// An unknown value counts as the default severity, so a bad file never ranks above a real one.
+export const asSeverity = (value: string | undefined): Severity =>
+  value !== undefined && isSeverity(value) ? value : (DEFAULT_SEVERITY as Severity);
+
+export const highestSeverity = (severities: readonly (string | undefined)[]): Severity =>
+  severities
+    .map((value) => asSeverity(value))
+    .reduce<Severity>(
+      (best, item) => (SEVERITY_RANK[item] < SEVERITY_RANK[best] ? item : best),
+      'info',
+    );
+
+// Rule 06: the days to the target date are compared with the rule of the severity of the finding;
+// without a date the rule says the urgency.
+export const urgencyOf = (
+  severity: string | undefined,
   targetDate: string | undefined,
   today: string,
-  urgencyDays: number = DEFAULT_URGENCY_DAYS,
+  rules: UrgencyRules,
 ): Urgency => {
-  if (targetDate === undefined || Number.isNaN(dayOf(targetDate))) return 'later';
+  const rule = rules[asSeverity(severity)];
+  if (targetDate === undefined || Number.isNaN(dayOf(targetDate))) return rule.no_date;
   const days = Math.round((dayOf(targetDate) - dayOf(today)) / DAY_MS);
-  if (days <= 0) return 'now';
-  return days <= urgencyDays ? 'then' : 'later';
+  if (days <= rule.now_days) return 'now';
+  return days <= rule.then_days ? 'then' : 'later';
 };
 
 export const mostUrgent = (urgencies: readonly Urgency[]): Urgency =>
@@ -126,12 +148,13 @@ const dueDay = (action: Action): number => {
   return date === undefined ? Number.POSITIVE_INFINITY : dayOf(date);
 };
 
-// Most urgent first, then more findings, then the nearest date; every action stays after the
+// Most urgent first, then the most severe, then more findings, then the nearest date; every action stays after the
 // actions it depends on.
 export const orderActions = (actions: readonly Action[]): Action[] => {
   const sorted = [...actions].sort(
     (a, b) =>
       URGENCY_RANK[a.urgency ?? 'later'] - URGENCY_RANK[b.urgency ?? 'later'] ||
+      SEVERITY_RANK[asSeverity(a.severity)] - SEVERITY_RANK[asSeverity(b.severity)] ||
       b.findings.length - a.findings.length ||
       dueDay(a) - dueDay(b) ||
       a.key.localeCompare(b.key),

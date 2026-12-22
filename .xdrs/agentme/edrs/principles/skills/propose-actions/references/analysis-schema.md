@@ -29,7 +29,7 @@ A `grounded` or `partial` action names at least one source in `how_to_guides`, `
 
 ## Computed by `build`, never written
 
-`urgency`, `target`, `sensitive`, `change` and `changelog`. `upsert-action` rejects an action that sets them.
+`severity`, `urgency`, `target`, `sensitive`, `change` and `changelog`. `upsert-action` rejects an action that sets them.
 
 ## Example
 

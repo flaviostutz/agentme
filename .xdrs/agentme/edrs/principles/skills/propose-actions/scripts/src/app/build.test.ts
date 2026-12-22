@@ -56,20 +56,22 @@ describe('build', () => {
     const { records } = plan(world);
     expect(records.map((record) => record.key)).toEqual([
       'harden-payments-tls',
-      'clean-checkout-flag',
       'placeholder-security-compliance-access-control',
+      'clean-checkout-flag',
     ]);
     expect(records[0]).toMatchObject({
+      severity: 'high',
       urgency: 'now',
       target: { date: '2026-05-04', days: 0 },
       support_group: 'Platform',
     });
-    expect(records[2]).toMatchObject({
+    expect(records[1]).toMatchObject({
       kind: 'research',
       doubts: ['not detailed'],
+      severity: 'medium',
       urgency: 'later',
     });
-    expect(records[1].assumed).toContain('target_date');
+    expect(records[2].assumed).toContain('target_date');
     expect(result.out).toContain('**Summary.** One plan for two producers.');
     expect(result.out).toContain('1 action(s) are only listed, not detailed');
     expect(result.out.startsWith('Files: [chat.md](/w/.tmp/propose-actions/run1/chat.md)')).toBe(
@@ -243,7 +245,7 @@ describe('refine', () => {
   it('prepares the context and an empty action for a listed-only action, and the round trip closes it', async () => {
     const world = await ready();
     await build(world, ['--placeholders']);
-    const result = await refine(world, ['--rows', '3']);
+    const result = await refine(world, ['--rows', '2']);
     expect(result.code).toBe(0);
     expect(result.out).toContain('refine: 1 action(s) prepared');
     const base = `${RUN}/.work/refine/security-compliance-access-control`;

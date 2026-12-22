@@ -237,6 +237,21 @@ describe('workItemUpsert', () => {
     expect(world.headers).toEqual(['Content-Type=application/json-patch+json']);
   });
 
+  it('writes the priority as a number on create and update', async () => {
+    const world = createWorld({ workItems: [existing({ 'Microsoft.VSTS.Common.Priority': 3 })] });
+    await workItemUpsert({ ...create, priority: 1 }, world.deps);
+    expect(world.workItems[1]?.fields).toMatchObject({ 'Microsoft.VSTS.Common.Priority': 1 });
+    const result = await workItemUpsert({ workItemUrl, expectedRev: 4, priority: 2 }, world.deps);
+    expect(result).toMatchObject({ status: 'verified', id: 5 });
+    expect(world.bodies.at(-1)).toContainEqual({
+      op: 'add',
+      path: '/fields/Microsoft.VSTS.Common.Priority',
+      value: 2,
+    });
+    const same = await workItemUpsert({ workItemUrl, expectedRev: 5, priority: 2 }, world.deps);
+    expect(same).toMatchObject({ status: 'already-present' });
+  });
+
   it('reports stale with the current rev and writes nothing (side-effect / isolation)', async () => {
     const world = createWorld({ workItems: [existing()] });
     const result = await workItemUpsert({ workItemUrl, expectedRev: 3, title: 'New' }, world.deps);
@@ -290,6 +305,9 @@ describe('workItemUpsert', () => {
     await expect(workItemUpsert({ workItemUrl, expectedRev: 4 }, deps)).rejects.toThrow(
       /at least one of/,
     );
+    await expect(
+      workItemUpsert({ workItemUrl, expectedRev: 4, priority: 'high' }, deps),
+    ).rejects.toThrow(/priority must be a positive integer/);
     await expect(workItemUpsert({ type: 'Task', title: 'a' }, deps)).rejects.toThrow(/projectUrl/);
     await expect(workItemUpsert({ projectUrl, title: 'a' }, deps)).rejects.toThrow(/type/);
     await expect(
