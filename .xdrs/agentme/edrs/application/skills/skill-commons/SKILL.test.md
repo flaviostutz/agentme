@@ -1,6 +1,6 @@
 ---
 skill: skill-commons
-skill-version: "1.1.1"
+skill-version: "1.2.0"
 ---
 
 ## Test Scenarios

@@ -8,8 +8,8 @@ description: >
   interview chart. Use when asked to analyse, screen, rank, or compare CVs or resumes for a role.
 metadata:
   author: flaviostutz
-  version: "3.4.0"
-  updated: 2026-12-21
+  version: "3.4.1"
+  updated: 2026-12-22
   deps-res: "../../../../edrs/principles/003-hitl-question-content.md, ../../../../edrs/application/156-ai-eval-fairness-bias.md, ../../404-team-roles-and-specialists.md, ../../402-digital-product-roles.md, ../../403-product-team-composition.md"
   deps-bin: "uv>=0.3"
 ---

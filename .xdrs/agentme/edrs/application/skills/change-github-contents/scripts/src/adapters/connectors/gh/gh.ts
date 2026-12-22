@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import type { GhPort } from '../../../app/ports';
 import {
   cliRateLimitWait,
+  spawnFailure,
   systemClock,
   type Clock,
   type Throttle,
@@ -45,7 +46,7 @@ export const createGh = (
         const { stdout } = await pending;
         return { out: stdout };
       } catch (error) {
-        return { error: error as Error & { stderr?: string } };
+        return { error: spawnFailure(bin, error) };
       }
     };
     const outcome = await withRateLimitRetry(

@@ -305,6 +305,14 @@ describe('cli', () => {
     expect(kit.stderr.join('')).toContain('Usage: compile-skill-bundle');
   });
 
+  it('prints usage on stdout and exits 0 for --help and -h', () => {
+    const kit = kitOf({});
+    expect(run(kit, '--help')).toBe(0);
+    expect(run(kit, 'plan', '-h')).toBe(0);
+    expect(kit.stdout.join('')).toContain('Usage: compile-skill-bundle');
+    expect(kit.stderr.join('')).toBe('');
+  });
+
   it('prints chat.md followed by results-path for every skill command', () => {
     const kit = kitOf(tsMonorepo(), runFakes);
     expect(run(kit, 'plan', 'skills/main')).toBe(0);

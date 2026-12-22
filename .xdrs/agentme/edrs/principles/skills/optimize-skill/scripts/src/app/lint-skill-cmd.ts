@@ -1,6 +1,6 @@
 import { usageError } from '../shared/errors';
 
-import { parseArgs } from './args';
+import { parseArgs, printHelpIfRequested } from './args';
 import type { Deps } from './ports';
 import { lintSkill } from './skill-lint';
 
@@ -19,6 +19,16 @@ export const resolveDir = (dir: string, cwd: string): string => {
 };
 
 export const runLintSkill = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'lint-skill --skill-dir .xdrs/agentme/edrs/principles/skills/optimize-skill',
+    )
+  ) {
+    return 0;
+  }
   const given = parseArgs(argv, ['skill-dir'], USAGE)['skill-dir'];
   const dir = given === undefined || given === 'true' ? undefined : resolveDir(given, deps.cwd);
   if (dir === undefined || !(await deps.fs.exists(`${dir}/SKILL.md`))) {

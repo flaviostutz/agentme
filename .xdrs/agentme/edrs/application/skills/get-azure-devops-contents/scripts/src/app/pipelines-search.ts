@@ -1,5 +1,6 @@
 import { DEFAULT_SEARCH_LIMIT } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { intOption, optionalString, parseArgs } from './args';
 import { pipelineWebUrl } from './pipelines';
@@ -22,6 +23,16 @@ type Definition = {
 
 // Finds YAML pipelines of a repository or of a whole project; --name filters on the server, --yaml-path in the script.
 export const runPipelinesSearch = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'pipelines-search --repo-url https://dev.azure.com/contoso/Widgets/_git/widgets-api',
+      'pipelines-search --project-url https://dev.azure.com/contoso/Widgets --name deploy',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const repoUrl = optionalString(parsed, 'repo-url');
   const projectUrl = optionalString(parsed, 'project-url');

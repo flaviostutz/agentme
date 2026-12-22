@@ -1,7 +1,40 @@
+import { runCandidatesMerge } from '../../app/candidates';
+import { runChildImport } from '../../app/child-import';
+import { runConsensus } from '../../app/consensus';
+import { runFulltextConvert } from '../../app/fulltext';
+import { runGraph } from '../../app/graph';
+import { runSnowballPrefilter } from '../../app/prefilter';
+import { runPrismaCount } from '../../app/prisma';
+import { runReviewRatioCheck } from '../../app/ratio';
+import { runReferencesFormat } from '../../app/references';
+import { runScore } from '../../app/scoring';
 import { createWorld } from '../../app/world_mock';
 import { usageError } from '../../shared/errors';
 
 import { defaultDeps, runCli } from './deps';
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['candidates-merge', runCandidatesMerge],
+    ['child-import', runChildImport],
+    ['consensus', runConsensus],
+    ['fulltext-convert', runFulltextConvert],
+    ['graph', runGraph],
+    ['prisma-count', runPrismaCount],
+    ['references-format', runReferencesFormat],
+    ['review-ratio-check', runReviewRatioCheck],
+    ['score', runScore],
+    ['snowball-prefilter', runSnowballPrefilter],
+  ])('%s prints usage and examples to stdout and exits 0', async (name, command) => {
+    for (const flag of ['--help', '-h']) {
+      const world = createWorld();
+      expect(await runCli(command, [flag], world.deps)).toBe(0);
+      expect(world.stdout.join('')).toContain(`Usage: ${name} `);
+      expect(world.stdout.join('')).toContain(`Examples:\n  ${name} `);
+      expect(world.stderr).toEqual([]);
+    }
+  });
+});
 
 describe('runCli', () => {
   it('maps exit codes and prints errors', async () => {

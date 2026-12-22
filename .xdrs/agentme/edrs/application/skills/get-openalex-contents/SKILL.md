@@ -9,8 +9,8 @@ description: >
   normalized citation impact, references or citing works.
 metadata:
   author: flaviostutz
-  version: "1.2.0"
-  updated: 2026-12-21
+  version: "1.3.0"
+  updated: 2026-12-22
   deps-scripts: "../skill-commons/scripts/src/index.ts"
   deps-res: "../../../principles/003-hitl-question-content.md, ../../129-external-request-fair-use.md"
   deps-bin: "node>=22, npx, pnpm>=10, make, mise"

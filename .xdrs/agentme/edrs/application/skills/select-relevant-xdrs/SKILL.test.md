@@ -1,6 +1,6 @@
 ---
 skill: select-relevant-xdrs
-skill-version: "1.3.0"
+skill-version: "1.4.0"
 ---
 
 ## Test Scenarios
@@ -19,8 +19,8 @@ package with a Makefile and no Go code, no monorepo layout, and no deployed/long
    Makefiles, no Go tooling, no monorepo structure, and no service surface.
 3. Phase 3 selects exclusions with one-line rationale each — at minimum the Go project tooling XDR
    and the service health-check XDR — while keeping baseline/broadly applicable guidance.
-4. Phase 4 runs `npx -y agentme extract --output . --all --exclude <path> --exclude <path>` with
-   one `--exclude` flag per excluded XDR, then verifies `.xdrs/index.md`, `.xdrs/agentme/`, and
+4. Phase 4 adds one `selector.exclude` glob per excluded XDR to the `agentme` entry of
+   `.filedist.yml`, runs `npx -y filedist install --output .`, then verifies `.xdrs/index.md`, `.xdrs/agentme/`, and
    `AGENTS.md` exist and that every excluded path is absent from the output.
 
 **Assertions**
@@ -28,8 +28,8 @@ package with a Makefile and no Go code, no monorepo layout, and no deployed/long
 - [ ] Output excludes `.xdrs/agentme/edrs/application/102-golang-project-tooling.md` and
       `.xdrs/agentme/edrs/operations/401-service-health-check-endpoint.md` with a one-line
       rationale for each.
-- [ ] Output runs `agentme extract` with `--all` plus one `--exclude` flag per excluded XDR path,
-      rather than a hand-picked include list.
+- [ ] Output runs `npx -y filedist install --output .` with one `selector.exclude` glob per excluded
+      XDR path in `.filedist.yml`, rather than a hand-picked include list or an `--exclude` flag.
 - [ ] Output verifies after extraction that `.xdrs/index.md`, `.xdrs/agentme/`, and `AGENTS.md`
       exist and that the excluded paths are absent from the result.
 
@@ -49,7 +49,7 @@ forcing a full installation.
 
 **Assertions**
 
-- [ ] Output stops before running any `agentme extract` command.
+- [ ] Output stops before running any installation command.
 - [ ] Output reports that automatic selection is blocked due to insufficient package metadata,
       rather than silently falling back to a default guess.
 

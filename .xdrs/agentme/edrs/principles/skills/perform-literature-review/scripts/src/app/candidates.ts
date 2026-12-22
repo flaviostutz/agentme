@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { usageError } from '../shared/errors';
 
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import {
   type Candidate,
   dataFile,
@@ -270,6 +270,17 @@ export const mergeIntoRun = (
 };
 
 export const runCandidatesMerge = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'candidates-merge --run .tmp/perform-literature-review/my-topic/root --input seeds.json --origin seed',
+      'candidates-merge --run .tmp/perform-literature-review/my-topic/root --input backward.json --origin backward --round 1',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const run = requireRun(deps.files, requireString(parsed, 'run', USAGE));
   const origin = asEnum(requireString(parsed, 'origin', USAGE), ORIGINS, '--origin');

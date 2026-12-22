@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { usageError } from '../shared/errors';
 
-import { parseArgs, type ParsedArgs, requireString } from './args';
+import { parseArgs, type ParsedArgs, printHelpIfRequested, requireString } from './args';
 import { loadCandidates, requireRun } from './model';
 import type { Deps } from './ports';
 
@@ -168,6 +168,17 @@ const outcomeFor = async (
 };
 
 export const runFulltextConvert = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'fulltext-convert --run .tmp/perform-literature-review/my-topic/root --id S3 --out .tmp/perform-literature-review/.work/s3.md',
+      'fulltext-convert --url https://example.org/paper.pdf --out .tmp/perform-literature-review/.work/paper.md',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const out = requireString(parsed, 'out', USAGE);
   if (!out.endsWith('.md')) throw usageError('--out must end with .md');

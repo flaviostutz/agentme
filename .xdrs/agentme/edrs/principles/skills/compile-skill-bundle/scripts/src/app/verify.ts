@@ -8,6 +8,7 @@ import { type Bundling, type BundledFile, readBundling } from './bundling';
 import { revertEdits } from './edits';
 import { scanMarkdown } from './md-refs';
 import { parseHref } from './plan-md';
+import { preflightProblems } from './preflight';
 import { resolveSkillDir } from './plan';
 import type { Deps } from './ports';
 import { scanPython } from './py-scan';
@@ -110,6 +111,18 @@ const driftCheck = (deps: Deps, bundling: Bundling): Check => {
     problems.map((file) => `${file.source} changed since compile`),
     'sources are unchanged since compile',
   );
+};
+
+const preflightCheck = (deps: Deps, bundleDir: string, bundling: Bundling): Check => {
+  const skill = path.join(bundleDir, SKILL_FILE);
+  const problems =
+    deps.fs.kind(skill) === 'file'
+      ? preflightProblems(
+          deps.fs.readText(skill),
+          bundling.preflight.binaries.map((binary) => binary.command),
+        )
+      : [];
+  return result('preflight', problems, 'the Pre-flight lists every command, one item each');
 };
 
 const linkCheck = (deps: Deps, bundleDir: string, bundling: Bundling): Check => {
@@ -292,6 +305,7 @@ export const verifyBundle = (
     hashCheck(deps, bundleDir, bundling),
     revertCheck(deps, bundleDir, bundling),
     driftCheck(deps, bundling),
+    preflightCheck(deps, bundleDir, bundling),
     linkCheck(deps, bundleDir, bundling),
     importCheck(deps, bundleDir, bundling),
     syntaxCheck(deps, bundleDir, bundling),

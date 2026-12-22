@@ -1,5 +1,6 @@
 import { MIN_COMMIT_PREFIX, TAGS_PAGE_SIZE } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { optionalString, parseArgs, requireString } from './args';
 import type { Deps } from './ports';
@@ -47,6 +48,15 @@ const commitFilter = (raw: string | undefined): string | undefined => {
 
 // Lists Git tags of a repository, optionally only those pointing at a commit (annotated tags are peeled).
 export const runTagsList = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'tags-list --repo-url https://dev.azure.com/contoso/Widgets/_git/widgets-api --prefix v1.',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parseRepoUrl(requireString(parsed, 'repo-url', USAGE));
   const prefix = (optionalString(parsed, 'prefix') ?? '').replace(/^(refs\/)?(tags\/)?/, '');

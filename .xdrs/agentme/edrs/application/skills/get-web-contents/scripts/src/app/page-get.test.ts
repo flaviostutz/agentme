@@ -180,4 +180,16 @@ describe('runPageGet', () => {
     await expect(runPageGet([], world.deps)).rejects.toThrow(/Usage: page-get/);
     await expect(runPageGet(['--url', 'ftp://x'], world.deps)).rejects.toThrow(/http and https/);
   });
+
+  it.each([['--help'], ['-h']])(
+    'prints usage and examples for %s without any request',
+    async (flag) => {
+      const world = createWorld();
+      expect(await runPageGet([flag], world.deps)).toBe(0);
+      expect(world.stdout.join('')).toContain('Usage: page-get --url <url> [--allow-private]');
+      expect(world.stdout.join('')).toContain('Examples:\n  page-get --url https://example.com/');
+      expect(world.httpCalls).toEqual([]);
+      expect(world.dnsCalls).toEqual([]);
+    },
+  );
 });

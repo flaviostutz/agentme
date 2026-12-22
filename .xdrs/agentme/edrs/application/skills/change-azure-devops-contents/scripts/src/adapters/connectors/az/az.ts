@@ -5,6 +5,7 @@ import type { AzPort } from '../../../app/ports';
 import {
   cliRateLimitWait,
   hostOf,
+  spawnFailure,
   systemClock,
   type Clock,
   type Throttle,
@@ -52,7 +53,7 @@ export const createAz = (
         const { stdout } = await pending;
         return { out: stdout };
       } catch (error) {
-        return { error: error as Error & { stderr?: string } };
+        return { error: spawnFailure(bin, error) };
       }
     };
     const outcome = await withRateLimitRetry(

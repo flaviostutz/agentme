@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Edit } from './edits';
 import { scanMarkdown } from './md-refs';
 import type { MdLink } from './md-refs';
+import { processMakeMentions } from './plan-make';
 import { type Ctx, type Pending, includeFile, isInside, rel, skillAt } from './plan-context';
 
 type Outcome =
@@ -162,8 +163,26 @@ const processLinks = (ctx: Ctx, md: Pending, text: string): void => {
       ctx.external.push({ from: rel(ctx, md.source), text: link.text, href: link.href });
     const edit = linkEdit(link, outcome, parsed.fragment);
     if (edit) md.edits.push(edit);
+    // A label that repeats the path shows the old name, so it follows the target.
+    if (outcome.kind === 'rewrite' && link.text === link.href) {
+      const labelStart = text.indexOf('[', link.start) + 1;
+      md.edits.push({
+        start: labelStart,
+        end: labelStart + link.text.length,
+        after: `${outcome.name}${parsed.fragment}`,
+        kind: 'link',
+        comment: 'link label renamed to the flat file name',
+      });
+    }
   }
 };
+
+// A script given to an interpreter without `<skill-dir>/` is relative to the skill folder; the bundle folder takes its place.
+const runsFromHere = (text: string, mention: { start: number; prefix: string }): boolean =>
+  mention.prefix === '' &&
+  /\b(?:tsx(?:@[\w.]+)?|node|python3?)[ \t]+$/.test(
+    text.slice(Math.max(0, mention.start - 40), mention.start),
+  );
 
 const processMentions = (ctx: Ctx, md: Pending, text: string): void => {
   if (md.role === 'policy') return;
@@ -179,7 +198,7 @@ const processMentions = (ctx: Ctx, md: Pending, text: string): void => {
       md.edits.push({
         start: mention.start + mention.prefix.length,
         end: mention.end,
-        after: outcome.name,
+        after: `${runsFromHere(text, mention) ? '<skill-dir>/' : ''}${outcome.name}`,
         kind: 'path-mention',
         comment: 'file path renamed to the flat file name',
       });
@@ -188,6 +207,56 @@ const processMentions = (ctx: Ctx, md: Pending, text: string): void => {
         `${rel(ctx, md.source)} line ${mention.line}: ${mention.path} is excluded from the bundle but still mentioned`,
       );
     }
+  }
+};
+
+// `<skill-dir>/scripts/src/adapters/cli/<action>.ts` becomes `<skill-dir>/<skill>_scripts_src_adapters_cli_<action>.ts`:
+// the flat prefix is taken from a real file of that folder with the same extension.
+const processTemplates = (ctx: Ctx, md: Pending, text: string): void => {
+  if (md.role === 'policy') return;
+  const dir = path.dirname(md.source);
+  const skipped = preflightRange(ctx, md);
+  for (const template of scanMarkdown(text).templates) {
+    if (inRange(skipped, template.start)) continue;
+    const base = template.dir.startsWith('../') || template.prefix === './' ? dir : md.ownerRoot;
+    const folder = path.resolve(base, template.dir);
+    if (ctx.deps.fs.kind(folder) !== 'dir') continue;
+    const sibling = ctx.deps.fs
+      .listFiles(folder)
+      .filter((file) => path.dirname(file) === folder && file.endsWith(template.ext))
+      .map((file) => ({ file, included: includeFile(ctx, file, md.source) }))
+      .find((candidate) => candidate.included?.target.endsWith(path.basename(candidate.file)));
+    if (!sibling?.included) continue;
+    const prefix = sibling.included.target.slice(
+      0,
+      sibling.included.target.length - path.basename(sibling.file).length,
+    );
+    const start = template.start + template.prefix.length;
+    md.edits.push({
+      start,
+      end: start + template.dir.length,
+      after: prefix,
+      kind: 'path-mention',
+      comment: 'file path renamed to the flat file name',
+    });
+  }
+};
+
+// The bundle has no `scripts` folder: the commands live next to SKILL.md.
+const processScriptsFolder = (
+  md: Pending,
+  text: string,
+  skipped: { start: number; end: number } | undefined,
+): void => {
+  for (const match of text.matchAll(/the skill's `scripts` folder/g)) {
+    if (inRange(skipped, match.index)) continue;
+    md.edits.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      after: 'this bundle folder',
+      kind: 'path-mention',
+      comment: 'the bundle has no scripts folder',
+    });
   }
 };
 
@@ -214,5 +283,8 @@ export const processMarkdown = (ctx: Ctx, md: Pending, pythonBundle: boolean): v
   const text = md.text ?? '';
   processLinks(ctx, md, text);
   processMentions(ctx, md, text);
+  processTemplates(ctx, md, text);
+  processMakeMentions(ctx, md, text, preflightRange(ctx, md));
+  if (md.role !== 'policy') processScriptsFolder(md, text, preflightRange(ctx, md));
   if (pythonBundle && md.role !== 'policy') processUvx(md, text, preflightRange(ctx, md));
 };

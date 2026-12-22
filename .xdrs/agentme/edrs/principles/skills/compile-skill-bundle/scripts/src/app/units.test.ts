@@ -3,6 +3,40 @@ import { applyEdits, revertEdits } from './edits';
 import { parseFrontmatter, setMetadataKeys, splitList } from './frontmatter';
 import { exclusionReason, flatName, isSecretLike, policyFlatName } from './naming';
 import { scanMarkdown } from './md-refs';
+import { findPreflight, preflightProblems } from './preflight';
+
+describe('preflight', () => {
+  const source = [
+    '## Instructions',
+    '',
+    '### Pre-flight',
+    '',
+    '1. Commands:',
+    '   - `npm`: ships with `node`.',
+    '   - `pandoc`: Options: `brew install pandoc`',
+    '     or the installer.',
+    '3. When an item is missing, halt.',
+    '',
+    '### Steps',
+  ].join('\n');
+
+  it('ends an install direction at the next numbered step and keeps indented continuations', () => {
+    const directions = findPreflight(source)?.directions;
+    expect(directions?.get('npm')).toBe('ships with `node`.');
+    expect(directions?.get('pandoc')).toBe('Options: `brew install pandoc` or the installer.');
+  });
+
+  it('reports a missing item and an item that swallowed another step', () => {
+    const compiled = '## Pre-flight\n\n1. Check:\n   - `npm`: ships. 3. When it fails, halt.\n';
+    expect(preflightProblems(compiled, ['npm', 'gh'])).toEqual([
+      'Pre-flight has no item for gh',
+      'the Pre-flight item of npm contains another numbered step',
+    ]);
+    expect(preflightProblems('# S\n', ['npm'])).toEqual([
+      'the primary SKILL.md has no Pre-flight step',
+    ]);
+  });
+});
 
 const SKILL = `---
 name: demo
@@ -172,6 +206,16 @@ describe('md-refs', () => {
       ['', 'scripts/src/x.ts'],
       ['./', 'references/y.md'],
       ['', 'scripts/src/inside.ts'],
+    ]);
+  });
+
+  it('finds paths whose file name is a placeholder', () => {
+    const { templates } = scanMarkdown(
+      'Run `<skill-dir>/scripts/src/adapters/cli/<action>.ts <flags>` or see ./a/<name>.md.\n',
+    );
+    expect(templates.map((template) => [template.prefix, template.dir, template.ext])).toEqual([
+      ['<skill-dir>/', 'scripts/src/adapters/cli/', '.ts'],
+      ['./', 'a/', '.md'],
     ]);
   });
 });

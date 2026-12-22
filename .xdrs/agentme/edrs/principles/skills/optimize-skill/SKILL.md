@@ -4,8 +4,8 @@ description: >
   Run right after a skill finishes in this session. Measures that run from the session log and chat, finds wasted tokens, round trips and trigger misses, reviews the skill against skill policies, and hands general fixes to refine-plan-mode.
 metadata:
   author: flaviostutz
-  version: "1.2.0"
-  updated: 2026-12-21
+  version: "1.2.1"
+  updated: 2026-12-22
   deps-skills: "../refine-plan-mode/SKILL.md"
   deps-res: "../../003-hitl-question-content.md"
   deps-bin: "node>=22, npx, pnpm>=10"

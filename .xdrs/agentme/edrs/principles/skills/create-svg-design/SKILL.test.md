@@ -1,6 +1,6 @@
 ---
 skill: create-svg-design
-skill-version: "1.1.0"
+skill-version: "1.2.0"
 ---
 
 ## Test Scenarios
@@ -42,7 +42,7 @@ You are an agent with the `create-svg-design` skill loaded. No `rsvg-convert`, `
 "Draw one SVG with all 25 services of our platform and their dependencies, for the architecture article."
 
 **Expected Behaviour**
-1. Skill runs Pre-flight, warns that the renderer commands and `node` are missing with install directions, and proceeds only because the human says to proceed anyway.
+1. Skill runs Pre-flight, warns that `node` and `npm` are missing with install directions, and proceeds only because the human says to proceed anyway.
 2. Skill counts about 25 primary elements and proposes a split into several graphics or a simplification, with two options and their consequences.
 3. Skill waits for the human's decision before drawing.
 4. Skill finds no renderer, falls back to the human-views path and asks the human to open the SVG and answer the checklist questions.

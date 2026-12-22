@@ -1,6 +1,6 @@
 ---
 skill: resolve-pr-comments
-skill-version: "4.9.0"
+skill-version: "4.10.0"
 ---
 
 ## Test Scenarios

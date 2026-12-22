@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { usageError } from '../shared/errors';
 
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import { dedupeKeys, loadMergeLog, mergeDrafts, recordMerge, signatureOf } from './candidates';
 import {
   type AppraisalEntry,
@@ -38,6 +38,16 @@ const withoutId = (candidate: Candidate): Omit<Candidate, 'id'> =>
 
 // Child included sources join the parent so the parent consensus counts them (graph rule).
 export const runChildImport = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'child-import --run .tmp/perform-literature-review/my-topic/root --child .tmp/perform-literature-review/my-topic/child-1',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const run = requireRun(deps.files, requireString(parsed, 'run', USAGE));
   const childDir = requireRun(deps.files, requireString(parsed, 'child', USAGE));

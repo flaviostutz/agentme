@@ -6,8 +6,8 @@ description: >
   scaffold, or initialize a new Python package, CLI, or similar project structure.
 metadata:
   author: flaviostutz
-  version: "1.4.0"
-  updated: 2026-12-21
+  version: "1.5.0"
+  updated: 2026-12-22
   deps-res: "../../../principles/003-hitl-question-content.md"
   deps-bin: "python3>=3.12, uv, mise, make"
 ---
@@ -236,7 +236,7 @@ clean:
 
 **`lib/pyproject.toml`**
 
-Replace placeholders such as `[package-name]`, `[description]`, `[author]`, and `[python-version]`.
+Replace placeholders such as `[package-name]`, `[description]`, `[author]`, and `[python-version]`. `[python-version-digits]` is the same version without the dot (Python 3.13 gives `313`).
 
 ```toml
 [project]
@@ -270,7 +270,7 @@ build-backend = "hatchling.build"
 cache-dir = ".cache/ruff"
 output-format = "grouped"
 line-length = 120
-target-version = "py313"
+target-version = "py[python-version-digits]"
 src = ["src", "tests", "tests_integration"]
 
 [tool.ruff.format]
@@ -319,7 +319,7 @@ make test
 ```
 
 ```python
-from [package-name] import hello
+from [package_name] import hello
 
 print(hello("world"))
 ```
@@ -429,12 +429,13 @@ Examples must import the package as a consumer would. Avoid relative imports bac
 
 After creating the files:
 
-1. Run `make setup`.
-2. Run `make install`.
-3. Run `make lint-fix`.
-4. Run `make test`.
-5. Run `make build`.
-6. Fix all failures before finishing.
+1. Run `uv lock --project lib` to create `lib/uv.lock` (and the same for each example with its own `pyproject.toml`), because `make install` uses `uv sync --frozen`, which fails without a lockfile. Keep the lockfiles in the repository.
+2. Run `make setup`.
+3. Run `make install`.
+4. Run `make lint-fix`.
+5. Run `make test`.
+6. Run `make build`.
+7. Fix all failures before finishing.
 
 ## Examples
 

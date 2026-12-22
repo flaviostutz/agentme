@@ -51,6 +51,7 @@ describe('usage', () => {
     expect(result).toMatchObject({ code: 0, err: '' });
     expect(result.out).toContain('check');
     expect(result.out).toContain('discover');
+    expect(result.out).toContain('Examples:\n  review-gdpr.ts check');
   });
 });
 

@@ -53,6 +53,8 @@ export type Ctx = {
   blockers: string[];
   warnings: string[];
   external: ExternalRef[];
+  // Makefile targets named in prose: inlined ones need no make, unresolved ones keep it (agentme-edr-006 rule 13).
+  make: { inlined: number; unresolved: number; usedMise: boolean };
 };
 
 const TS_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
@@ -82,7 +84,13 @@ const roleOf = (ctx: Ctx, ownerRoot: string, kind: FileKind, hasSkillFile: boole
 };
 
 // Adds a file to the bundle (once) and returns it, or returns undefined when it is excluded or blocked.
-export const includeFile = (ctx: Ctx, file: string, from: string): Pending | undefined => {
+// `packageModule` bundles the `__init__.py` of a package with code as the module named after the package folder.
+export const includeFile = (
+  ctx: Ctx,
+  file: string,
+  from: string,
+  packageModule = false,
+): Pending | undefined => {
   const known = ctx.pending.get(file);
   if (known) return known;
   const where = `${rel(ctx, from)} -> ${rel(ctx, file)}`;
@@ -101,11 +109,12 @@ export const includeFile = (ctx: Ctx, file: string, from: string): Pending | und
   }
   const { root, name } = ownerOf(ctx.deps.fs, ctx.repoRoot, file);
   const inOwner = path.relative(root, file).split(path.sep).join('/');
+  const named = packageModule ? inOwner.replace(/\/__init__\.py$/, '.py') : inOwner;
   if (isSecretLike(inOwner)) {
     ctx.blockers.push(`${where}: secret-like file cannot be bundled`);
     return undefined;
   }
-  const reason = exclusionReason(inOwner);
+  const reason = exclusionReason(named);
   if (reason) {
     ctx.excluded.set(file, { source: rel(ctx, file), owner: name, reason });
     return undefined;
@@ -116,7 +125,7 @@ export const includeFile = (ctx: Ctx, file: string, from: string): Pending | und
   const target =
     role === 'policy'
       ? policyFlatName(rel(ctx, file))
-      : flatName(name, inOwner, role === 'primary', fileKind === 'python');
+      : flatName(name, named, role === 'primary', fileKind === 'python');
   const clash = ctx.targets.get(target);
   if (clash && clash !== file) {
     ctx.blockers.push(`${where}: target name ${target} collides with ${rel(ctx, clash)}`);

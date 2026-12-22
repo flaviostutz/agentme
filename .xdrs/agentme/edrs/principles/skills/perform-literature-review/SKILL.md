@@ -12,8 +12,8 @@ description: >
   scholarly sources use research-topic; for publishing an XDRS research document use write-research.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-21
+  version: "1.4.0"
+  updated: 2026-12-22
   deps-skills: "../../../application/skills/get-openalex-contents/SKILL.md, ../../../application/skills/get-web-search-contents/SKILL.md, ../../../application/skills/get-web-contents/SKILL.md"
   deps-res: "../../003-hitl-question-content.md"
   deps-bin: "node>=22, npx, pnpm>=10, uv>=0.3"

@@ -70,7 +70,14 @@ export const usage = (): string =>
 <id> is the section's "id:" value (e.g. "review-comment/1935286030"), not the title.
 Scalar fields: ${SCALAR_FIELDS.join(', ')}
 Block fields (use set-block): ${BLOCK_FIELDS.join(', ')}
-List fields (use set-list): ${LIST_FIELDS.join(', ')}`;
+List fields (use set-list): ${LIST_FIELDS.join(', ')}
+
+Examples:
+  update-section.ts list .tmp/resolve-pr-comments/run-1/review-pr-42.md --json
+  update-section.ts get .tmp/resolve-pr-comments/run-1/review-pr-42.md review-comment/1935286030 status
+
+Options:
+  -h, --help  Show this help.`;
 
 export const isNoSectionError = (err: unknown): boolean =>
   err instanceof Error && err.message.startsWith(NO_SECTION_PREFIX);

@@ -47,8 +47,9 @@ A bundle MUST contain only files (no folders): `SKILL.md`, the reachable files, 
 - a skill dependency: `<skill>_<path>`, for example `dep_SKILL.md`, `dep_scripts_src_run.ts`;
 - a script dependency or an embedded policy: `<owner>_<path>`, the owner being the nearest folder with a `SKILL.md`, otherwise the top-level folder below the repository root, or the repository-relative path for policies, for example `skill-commons_scripts_src_index.ts`;
 - Python modules: hyphens in the owner name become `_`.
+- a Python package `__init__.py` with code becomes a module named after the package (`app/reports/__init__.py` becomes `scripts_src_<pkg>_app_reports.py`) and is bundled only when something imports the package itself (`from pkg import name`, `from pkg.app import reports`); imports of it are rewritten to that module. An `__init__.py` with only a docstring or `pass` is dropped. Limits: a dotted import (`import pkg.app.logic as x`) does not run the code of ancestor `__init__.py` files, and `__all__` and `__path__` are not supported.
 
-Case is kept. A name collision MUST abort the compile.
+Case is kept. A name collision MUST abort the compile. A path in Markdown prose is rewritten to the flat file name, also when its file name is a placeholder (`<skill-dir>/scripts/src/adapters/cli/<action>.ts` becomes `<skill-dir>/<skill>_scripts_src_adapters_cli_<action>.ts`), and the wording "the skill's `scripts` folder" becomes "this bundle folder", because a bundle has no `scripts` folder.
 
 #### 06-reachability-and-exclusions
 
@@ -70,10 +71,12 @@ Running the compiler on an existing bundle MUST read `bundling.json`, use `git d
 
 The compiled `SKILL.md` MUST have exactly one generated Pre-flight, as its first step per core rule 09, replacing the Pre-flight of every source skill. It is built from the merged `deps-bin` of the primary and all embedded skills (the highest minimum per command wins) and MUST:
 
-1. name every merged entry verbatim and check it per core rule 09 (`command -v`, then the minimum version);
-2. carry the install directions of core rule 15, harvested from the source Pre-flights. Each source Pre-flight MUST give one list item per declared binary, starting with the entry verbatim in a code span, for example ``- `az>=2.60`: installed as `azure-cli`. Options: ...``. A declared binary without an item MUST be a compile blocker;
-3. offer to run an install option only after the user agrees, re-check afterwards, and on a remaining failure halt per core rule 10 unless the user explicitly says to proceed anyway;
-4. run the install step of core rule 14: `npm ci` when `node_modules` is missing (TypeScript), and for Python `uv>=0.3` with the note that `uvx` installs on demand.
+1. name every merged entry verbatim and check it per core rule 09 (`command -v`, then the minimum version). A command that only embedded skills need (the primary skill neither declares it nor runs scripts that need it) MUST be listed apart, with the names of those skills, and checked right before the first use of one of them, so a run that never uses them is not blocked; every other command is checked before any other step;
+2. carry the install directions of core rule 15, harvested from the source Pre-flights. Each source Pre-flight MUST give one list item per declared binary, starting with the entry verbatim in a code span, for example ``- `az>=2.60`: installed as `azure-cli`. Options: ...``, and the item ends at the next blank line or the next line that is not indented. A declared binary without an item MUST be a compile blocker;
+3. offer to run an install option only after the user agrees, re-check afterwards, and on a remaining failure halt per core rule 10 unless the user explicitly says to proceed anyway; for a command checked at first use the halt stops the work that needs the embedded skill and the rest continues;
+4. run the install step of core rule 14: `npm ci` when `node_modules` is missing (TypeScript), before the first bundled script runs when the primary skill runs no scripts itself, and for Python `uv>=0.3` with the note that `uvx` installs on demand.
+
+The Pre-flight of an embedded skill is replaced by a pointer to this one.
 
 The Pre-flight MUST be prose with exact commands, not a script, because `tsx` is not installed yet at that point. It does not check embedded files, which exist by construction. The compiled frontmatter MUST drop `deps-skills`, `deps-scripts` and `deps-res` and keep the merged `deps-bin` (plus `npm` or `uv>=0.3`).
 
@@ -83,7 +86,7 @@ The compiler MUST merge the script `package.json` files of all embedded skills i
 
 #### 10-verification
 
-After compiling, the compiler MUST verify the bundle against the sources: static checks (every link and import resolves inside the folder, no folders, every edit matches a recorded rule), syntax checks (the TypeScript compiler API of the pinned `typescript` package and Python `ast.parse`), a mechanical diff of every file against its source modulo recorded edits, and a run in an unzipped temp copy with a real install and one entry point. Only the `SKILL.md` diff MAY be reviewed by the LLM. The compile, plan, verify and status outputs MUST follow [agentme-edr-policy-020](020-skill-chat-and-report-output.md).
+After compiling, the compiler MUST verify the bundle against the sources: static checks (every link and import resolves inside the folder, no folders, every edit matches a recorded rule, the generated Pre-flight has one item per command and no item that swallowed another step), syntax checks (the TypeScript compiler API of the pinned `typescript` package and Python `ast.parse`), a mechanical diff of every file against its source modulo recorded edits, and a run in an unzipped temp copy with a real install and one entry point. Only the `SKILL.md` diff MAY be reviewed by the LLM. The compile, plan, verify and status outputs MUST follow [agentme-edr-policy-020](020-skill-chat-and-report-output.md).
 
 #### 11-repository-check
 
@@ -92,6 +95,14 @@ The root `make lint` MUST run the `check` command of `compile-skill-bundle` once
 #### 12-compile-notes
 
 Every inline merge, insertion or change the compiler makes in the bundled `SKILL.md` MUST be marked with `<!-- compile-note: ... -->` and recorded as an edit comment in `bundling.json`, so a recompile can tell generated text from source text.
+
+#### 13-makefile-targets
+
+A bundle has no `Makefile` (rule 06) and its reader may have no `make`, so the compiler MUST replace each `make [-C <skill-dir>] <target>` named in Markdown outside the Pre-flight with the command of that target. The Makefile is the one `-C` points to, else the one of the skill that owns the file, else the only bundled skill that defines the target; an ambiguous target is left as written. The command is the recipe with make-only syntax resolved: variables expanded (a `mise exec --` wrapper is dropped), `$$` turned into `$`, recipe prefixes (`@`, `-`, `+`) and `echo ">>>` banner lines removed, continuation lines joined, several lines chained with `&&`, and files of the skill that the bundle carries written as `<skill-dir>/<flat name>`. A Makefile that sets `SHELL` to something other than `sh` has its command run as `bash -c '...'`, because recipes use that shell's features. The command is placed in a code span unless the mention already is in one or in a fenced block, and `|` is escaped in a table row. A sentence part such as "`make` and `mise` only for" right before the mention is removed with it. A recipe that calls `$(MAKE)` or uses automatic variables cannot be inlined: it stays as written with a warning, and the bundle keeps `make` in its `deps-bin`. When every mention is inlined, `make` (and `mise`, when a recipe used its wrapper) MUST be dropped from the merged `deps-bin` and from the Pre-flight.
+
+#### 14-stale-wording
+
+The compiler MUST also rewrite the prose that the bundling makes untrue, in Markdown outside the frontmatter and the Pre-flight: a mention of a command that runs a bundled file with `tsx`, `node` or `python` and no `<skill-dir>/` prefix gets that prefix, a link label equal to its old path gets the new path, "declared in" or "listed in" the `deps-scripts`, `deps-skills` or `deps-res` keys becomes "bundled in this folder" and the same for `deps-bin` becomes "checked by the Pre-flight", and in a TypeScript bundle "`pnpm` 10+" and "installed with `pnpm`" become `npm` and `npm ci`. The Pre-flight check of a version MUST use `go version` for `go`. The Pre-flight MUST NOT repeat the check boilerplate when a later step checks commands that only embedded skills need.
 
 ## References
 

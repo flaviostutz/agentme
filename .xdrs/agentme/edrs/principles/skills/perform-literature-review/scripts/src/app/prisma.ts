@@ -1,4 +1,4 @@
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import { loadMergeLog } from './candidates';
 import {
   type Candidate,
@@ -107,6 +107,16 @@ export const prismaTable = (prisma: Prisma): string =>
   ].join('\n');
 
 export const runPrismaCount = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'prisma-count --run .tmp/perform-literature-review/my-topic/root',
+    )
+  ) {
+    return 0;
+  }
   const run = requireRun(deps.files, requireString(parseArgs(argv), 'run', USAGE));
   const prisma = prismaCounts(
     loadCandidates(deps.files, run),

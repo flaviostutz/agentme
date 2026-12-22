@@ -105,6 +105,10 @@ const skillCommand = (deps: Deps, parsed: Parsed): number => {
 
 // Runs one command; the exit code is 0 on success, 1 on findings and 2 on invalid usage (thrown as ExitError).
 export const runCompileSkillBundle = (argv: readonly string[], deps: Deps): number => {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    deps.output.out(USAGE);
+    return 0;
+  }
   const parsed = parse(argv);
   if (parsed.command === 'check') {
     const repo = repoArg(deps, parsed);

@@ -15,8 +15,8 @@ description: >
   to process its comments.
 metadata:
   author: flaviostutz
-  version: "4.9.0"
-  updated: 2026-12-21
+  version: "4.10.0"
+  updated: 2026-12-22
   deps-skills: "../../../application/skills/get-github-contents/SKILL.md, ../../../application/skills/change-github-contents/SKILL.md, ../../../application/skills/get-azure-devops-contents/SKILL.md, ../../../application/skills/change-azure-devops-contents/SKILL.md"
   deps-res: "../../003-hitl-question-content.md"
   deps-bin: "node>=22, npx, pnpm>=10, git"

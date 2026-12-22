@@ -21,7 +21,11 @@ Commands:
               --keywords <file>   JSON { "pii": [], "special": [] } extending the default keywords
               --out-id <id>       run folder id under .tmp/review-gdpr/ (default: local timestamp)
 
-Exit codes: 0 ok, 1 findings or runtime failure, 2 usage error`;
+Exit codes: 0 ok, 1 findings or runtime failure, 2 usage error
+
+Examples:
+  review-gdpr.ts check --dir . --json
+  review-gdpr.ts discover --dir . --out-id my-run`;
 
 type Flags = ReadonlyMap<string, string | true>;
 type FlagSpec = Readonly<Record<string, 'boolean' | 'value'>>;

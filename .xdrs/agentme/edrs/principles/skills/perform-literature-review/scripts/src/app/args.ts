@@ -19,6 +19,22 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   return parsed;
 };
 
+// `--help` or `-h` as the first argument prints the usage and examples to stdout (agentme-edr-104).
+export const printHelpIfRequested = (
+  argv: readonly string[],
+  usage: string,
+  output: { out: (text: string) => void },
+  ...examples: string[]
+): boolean => {
+  if (argv[0] !== '--help' && argv[0] !== '-h') return false;
+  const exampleLines =
+    examples.length > 0 ? ['', 'Examples:', ...examples.map((e) => `  ${e}`)] : [];
+  output.out(
+    `${[`Usage: ${usage}`, ...exampleLines, '', 'Options:', '  -h, --help  Show this help.'].join('\n')}\n`,
+  );
+  return true;
+};
+
 export const requireString = (parsed: ParsedArgs, name: string, usage: string): string => {
   const value = parsed[name];
   if (typeof value !== 'string') throw usageError(`Usage: ${usage}`);

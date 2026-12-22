@@ -1,5 +1,21 @@
 import { usageError } from '../shared/errors';
 
+// `--help` or `-h` as the first argument prints the usage and examples to stdout (agentme-edr-104).
+export const printHelpIfRequested = (
+  argv: readonly string[],
+  usage: string,
+  output: { readonly out: (text: string) => void },
+  ...examples: string[]
+): boolean => {
+  if (argv[0] !== '--help' && argv[0] !== '-h') return false;
+  const exampleLines =
+    examples.length > 0 ? ['', 'Examples:', ...examples.map((e) => `  ${e}`)] : [];
+  output.out(
+    `${[`Usage: ${usage}`, ...exampleLines, '', 'Options:', '  -h, --help  Show this help.'].join('\n')}\n`,
+  );
+  return true;
+};
+
 // Parses `--key value` and `--flag` pairs. Every key must be in `allowed`, so typos fail fast.
 export const parseArgs = (
   argv: readonly string[],

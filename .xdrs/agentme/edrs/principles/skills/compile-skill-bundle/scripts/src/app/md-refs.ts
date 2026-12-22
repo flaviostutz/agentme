@@ -22,9 +22,33 @@ export type MdMention = {
   line: number;
 };
 
+// A path whose file name is a placeholder, such as `<skill-dir>/scripts/src/adapters/cli/<action>.ts`.
+export type MdTemplateMention = {
+  start: number;
+  end: number;
+  prefix: string;
+  // Folder part, with a trailing slash.
+  dir: string;
+  ext: string;
+};
+
+// `make [-C <dir>] <target>`: whether it sits in a fenced block, an inline code span or plain prose decides how it is replaced.
+export type MdMakeMention = {
+  start: number;
+  end: number;
+  dir: string | undefined;
+  target: string;
+  context: 'fence' | 'span' | 'prose';
+  inTable: boolean;
+  // Start of the line, to look at the words before the mention.
+  lineStart: number;
+};
+
 export type MdScan = {
   links: readonly MdLink[];
   mentions: readonly MdMention[];
+  templates: readonly MdTemplateMention[];
+  makes: readonly MdMakeMention[];
 };
 
 type Range = { start: number; end: number };
@@ -34,6 +58,11 @@ export type { Range };
 const LINK_PATTERN = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g;
 const MENTION_PATTERN =
   /(?<![\w./@:-])((?:<skill-dir>\/|\.\/)?)((?:\.\.\/)*[\w.-]+(?:\/[\w.-]+)+)/g;
+
+const TEMPLATE_PATTERN =
+  /(?<![\w./@:-])((?:<skill-dir>\/|\.\/)?)((?:\.\.\/)*[\w.-]+(?:\/[\w.-]+)*\/)<[\w-]+>(\.\w+)/g;
+
+const MAKE_PATTERN = /(?<![\w./-])make(?:[ \t]+-C[ \t]+([^\s`]+))?[ \t]+([A-Za-z][\w-]*)(?![\w-])/g;
 
 const lineStarts = (text: string): readonly number[] => [
   0,
@@ -114,5 +143,30 @@ export const scanMarkdown = (text: string): MdScan => {
       };
     })
     .filter((mention) => !overlaps(links, mention.start, mention.end));
-  return { links, mentions };
+  const templates = [...text.matchAll(TEMPLATE_PATTERN)]
+    .map((match): MdTemplateMention => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      prefix: match[1],
+      dir: match[2],
+      ext: match[3],
+    }))
+    .filter((template) => !overlaps(links, template.start, template.end));
+  const makes = [...text.matchAll(MAKE_PATTERN)]
+    .map((match): MdMakeMention => {
+      const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
+      const ticks = (text.slice(lineStart, match.index).match(/`/g) ?? []).length;
+      const quoted: MdMakeMention['context'] = ticks % 2 === 1 ? 'span' : 'prose';
+      return {
+        start: match.index,
+        end: match.index + match[0].length,
+        dir: match[1],
+        target: match[2],
+        context: inside(fences, match.index) ? 'fence' : quoted,
+        inTable: text.slice(lineStart).trimStart().startsWith('|'),
+        lineStart,
+      };
+    })
+    .filter((make) => !overlaps(links, make.start, make.end));
+  return { links, mentions, templates, makes };
 };

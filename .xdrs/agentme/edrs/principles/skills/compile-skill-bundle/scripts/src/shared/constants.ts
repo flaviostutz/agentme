@@ -1,4 +1,4 @@
-export const COMPILER_VERSION = '2.0.0';
+export const COMPILER_VERSION = '2.5.0';
 export const BUNDLING_SCHEMA = 2;
 export const BUNDLING_FILE = 'bundling.json';
 export const SKILL_FILE = 'SKILL.md';

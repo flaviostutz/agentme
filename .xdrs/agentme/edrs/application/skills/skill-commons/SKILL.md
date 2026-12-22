@@ -7,8 +7,8 @@ description: >
   when wiring a skill to import another skill's scripts through deps-scripts.
 metadata:
   author: flaviostutz
-  version: "1.1.1"
-  updated: 2026-12-21
+  version: "1.2.0"
+  updated: 2026-12-22
   deps-res: "../../129-external-request-fair-use.md"
   deps-bin: "node>=22, npx, pnpm>=10"
 ---
@@ -59,7 +59,7 @@ Owns the code that several skills would otherwise copy, per [agentme-edr-005](..
 
 ### Wire a skill to the library
 
-Follow these steps to give a skill script the shared throttle ([agentme-edr-129](../../129-external-request-fair-use.md) rule 06).
+Follow these steps to give a skill script the shared throttle ([agentme-edr-129](../../129-external-request-fair-use.md) rule 06). These are repository authoring steps: they need the XDRS source tree, so skip this section when this skill runs from a compiled bundle.
 
 1. Add `deps-scripts: "../skill-commons/scripts/src/index.ts"` under `metadata:` in the dependent `SKILL.md` (comma + space separated when it has several, paths relative to its folder), plus the `deps-bin` and Pre-flight its other declarations need.
 2. Create `scripts/src/shared/skill-commons.ts` with the single line `export * from '../../../../skill-commons/scripts/src/index';`. Adjust the number of `../` for the skill folder depth. Only this file imports the library.

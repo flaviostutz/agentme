@@ -4,8 +4,8 @@ description: >
   Audits a whole application and its docs against the agentme GDPR policies: checks the applicability hub or opt-out, finds personal data, judges consent, code, storage, retention and runbooks, and reports findings with fixes. Activate when asked to review, audit or check GDPR compliance, privacy or personal data handling.
 metadata:
   author: flaviostutz
-  version: "1.1.0"
-  updated: 2026-12-21
+  version: "1.2.0"
+  updated: 2026-12-22
   deps-res: "../../../../adrs/governance/501-gdpr-applicability-and-declarations.md, ../../../../adrs/governance/502-privacy-by-design-architecture.md, ../../../../adrs/data/201-personal-data-retention-and-erasure.md, ../../../../bdrs/governance/501-gdpr-organisational-obligations.md, ../../../../bdrs/operations/406-gdpr-request-and-breach-workflow.md, ../../../application/161-consent-and-privacy-ux.md, ../../../application/162-personal-data-handling-in-code.md, ../../../data/202-personal-data-storage-and-erasure.md, ../../../operations/408-gdpr-runbooks.md, ../../504-gdpr-automated-checks.md"
   deps-bin: "node>=22, npx, pnpm>=10"
 ---

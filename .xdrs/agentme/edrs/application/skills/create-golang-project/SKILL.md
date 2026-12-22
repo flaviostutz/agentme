@@ -6,8 +6,8 @@ description: >
   asks to create, scaffold, or initialize a new Go project, CLI binary, or Go module.
 metadata:
   author: flaviostutz
-  version: "1.4.0"
-  updated: 2026-12-21
+  version: "1.5.0"
+  updated: 2026-12-22
   deps-res: "../../../principles/003-hitl-question-content.md"
   deps-bin: "go>=1.21, mise, make"
 ---
@@ -221,18 +221,19 @@ start:
 **`.golangci.yml`**:
 
 ```yaml
+version: "2"
 linters:
   enable:
     - errcheck
     - govet
     - staticcheck
     - unused
-    - gosimple
     - ineffassign
-    - typecheck
 run:
   timeout: 5m
 ```
+
+This is the golangci-lint v2 format (`gosimple` and `typecheck` no longer exist as separate linters), so pin a v2 release in `.mise.toml`.
 
 **`.gitignore`**:
 
@@ -380,10 +381,11 @@ func SetupLogging(verbose bool) {
 
 ### Phase 5: Verify and run
 
-After creating all files, run the following in the project root:
+After creating all files, run the following in the project root (`go mod tidy` creates `go.sum` when the module has dependencies):
 
 ```bash
 make setup
+mise exec -- go mod tidy
 make all
 ```
 

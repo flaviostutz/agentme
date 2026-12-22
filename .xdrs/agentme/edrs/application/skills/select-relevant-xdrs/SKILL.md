@@ -7,16 +7,16 @@ description: >
    bootstrap agentme guidance into a repository without manually deciding which records to keep.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-21
+  version: "1.4.0"
+  updated: 2026-12-22
   deps-bin: "node>=18, npx, pnpm"
 ---
 
 ## Overview
 
 Installs the full agentme XDR set for a repository through the published CLI, then removes only the
-records that clearly do not fit the target project by passing explicit `--exclude` flags during
-extraction.
+records that clearly do not fit the target project through `selector.exclude` globs in the
+`.filedist.yml` entry of `agentme` (the published CLI has no `--exclude` flag).
 
 ### Inputs
 
@@ -60,7 +60,9 @@ extraction.
 
 1. Discover how the current published package exposes extraction. Prefer the package CLI help,
    installed package metadata, and the agentme README so you know how to invoke:
-   - the full XDR extraction path with `extract --all`
+   - the full XDR installation path with `npx -y filedist install --output .`, which reads the
+     `agentme` entry of `.filedist.yml` (`agentme install --output . --presets <preset>` takes no
+     per-file excludes)
    - any optional workflow artifacts
 2. Build an explicit inventory of the shipped agentme XDR files so exclusions can be chosen by
    stable path.
@@ -110,23 +112,39 @@ extraction.
 ### Phase 4: Install the selected presets
 
 1. Build an ordered exclude list for the irrelevant XDRs selected in Phase 3.
-2. Run full XDR extraction first, using `--all`, and append one `--exclude` flag per XDR:
+2. Add or update the `agentme` entry in `.filedist.yml` at the repository root, keeping any other
+   entries, with one `selector.exclude` glob per excluded XDR. A custom `exclude` replaces the
+   default one, so keep its four default globs:
 
-   ```sh
-   npx -y agentme extract --output . --all --exclude <xdr-path> --exclude <xdr-path>
+   ```yaml
+   sets:
+     - package: agentme
+       selector:
+         exclude:
+           - package.json
+           - bin/**
+           - README.md
+           - node_modules/**
+           - <xdr-path>
    ```
 
-3. If the user wants a pinned dependency instead of one-off extraction, prefer:
+   Then run the installation:
 
    ```sh
-   pnpm add -D agentme
-   pnpm exec agentme extract --output . --all --exclude <xdr-path> --exclude <xdr-path>
+   npx -y filedist install --output .
+   ```
+
+3. If the user wants a pinned dependency instead of one-off installation, prefer:
+
+   ```sh
+   pnpm add -D filedist
+   pnpm exec filedist install --output .
    ```
 
 4. After extraction, verify that the expected XDR files now exist:
    - `.xdrs/index.md`, `.xdrs/agentme/`, `AGENTS.md`
 5. Also verify that each excluded XDR path is absent from the extracted output.
-6. Report whether full XDR extraction ran, which XDRs were excluded with `--exclude`, and the
+6. Report whether full XDR extraction ran, which XDRs were excluded with `selector.exclude`, and the
    paths that were added or updated.
 
 ### Phase 5: Handle conflicts and repeat runs
@@ -147,14 +165,14 @@ Input: "Install the right agentme XDR presets for this Node.js library"
 - Inventory the shipped agentme XDR files
 - Analyze the repository and detect a JavaScript library with Makefiles
 - Exclude `.xdrs/agentme/edrs/application/102-golang-project-tooling.md` and `.xdrs/agentme/edrs/operations/401-service-health-check-endpoint.md`
-- Run `npx -y agentme extract --output . --all --exclude .xdrs/agentme/edrs/application/102-golang-project-tooling.md --exclude .xdrs/agentme/edrs/operations/401-service-health-check-endpoint.md`
+- Add both paths to `selector.exclude` of the `agentme` entry in `.filedist.yml` and run `npx -y filedist install --output .`
 
 Input: "Set up agentme for this repo"
 - Inventory the shipped agentme XDR files
 - Detect `.xdrs/`, `.github/agents/`, and `.github/prompts/`
 - Choose full XDR extraction
 - Exclude only the XDRs that are concretely irrelevant for the repository shape
-- Run `npx -y agentme extract --output . --all --exclude <irrelevant-xdr-path>`
+- Add `<irrelevant-xdr-path>` to `selector.exclude` of the `agentme` entry and run `npx -y filedist install --output .`
 
 ## Edge Cases
 

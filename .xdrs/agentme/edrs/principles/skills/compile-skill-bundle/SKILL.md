@@ -4,8 +4,8 @@ description: >
   Compiles a skill with any folder structure into one flat folder and zip (no subfolders, prefixed file names, one generated Pre-flight, bundling.json with git references) that works after unzipping on another machine, then verifies the bundle against the sources. The bundle contains exactly what the skill declares in deps-skills, deps-scripts, deps-res and deps-bin. Mechanical near-copy, no bundler. Activate when a skill must be distributed standalone, recompiled after its sources changed, checked for bundlability, or when proposing deps-* declarations for skills.
 metadata:
   author: flaviostutz
-  version: "2.0.0"
-  updated: 2026-12-21
+  version: "2.5.0"
+  updated: 2026-12-22
   deps-res: "../../006-flat-skill-bundling.md, ../../003-hitl-question-content.md"
   deps-bin: "node>=25, npx, pnpm>=10, npm, git, zip, unzip, python3>=3.11, uv>=0.3"
 ---
@@ -95,7 +95,7 @@ The CLI prints `chat.md` and the `results-path:` line itself. After every `plan`
    - secret-like file or symlink on a reachable path: remove it from the reachable set;
    - two files flattening to one name, conflicting npm versions: rename or align them.
 2. To propose `deps-*` values for many skills, run `suggest-metadata [repo]`: it writes nothing, it lists Instruction links, script imports of other skills, script package managers and shell commands as candidates. Review them with the user and edit each `SKILL.md` by hand, with the Pre-flight step that `_core-adr-policy-025` rules 09 and 14 require. For the whole repository run `check [repo]`, which covers bundlability only.
-3. Re-run `plan` until it reports no blockers. Warnings and every `compile-note` the compiler will leave in the bundle are listed in the screen and need no action.
+3. Re-run `plan` until it reports no blockers. Warnings and every `compile-note` the compiler will leave in the bundle are listed in the screen and need no action, except a warning that a `make` target could not be inlined: the bundle then still needs `make` and the text names a `Makefile` that is not bundled, so reword the instruction in the source skill. A `make [-C <skill-dir>] <target>` that can be inlined is replaced by the command of the target (`agentme-edr-006` rule 13).
 4. When a bundle already exists, run `status <path-to-source-skill>`: it lists changed sources (by hash and `git diff --name-only <commit>`) so only those need a review. A bundle of an older schema is rejected: delete its folder and compile again from scratch.
 
 ### Phase 3: Compile
@@ -105,7 +105,7 @@ The CLI prints `chat.md` and the `results-path:` line itself. After every `plan`
 
 ### Phase 4: Check with source
 
-1. Run `verify <path-to-source-skill>` (add `--skip-install` only when the user asked for a quick check). The script checks layout (files only), hashes, a mechanical diff of every file against its source modulo the recorded edits, that the sources did not change since the compile, links, imports, syntax of TypeScript and Python, and an unzipped run (`npm ci`, entry point `--help`, `uvx --from <dir> <cmd> --help`).
+1. Run `verify <path-to-source-skill>` (add `--skip-install` only when the user asked for a quick check). The script checks layout (files only), hashes, a mechanical diff of every file against its source modulo the recorded edits, that the sources did not change since the compile, that the generated Pre-flight has one item per command, links, imports, syntax of TypeScript and Python, and an unzipped run (`npm ci`, entry point `--help`, `uvx --from <dir> <cmd> --help`).
 2. Print the screen. Exit code 1 lists failed checks: fix the cause in the source (or report a compiler defect) and repeat from Phase 3.
 3. Read `SKILL.md.diff` from the run folder, the only file that may differ in meaning: it must show only the generated Pre-flight, the merged `deps-bin`, the dropped `deps-*` keys, renamed paths, links turned into plain text and the `compile-note` comments. Report any other behaviour change and propose a fix, in a message <150 words.
 4. The result is `<run folder>/<skill>.zip`: unzip it anywhere, then follow the Pre-flight at the top of the bundled `SKILL.md`.

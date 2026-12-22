@@ -4,6 +4,7 @@ import {
   MAX_TEXT_CHARS,
   MIN_READABLE_CHARS,
 } from '../shared/constants';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { parseArgs, requireString } from './args';
 import { extractLinks, extractTitle, htmlToText } from './html';
@@ -193,6 +194,17 @@ export const readPage = async (
 };
 
 export const runPageGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'page-get --url https://example.com/docs/intro',
+      'page-get --url http://wiki.corp.example/page --allow-private',
+    )
+  ) {
+    return 0;
+  }
   const args = parseArgs(argv);
   const url = requireString(args, 'url', USAGE);
   const result = await readPage(url, args['allow-private'] === true, deps);

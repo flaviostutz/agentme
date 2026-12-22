@@ -11,6 +11,7 @@ describe('skill-commons index', () => {
         'httpRateLimitWait',
         'parseMaxRps',
         'retryAfterMs',
+        'spawnFailure',
         'systemClock',
         'withRateLimitRetry',
       ]),

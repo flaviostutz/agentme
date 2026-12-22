@@ -1,6 +1,6 @@
 ---
 skill: change-github-contents
-skill-version: "1.5.0"
+skill-version: "1.6.0"
 ---
 
 ## Test Scenarios

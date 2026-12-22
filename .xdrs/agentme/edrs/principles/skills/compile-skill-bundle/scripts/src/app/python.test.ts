@@ -65,6 +65,24 @@ describe('compile a Python skill', () => {
     expect(skill).toContain('installs on demand');
   });
 
+  it('rewrites the scripts folder wording and a placeholder command path', () => {
+    const kit = kitOf(
+      pyFiles(GOOD_CLI, {
+        'skills/py/SKILL.md': skillMd(
+          'py',
+          {},
+          "# Py\n\nThe commands of the skill's `scripts` folder run with `uvx --from <skill-dir>/scripts demo-cmd`; entry points are `<skill-dir>/scripts/src/demo_pkg/adapters/<name>.py`.\n",
+        ),
+      }),
+    );
+    const runDir = path.join(kit.root, 'out');
+    compileBundle(kit.deps, path.join(kit.root, 'skills/py'), runDir);
+    const skill = fs.readFileSync(path.join(runDir, 'py', 'SKILL.md'), 'utf8');
+    expect(skill).toContain('The commands of this bundle folder run');
+    expect(skill).toContain('`<skill-dir>/scripts_src_demo_pkg_adapters_<name>.py`');
+    expect(skill).not.toContain("skill's `scripts` folder");
+  });
+
   it('passes the static verification and runs the entry point through uvx', () => {
     const kit = kitOf(pyFiles(GOOD_CLI));
     const runDir = path.join(kit.root, 'out');
@@ -86,20 +104,36 @@ describe('compile a Python skill', () => {
     expect(blockers).toMatch(/without "as"/);
   });
 
-  it('blocks packages whose __init__ has code, including ancestors of a dotted import', () => {
+  it('bundles the __init__ of a package with code as a module named after the package', () => {
     const kit = kitOf(
-      pyFiles(GOOD_CLI, { 'skills/py/scripts/src/demo_pkg/app/__init__.py': 'VALUE = 1\n' }),
+      pyFiles('from demo_pkg.app import logic, VALUE\nfrom demo_pkg import app as pkg\n', {
+        'skills/py/scripts/src/demo_pkg/app/__init__.py': 'VALUE = 1\n',
+      }),
     );
-    const blockers = buildPlan(kit.deps, path.join(kit.root, 'skills/py')).blockers.join('\n');
-    expect(blockers).toMatch(/package with code/);
-    const other = kitOf(
+    const runDir = path.join(kit.root, 'out');
+    const { plan } = compileBundle(kit.deps, path.join(kit.root, 'skills/py'), runDir);
+    expect(plan.blockers).toEqual([]);
+    const bundle = path.join(runDir, 'py');
+    expect(fs.readdirSync(bundle)).toContain('scripts_src_demo_pkg_app.py');
+    const cli = fs.readFileSync(path.join(bundle, 'scripts_src_demo_pkg_adapters_cli.py'), 'utf8');
+    expect(cli).toContain('from scripts_src_demo_pkg_app import VALUE');
+    expect(cli).toContain('import scripts_src_demo_pkg_app_logic as logic');
+    expect(cli).toContain('import scripts_src_demo_pkg_app as pkg');
+    expect(fs.readFileSync(path.join(bundle, 'pyproject.toml'), 'utf8')).toContain(
+      'scripts_src_demo_pkg_app',
+    );
+  });
+
+  it('does not bundle a package __init__ that only a dotted import passes through', () => {
+    const kit = kitOf(
       pyFiles('import demo_pkg.app.logic as logic\n', {
         'skills/py/scripts/src/demo_pkg/__init__.py': 'X = 1\n',
       }),
     );
-    expect(buildPlan(other.deps, path.join(other.root, 'skills/py')).blockers.join('\n')).toMatch(
-      /package with code/,
-    );
+    const runDir = path.join(kit.root, 'out');
+    const { plan } = compileBundle(kit.deps, path.join(kit.root, 'skills/py'), runDir);
+    expect(plan.blockers).toEqual([]);
+    expect(fs.readdirSync(path.join(runDir, 'py'))).not.toContain('scripts_src_demo_pkg.py');
   });
 
   it('rewrites relative and from-module imports and blocks unresolvable ones', () => {

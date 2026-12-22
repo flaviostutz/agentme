@@ -1,6 +1,6 @@
 ---
 skill: create-javascript-project
-skill-version: "1.4.0"
+skill-version: "1.5.0"
 ---
 
 ## Test Scenarios
@@ -17,7 +17,7 @@ skill-version: "1.4.0"
    version (default `24`).
 2. Phase 2 creates the root `Makefile` (delegating to `lib/` then `examples/`), `.mise.toml`, and
    `.gitignore` ignoring `node_modules/`, `dist/`, and `.cache/`.
-3. Phase 3 creates `lib/src/index.ts`, `lib/src/index.test.ts`, `lib/Makefile`, `lib/package.json`
+3. Phase 3 creates `lib/src/index.ts`, `lib/src/app/hello.test.ts`, `lib/Makefile`, `lib/package.json`
    (without `"type": "module"`), `lib/tsconfig.json`, `lib/jest.config.js`, and
    `lib/eslint.config.mjs` pointing `parserOptions.project` at `tsconfig.json`.
 4. Phase 4 creates `examples/Makefile` and `examples/usage-basic/` consuming the packed tarball

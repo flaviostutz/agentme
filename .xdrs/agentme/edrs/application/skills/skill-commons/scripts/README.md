@@ -7,6 +7,7 @@ Stdlib-only TypeScript shared by the skills that call external servers, per [age
 Flat `src/` (below the layering threshold of [agentme-edr-126](../../../126-pragmatic-hexagonal-architecture.md) rule 07):
 
 - `src/index.ts` - the only file dependents import
+- `src/help.ts` - `--help` / `-h` handling that prints a command's usage and examples to stdout
 - `src/throttle.ts` - per-host throttle, `--max-rps` parsing with an injected error factory
 - `src/rate-limit.ts` - `Retry-After` wait and single retry
 

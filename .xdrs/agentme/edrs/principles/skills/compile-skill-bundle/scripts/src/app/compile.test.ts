@@ -6,6 +6,7 @@ import { compileBundle } from './compile';
 import { revertEdits } from './edits';
 import { buildPlan } from './plan';
 import { type Kit, makeKit, skillMd, tsMonorepo } from './testkit_mock';
+import { verifyBundle } from './verify';
 
 const kits: Kit[] = [];
 const kitOf = (files: Record<string, string>): Kit => {
@@ -90,7 +91,7 @@ describe('compile a TypeScript skill with a skill dependency, a script library a
       'skills/dep/SKILL.md': skillMd(
         'dep',
         { 'deps-bin': 'jq>=1.6' },
-        '# Dep\n\n## Instructions\n\n### Pre-flight\n\n- `jq>=1.6`: installed as `jq`. Options: `brew install jq`.\n\n### Steps\n\nUses scripts/src/depcli.ts.\n',
+        '# Dep\n\n## Instructions\n\n### Pre-flight\n\n1. Check:\n   - `jq>=1.6`: installed as `jq`. Options: `brew install jq`.\n2. When a check fails, halt.\n\n### Steps\n\nUses scripts/src/depcli.ts.\n',
       ),
     });
     const merged = compileMain(embedded);
@@ -100,7 +101,28 @@ describe('compile a TypeScript skill with a skill dependency, a script library a
     expect(dep).not.toContain('deps-bin');
     expect(dep).toContain('Pre-flight');
     const main = fs.readFileSync(path.join(embedded.root, 'out/main/SKILL.md'), 'utf8');
-    expect(main).toContain('- `jq>=1.6`: installed as `jq`. Options: `brew install jq`.');
+    expect(main).toContain(
+      '- `jq>=1.6` (used by `dep`): installed as `jq`. Options: `brew install jq`.',
+    );
+    expect(main).not.toContain('Options: `brew install jq`. 2. When');
+    expect(main).toContain('only right before the first use');
+    expect(main.split('needed by this skill itself:')[1].split('\n\n')[0]).not.toContain('jq');
+  });
+
+  it('checks only the commands of the primary skill up front and verify accepts the Pre-flight', () => {
+    const lazy = kitOf({
+      ...tsMonorepo(),
+      'skills/dep/SKILL.md': skillMd(
+        'dep',
+        { 'deps-bin': 'jq>=1.6' },
+        '# Dep\n\n## Instructions\n\n### Pre-flight\n\n- `jq>=1.6`: installed as `jq`. Options: `brew install jq`.\n\n### Steps\n\nUses scripts/src/depcli.ts.\n',
+      ),
+    });
+    const skill = path.join(lazy.root, 'skills/main');
+    const runDir = path.join(lazy.root, 'out');
+    compileBundle(lazy.deps, skill, runDir);
+    const { checks } = verifyBundle(lazy.deps, skill, runDir, false);
+    expect(checks.find((check) => check.name === 'preflight')?.status).toBe('pass');
   });
 
   it('merges package.json dependencies, pins tsx and generates the lock file', () => {

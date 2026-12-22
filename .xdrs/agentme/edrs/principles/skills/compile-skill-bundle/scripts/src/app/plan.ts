@@ -28,6 +28,7 @@ import {
   type Exclusion,
   type ExternalRef,
   type FileKind,
+  type Pending,
   type Role,
   type SkillInfo,
   includeFile,
@@ -35,11 +36,13 @@ import {
   rel,
 } from './plan-context';
 import { processMarkdown } from './plan-md';
+import { processProse } from './plan-prose';
 import { processPython } from './plan-py';
 import { processTypescript } from './plan-ts';
 import type { Deps } from './ports';
 import {
   DEFAULT_DIRECTIONS,
+  type PreflightBinary,
   findPreflight,
   renderEmbeddedPreflight,
   renderPreflight,
@@ -231,6 +234,48 @@ const directionsFor = (
     }),
   );
 
+// Which skills run scripts of the bundle: the ones with files of their own or with deps-scripts entries.
+const scriptUsers = (
+  skills: readonly SkillInfo[],
+  included: readonly Pending[],
+  kind: FileKind,
+): ReadonlySet<SkillInfo> =>
+  new Set(
+    skills.filter(
+      (skill) =>
+        skill.scriptDeps.length > 0 ||
+        included.some((file) => file.ownerRoot === skill.dir && file.kind === kind),
+    ),
+  );
+
+// Splits each merged command by need: the primary skill's own commands are checked up front; a command only embedded skills need
+// carries their names, so the generated Pre-flight checks it right before their first use (agentme-edr-006 rule 08).
+const withUsers = (
+  skills: readonly SkillInfo[],
+  merged: readonly BinaryDep[],
+  layout: readonly { commands: readonly string[]; users: ReadonlySet<SkillInfo> }[],
+): readonly PreflightBinary[] =>
+  merged.map((dep) => {
+    const users = new Set([
+      ...skills.filter((skill) => skill.binaryDeps.some((item) => item.command === dep.command)),
+      ...layout
+        .filter((entry) => entry.commands.includes(dep.command))
+        .flatMap((entry) => [...entry.users]),
+    ]);
+    const embedded = [...users].filter((skill) => skill.role !== 'primary');
+    return users.size === 0 || embedded.length < users.size
+      ? dep
+      : { ...dep, usedBy: embedded.map((skill) => skill.name) };
+  });
+
+// Once every make target named in the skills is inlined, the bundle runs no make (nor the mise wrapper of its recipes).
+const withoutMake = (ctx: Ctx, merged: readonly BinaryDep[]): readonly BinaryDep[] => {
+  if (ctx.make.inlined === 0 || ctx.make.unresolved > 0) return merged;
+  return merged.filter(
+    (dep) => dep.command !== 'make' && !(ctx.make.usedMise && dep.command === 'mise'),
+  );
+};
+
 const listUnused = (ctx: Ctx, dirs: readonly string[]): Exclusion[] =>
   dirs.flatMap((dir) => {
     const owner = path.basename(dir);
@@ -389,6 +434,7 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
     blockers: [...found.blockers],
     warnings: [],
     external: [],
+    make: { inlined: 0, unresolved: 0, usedMise: false },
   };
   for (const skill of found.skills) {
     includeFile(ctx, path.join(skill.dir, SKILL_FILE), path.join(primaryDir, SKILL_FILE));
@@ -405,8 +451,9 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
   const included = [...ctx.pending.values()];
   const node = planNodeManifest(ctx, included);
   const typescript = node !== undefined;
+  processProse(ctx, typescript);
   const binaries = withLayoutBinaries(
-    mergeBinaryDeps(found.skills.map((skill) => skill.binaryDeps)),
+    withoutMake(ctx, mergeBinaryDeps(found.skills.map((skill) => skill.binaryDeps))),
     typescript,
     python !== undefined,
   );
@@ -418,6 +465,12 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
     ),
   ];
   const directions = directionsFor(found.skills, binaries);
+  const tsUsers = scriptUsers(found.skills, included, 'typescript');
+  const pyUsers = scriptUsers(found.skills, included, 'python');
+  const preflightBinaries = withUsers(found.skills, binaries, [
+    { commands: ['node', 'npm'], users: typescript ? tsUsers : new Set() },
+    { commands: ['uv'], users: python ? pyUsers : new Set() },
+  ]);
   const generated: Generated = {
     primary: (heading) =>
       binaries.length === 0
@@ -425,10 +478,11 @@ export const buildPlan = (deps: Deps, skillInput: string): Plan => {
         : renderPreflight({
             skillName: primary.name,
             sourcePath: rel(ctx, primaryDir),
-            binaries,
+            binaries: preflightBinaries,
             directions,
             typescript,
             python: python !== undefined,
+            primaryScripts: tsUsers.has(primary) || pyUsers.has(primary),
             heading,
           }),
   };

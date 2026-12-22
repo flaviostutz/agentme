@@ -1,6 +1,6 @@
 ---
 skill: analyse-cvs
-skill-version: "3.4.0"
+skill-version: "3.4.1"
 ---
 
 ## Test Scenarios

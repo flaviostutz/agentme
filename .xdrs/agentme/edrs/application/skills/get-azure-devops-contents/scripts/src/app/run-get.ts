@@ -1,3 +1,5 @@
+import { printHelpIfRequested } from '../shared/skill-commons';
+
 import { parseArgs, requireString } from './args';
 import { displayName, errorText, nn, runWebUrl, variablesOf } from './pipelines';
 import type { Deps } from './ports';
@@ -59,6 +61,15 @@ const repositoriesOf = (run: PipelineRun | null): unknown[] =>
 
 // Reads every version signal of a run: build number, tags, commit, resources, parameters, variables and artifacts.
 export const runRunGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'run-get --run-url "https://dev.azure.com/contoso/Widgets/_build/results?buildId=9001"',
+    )
+  )
+    return 0;
   const ref = parseRunUrl(requireString(parseArgs(argv), 'run-url', USAGE));
   const build = await restGet<Build>(deps.az, `${ref.apiBase}/build/builds/${ref.runId}`);
   const notes: string[] = [];

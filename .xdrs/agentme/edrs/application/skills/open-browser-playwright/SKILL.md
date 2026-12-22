@@ -9,8 +9,8 @@ description: >
   drives a browser.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-21
+  version: "1.6.0"
+  updated: 2026-12-22
   deps-scripts: "../skill-commons/scripts/src/index.ts"
   deps-res: "../../../principles/003-hitl-question-content.md, ../../128-browser-automation-foundation.md, ../../129-external-request-fair-use.md"
   deps-bin: "node>=22, npx, pnpm>=10"
@@ -176,7 +176,7 @@ await page.close();                     // close only pages you opened
 // never call browser.close()
 ```
 
-**Authentication errors** ([agentme-edr-128](../../128-browser-automation-foundation.md) rule 08): when an operation fails with an error that shows missing or expired authentication (401, 403, a redirect to a sign-in page, "unauthorized", "session expired"), first reload the tab (`playwright-cli -s=<session>-attach reload`, or `page.reload()`) so a possible SSO token is refreshed, wait for the page to settle, and retry the operation once. If it fails again, treat it as a sign-in problem (exit 10 flow with `wait`), never loop on reloads.
+**Authentication errors** ([agentme-edr-128](../../128-browser-automation-foundation.md) rule 08): when an operation fails with an error that shows missing or expired authentication (401, 403, a redirect to a sign-in page, "unauthorized", "session expired"), first reload the tab (`npx --package=@playwright/cli@latest playwright-cli -s=<session>-attach reload`, or `page.reload()`) so a possible SSO token is refreshed, wait for the page to settle, and retry the operation once. If it fails again, treat it as a sign-in problem (exit 10 flow with `wait`), never loop on reloads.
 
 If the endpoint stops answering, rerun Step 1 with the same session name and port, then attach again.
 

@@ -4,6 +4,8 @@ export type EditKind =
   | 'link'
   | 'link-to-text'
   | 'path-mention'
+  | 'makefile-inline'
+  | 'prose'
   | 'python-import'
   | 'entry-point'
   | 'preflight'

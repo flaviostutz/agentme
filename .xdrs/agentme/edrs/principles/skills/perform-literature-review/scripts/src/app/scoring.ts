@@ -1,7 +1,7 @@
 import { usageError } from '../shared/errors';
 
 import { inTextNarrative } from './apa';
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import {
   type AppraisalEntry,
   type Candidate,
@@ -194,6 +194,17 @@ const intFlag = (
 };
 
 export const runScore = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'score --run .tmp/perform-literature-review/my-topic/root',
+      'score --run .tmp/perform-literature-review/my-topic/root --top 30',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const run = requireRun(deps.files, requireString(parsed, 'run', USAGE));
   const today = deps.clock.today();

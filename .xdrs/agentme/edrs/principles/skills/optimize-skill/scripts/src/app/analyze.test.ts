@@ -67,6 +67,53 @@ describe('runAnalyze', () => {
     });
   });
 
+  it('reports scripts and references of a flat compiled bundle (integration)', async () => {
+    const reads = ['scripts_src_main.py', 'dep_references_extra.md'].map((f, i) =>
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          id: `r${i}`,
+          usage: {},
+          content: [
+            { type: 'tool_use', id: `r${i}`, name: 'Read', input: { file_path: `/sk/flat/${f}` } },
+          ],
+        },
+      }),
+    );
+    const w = world({
+      '/tmp/s.jsonl': [jsonl, ...reads].join('\n'),
+      '/sk/flat/SKILL.md': 'one two',
+      '/sk/flat/scripts_src_adapters_cli_run.ts': '',
+      '/sk/flat/scripts_src_main.py': '',
+      '/sk/flat/scripts_src_app_inner.ts': '',
+      '/sk/flat/scripts_src_shared_util.py': '',
+      '/sk/flat/dep_scripts_src_adapters_cli_fetch.ts': '',
+      '/sk/flat/dep_scripts_src_app_core.ts': '',
+      '/sk/flat/references_ref.md': '',
+      '/sk/flat/dep_references_extra.md': '',
+      '/sk/flat/assets_logo.png': '',
+      '/sk/flat/package.json': '',
+      '/sk/flat/bundling.json': '',
+      '/sk/flat/dep_SKILL.md': '',
+    });
+    await runAnalyze(['--file', '/tmp/s.jsonl', '--skill-dir', '/sk/flat'], w.deps);
+    const d = JSON.parse(w.stdout.join('')) as {
+      skill: {
+        scriptsUsed: string[];
+        scriptsUnused: string[];
+        referencesRead: string[];
+        referencesUnread: string[];
+      };
+    };
+    expect(d.skill.scriptsUsed).toEqual(['scripts_src_main.py']);
+    expect(d.skill.scriptsUnused).toEqual([
+      'scripts_src_adapters_cli_run.ts',
+      'dep_scripts_src_adapters_cli_fetch.ts',
+    ]);
+    expect(d.skill.referencesRead).toEqual(['dep_references_extra.md']);
+    expect(d.skill.referencesUnread).toEqual(['references_ref.md', 'assets_logo.png']);
+  });
+
   it('reads a neutral trace written by a throwaway adapter (integration)', async () => {
     const t = trace([turn(0, [call('Read')])], [{ name: 'x', turn: 0, via: 'skill-tool' }]);
     const w = world({ '/tmp/t.json': JSON.stringify(t) });
@@ -131,4 +178,20 @@ describe('runLintSkill', () => {
     const w = world({ '/sk/demo/SKILL.md': ok, '/sk/demo/SKILL.test.md': test });
     expect(await runLintSkill(['--skill-dir', '/sk/demo'], w.deps)).toBe(0);
   });
+});
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['analyze', runAnalyze, '--help'],
+    ['lint-skill', runLintSkill, '-h'],
+  ])(
+    '%s prints usage and examples to stdout and exits 0 without reading files',
+    async (name, run, flag) => {
+      const w = world({});
+      expect(await run([flag], w.deps)).toBe(0);
+      expect(w.stdout.join('')).toContain(`Usage: ${name} `);
+      expect(w.stdout.join('')).toContain(`Examples:\n  ${name} `);
+      expect(w.stderr).toEqual([]);
+    },
+  );
 });

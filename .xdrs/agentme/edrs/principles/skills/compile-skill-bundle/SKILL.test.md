@@ -1,6 +1,6 @@
 ---
 skill: compile-skill-bundle
-skill-version: "2.0.0"
+skill-version: "2.5.0"
 ---
 
 ## Test Scenarios
@@ -95,3 +95,54 @@ In silent mode the skill prints only the links and the `results-path:` line; the
 - [ ] In silent mode the skill prints only the three links and the `results-path:` line.
 - [ ] The follow-up answer reads `report.json` and does not run the script again.
 - [ ] The follow-up does not reprint the screen.
+
+### Scenario 6: A skill that tells to run a make target
+
+**Trigger / Input**
+
+"Compile `.xdrs/agentme/edrs/principles/skills/perform-literature-review`." Its dependency `get-openalex-contents` says to store a key with `make -C <skill-dir> setup-secrets`, and declares `make` and `mise` in `deps-bin`.
+
+**Expected Behaviour**
+
+The compiler writes the command of the `setup-secrets` recipe into the bundled text, so the bundle needs no `Makefile`, `make` or `mise`.
+
+**Assertions**
+
+- [ ] No `make` command and no `Makefile` remain in the bundle, and the Pre-flight and the merged `deps-bin` do not list `make` or `mise`.
+- [ ] The bundled text shows `bash -c '...'` with `npx -y cross-keychain@2.0.0 set get-openalex-contents api-key --password-stdin`, in code spans, with `|` escaped as `\|` in the table row.
+- [ ] The requirement "`make` and `mise` only for ..." is gone from the Requirements list.
+- [ ] `SKILL.md.diff` lists the replacements as `makefile-inline` edits and `verify` passes.
+
+### Scenario 7: A Python package whose `__init__.py` has code
+
+**Trigger / Input**
+
+"Compile `.xdrs/_local/bdrs/finance/skills/manage-investment-portfolio`." Its `app/reports/__init__.py` defines functions that `pm.py` imports with `from portfolio_manager.app import reports`.
+
+**Expected Behaviour**
+
+The compiler flattens the `__init__.py` into a module named after the package and rewrites the imports, instead of blocking.
+
+**Assertions**
+
+- [ ] The compile has no blockers and the bundle holds `scripts_src_portfolio_manager_app_reports.py`.
+- [ ] No other `__init__.py` file is in the bundle, and the imports of the package resolve to the flat module.
+- [ ] `bundling.json` lists the module under `py-modules` and `verify` passes.
+
+---
+
+### Scenario 8: Stale wording is rewritten
+
+**Trigger / Input**
+
+"Compile `.xdrs/agentme/edrs/application/skills/get-github-contents`." The source says the scripts are "declared in `deps-scripts`", cites "`pnpm` 10+" and runs `tsx scripts/src/adapters/cli/get-github-contents.ts` from an embedded skill.
+
+**Expected Behaviour**
+
+The compiler rewrites the prose that the bundling made untrue, per rule 14 of [agentme-edr-policy-006](../../006-flat-skill-bundling.md).
+
+**Assertions**
+
+- [ ] No bundled Markdown says "declared in `deps-scripts`" or "`pnpm` 10+" for a TypeScript bundle.
+- [ ] Every command that runs a bundled file with `tsx`, `node` or `python` starts its path with `<skill-dir>/`.
+- [ ] The version check of `go` in a generated Pre-flight uses `go version`.

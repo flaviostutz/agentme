@@ -1,6 +1,6 @@
 ---
 skill: get-azure-devops-contents
-skill-version: "1.7.0"
+skill-version: "1.8.0"
 ---
 
 ## Test Scenarios

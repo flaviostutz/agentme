@@ -22,17 +22,16 @@ const moduleName = (target: string): string => target.slice(0, target.length - '
 
 type Piece = { line: string };
 
-// Resolves a module file for bundling; a package marker is usable only when it is empty or a docstring.
+// An `__init__.py` with only a docstring or `pass` is a marker the flat bundle drops; one with code becomes a module.
+const hasCode = (ctx: Ctx, found: PyModule): boolean => {
+  const scan = scanPython(ctx.deps.run, found.file);
+  return 'error' in scan || !scan.trivial;
+};
+
+// Resolves a module file for bundling; the code of a package `__init__.py` becomes the module named after the package.
 const useModule = (ctx: Ctx, file: Pending, found: PyModule, where: string): string | undefined => {
-  if (found.isPackage) {
-    const scan = scanPython(ctx.deps.run, found.file);
-    if (!('error' in scan) && scan.trivial) return undefined;
-    ctx.blockers.push(
-      `${where}: ${rel(ctx, found.file)} is a package with code; flat bundles cannot run package __init__ modules`,
-    );
-    return undefined;
-  }
-  const included = includeFile(ctx, found.file, file.source);
+  if (found.isPackage && !hasCode(ctx, found)) return undefined;
+  const included = includeFile(ctx, found.file, file.source, found.isPackage);
   if (!included) {
     ctx.blockers.push(`${where}: import points to an excluded file ${rel(ctx, found.file)}`);
     return undefined;
@@ -42,21 +41,6 @@ const useModule = (ctx: Ctx, file: Pending, found: PyModule, where: string): str
 
 const aliasText = (alias: PyAlias): string =>
   alias.asname ? `${alias.name} as ${alias.asname}` : alias.name;
-
-// Importing a.b.c runs the __init__ of a and a.b; the flat bundle drops package files, so they must be empty.
-const guardPackages = (
-  ctx: Ctx,
-  file: Pending,
-  bases: readonly string[],
-  dotted: string,
-  where: string,
-): void => {
-  const parts = dotted.split('.').filter(Boolean);
-  for (let end = 1; end <= parts.length; end += 1) {
-    const pkg = resolvePyModule(ctx.deps.fs, bases, parts.slice(0, end).join('.'));
-    if (pkg?.isPackage) useModule(ctx, file, pkg, where);
-  }
-};
 
 const rewriteImport = (
   ctx: Ctx,
@@ -68,7 +52,6 @@ const rewriteImport = (
   const results = node.names.map((alias): Piece & { changed: boolean } => {
     const found = resolvePyModule(ctx.deps.fs, roots, alias.name);
     if (!found) return { line: `import ${aliasText(alias)}`, changed: false };
-    guardPackages(ctx, file, roots, alias.name, where);
     const flat = useModule(ctx, file, found, where);
     if (flat === undefined) return { line: `import ${aliasText(alias)}`, changed: false };
     if (!alias.asname && alias.name.includes('.')) {
@@ -81,12 +64,21 @@ const rewriteImport = (
   return results.some((piece) => piece.changed) ? results : undefined;
 };
 
-const emptyPackageBlocker = (ctx: Ctx, found: PyModule, name: string, where: string): string => {
-  const scan = scanPython(ctx.deps.run, found.file);
-  const trivial = !('error' in scan) && scan.trivial;
-  return trivial
-    ? `${where}: ${name} is not a module of the empty package ${rel(ctx, found.file)}`
-    : `${where}: ${rel(ctx, found.file)} is a package with code; flat bundles cannot run package __init__ modules`;
+// The `__init__` of a package is bundled only when a name comes from its own code; the lookup runs at most once.
+const lazyInit = (
+  ctx: Ctx,
+  file: Pending,
+  found: PyModule,
+  where: string,
+): (() => string | undefined) => {
+  const state: { done: boolean; flat?: string } = { done: false };
+  return () => {
+    if (!state.done) {
+      state.done = true;
+      state.flat = hasCode(ctx, found) ? useModule(ctx, file, found, where) : undefined;
+    }
+    return state.flat;
+  };
 };
 
 const rewriteFrom = (
@@ -107,26 +99,28 @@ const rewriteFrom = (
     return undefined;
   }
   const moduleFlat = found.isPackage ? undefined : useModule(ctx, file, found, where);
-  guardPackages(ctx, file, bases, dotted, where);
+  const initFlat = lazyInit(ctx, file, found, where);
   const symbols: string[] = [];
   const modules: string[] = [];
-  for (const alias of node.names) {
-    const sub =
-      alias.name === '*'
-        ? undefined
-        : resolvePyModule(ctx.deps.fs, bases, [dotted, alias.name].filter(Boolean).join('.'));
+  const classify = (alias: PyAlias): void => {
+    const subName = [dotted, alias.name].filter(Boolean).join('.');
+    const sub = alias.name === '*' ? undefined : resolvePyModule(ctx.deps.fs, bases, subName);
     const subFlat = sub ? useModule(ctx, file, sub, where) : undefined;
     if (subFlat !== undefined) {
       modules.push(`import ${subFlat} as ${alias.asname ?? alias.name}`);
-    } else if (moduleFlat !== undefined) {
+    } else if (moduleFlat !== undefined || (found.isPackage && initFlat() !== undefined)) {
       symbols.push(aliasText(alias));
     } else if (found.isPackage && !sub) {
-      ctx.blockers.push(emptyPackageBlocker(ctx, found, alias.name, where));
+      ctx.blockers.push(
+        `${where}: ${alias.name} is not a module of the empty package ${rel(ctx, found.file)}`,
+      );
     }
-  }
+  };
+  for (const alias of node.names) classify(alias);
+  const source = moduleFlat ?? initFlat();
   const head =
-    symbols.length > 0 && moduleFlat !== undefined
-      ? [{ line: `from ${moduleFlat} import ${symbols.join(', ')}` }]
+    symbols.length > 0 && source !== undefined
+      ? [{ line: `from ${source} import ${symbols.join(', ')}` }]
       : [];
   return [...head, ...modules.map((line) => ({ line }))];
 };

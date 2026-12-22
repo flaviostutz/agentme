@@ -1,3 +1,5 @@
+import { printHelpIfRequested } from '../shared/skill-commons';
+
 import { parseArgs, requireString } from './args';
 import { displayName, readTimeline, runWebUrl, stageNameOf } from './pipelines';
 import type { Deps } from './ports';
@@ -26,6 +28,15 @@ type Approval = {
 
 // Lists the approvals and other checks that gate the stages of a run, found through the run timeline.
 export const runRunApprovalsList = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'run-approvals-list --run-url "https://dev.azure.com/contoso/Widgets/_build/results?buildId=9001"',
+    )
+  )
+    return 0;
   const ref = parseRunUrl(requireString(parseArgs(argv), 'run-url', USAGE));
   const records = await readTimeline(deps.az, ref, ref.runId);
   const byId = new Map(records.map((record) => [record.id, record]));

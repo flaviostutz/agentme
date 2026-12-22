@@ -1,6 +1,6 @@
 ---
 skill: get-web-contents
-skill-version: "1.4.0"
+skill-version: "1.5.0"
 ---
 
 ## Test Scenarios

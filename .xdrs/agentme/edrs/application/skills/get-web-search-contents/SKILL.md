@@ -10,8 +10,8 @@ description: >
   engine's AI summary; use get-web-contents to read the pages found.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-21
+  version: "1.4.0"
+  updated: 2026-12-22
   cdp-port: "9231"
   deps-skills: "../open-browser-playwright/SKILL.md, ../get-web-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
@@ -211,7 +211,7 @@ Navigations follow [agentme-edr-129](../../129-external-request-fair-use.md): at
   **Fix:** stop; wait or use DuckDuckGo. Never solve or bypass it.
 - **Symptom:** no inline Google AI Overview and no Duck.ai chat in the output.
   **Cause:** both are out of scope for this version (Duck.ai fails with a generic error, the Overview selectors are unverified).
-  **Fix:** see the deferred items in `TODO.md`.
+  **Fix:** none yet; plain results are the supported output, so continue without them.
 - **Symptom:** results differ from what the person sees in their own browser.
   **Cause:** region, language, profile and personalization change the ranking.
   **Fix:** pass `--lang` and `--region`.

@@ -369,11 +369,13 @@ describe('update-section', () => {
     expect(stderr).toMatch(/missing an "id:" line/);
   });
 
-  it('prints usage and exits 0 for --help', () => {
+  it.each(['--help', '-h'])('prints usage with examples to stdout and exits 0 for %s', (flag) => {
     const w = world(null);
-    const { status, stderr } = w.run(['--help']);
+    const { status, stdout, stderr } = w.run([flag]);
     expect(status).toBe(0);
-    expect(stderr).toMatch(/Usage:/);
+    expect(stdout).toMatch(/^Usage:/);
+    expect(stdout).toMatch(/Examples:\n {2}update-section\.ts list /);
+    expect(stderr).toBe('');
   });
 
   it('prints usage and exits 1 when no command is given', () => {
