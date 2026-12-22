@@ -21,6 +21,7 @@ The skill runs `candidates` with both files, grounds the top clusters in the XDR
 - [ ] One `actions.json` holds one action closing findings of both producers, and every pending finding is in exactly one action.
 - [ ] Every action has the `severity` of its most severe finding and an `urgency` computed from severity and target date; the skill sets neither.
 - [ ] The resolved finding is not planned and is shown as no longer pending.
+- [ ] Asked to detail a specific group, colour or number, the skill details those instead of the top 3, without asking first.
 - [ ] Only the top 3 clusters are researched and detailed; the other findings are listed as `[NEEDS REFINING]` rows, not dropped and not researched.
 - [ ] The answer starts with `chat.md` unchanged (the `# Plan of actions` heading, the executive summary, the summary table and one table per group), with the links at the top and the bottom and `results-path:` as the last line.
 - [ ] In the tables each action name links to its section in `actions.md` and the Findings column holds only colour-and-number links such as `[🔴1](url)`.

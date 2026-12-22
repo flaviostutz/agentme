@@ -1,6 +1,6 @@
 # Phase 2: Ground
 
-Goal: for each cluster to detail, find in the XDRS how the problem is solved, so every action names its source. Never invent a value, contact, channel, URL or guide.
+Goal: for each cluster to detail, find in the XDRS how the problem is solved, so every action names its source. Never invent a value, contact, channel, URL or guide. Ground only the clusters in scope of the detail (phase 3, step 3: the top `detail_top`, or what the user asked for); never the listed-only ones.
 
 ## Sources, in order
 

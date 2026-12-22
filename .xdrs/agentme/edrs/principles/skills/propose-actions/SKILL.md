@@ -102,7 +102,7 @@ Run the commands from `<skill-dir>/scripts` as `npx -y tsx@4.23.15 src/adapters/
 The shape of an action is in [analysis-schema.md](references/analysis-schema.md).
 
 1. Run phase 1. Exit 2 halts the run with the printed reason. Exit 3 prints the questions: ask them once per producer (<100 words per question), then run again with the answers as `--assume` flags.
-2. Run phase 2 for the clusters to detail, only the top 3 (`detail_top`) in the first pass so that no tokens are spent on the rest, then phase 3 for them; upsert in batches. A rejected batch saves nothing: fix the listed reasons and send it again.
+2. Run phase 2 for the clusters to detail, only the top 3 (`detail_top`) in the first pass, or the count or criterion the user already gave, so that no tokens are spent on the rest (they are not investigated, grounded or written, only listed with their findings), then phase 3 for them; upsert in batches. A rejected batch saves nothing: fix the listed reasons and send it again.
 3. Run phase 4. Fix the plan until `check` exits 0.
 4. Run phase 5 with `--placeholders` (the other findings are listed as `[NEEDS REFINING]` rows), print `chat.md` unchanged, ask the closing question about detailing more and end with the `results-path:` line. To detail more actions, continue in the same run folder with `refine` as described in phase 5; never run `candidates` again for it.
 
