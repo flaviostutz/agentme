@@ -28,10 +28,12 @@ export type Finding = StandardRecord & {
   severity?: Severity;
   state?: string;
   target_date?: string;
+  target_source?: string;
+  target_link?: string;
   resource?: string;
   description?: string;
   support_group?: string;
-  members?: { key: string; title: string }[];
+  members?: { key: string; title: string; url?: string }[];
   details?: string;
   assumed?: string[];
 };
@@ -39,10 +41,17 @@ export type Finding = StandardRecord & {
 export type Action = StandardRecord & {
   support_group?: string;
   executive_summary?: string;
+  details?: string;
   kind?: string;
   findings: FindingRef[];
   description?: string;
-  affected_elements?: { element: string; where?: string; change?: string; source?: string }[];
+  affected_elements?: {
+    element: string;
+    where?: string;
+    findings?: string[];
+    change?: string;
+    source?: string;
+  }[];
   how_to_guides?: { label: string; url: string; use?: string }[];
   how_to_test?: string;
   grounding?: { level: 'grounded' | 'partial' | 'needs_research'; reasoning?: string };
@@ -57,6 +66,8 @@ export type Action = StandardRecord & {
   effort_confidence?: 'low' | 'medium' | 'high';
   depends_on?: string[];
   depends_reason?: string;
+  unblocks?: string[];
+  raised_from?: string;
   related?: string[];
   severity?: Severity;
   urgency?: Urgency;

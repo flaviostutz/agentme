@@ -1,4 +1,4 @@
-import { action, finding, findingsFile } from './standard-fixtures_mock';
+import { finding, findingsFile } from './standard-fixtures_mock';
 import { defaultUrgencyRules } from './config';
 import {
   applyAssumptions,
@@ -6,7 +6,6 @@ import {
   isPending,
   missingValues,
   mostUrgent,
-  orderActions,
   producerConflicts,
   urgencyOf,
 } from './standard-rules';
@@ -108,26 +107,5 @@ describe('producerConflicts', () => {
     ]);
     expect(issues).toHaveLength(1);
     expect(issues[0].message).toContain('producer-a');
-  });
-});
-
-describe('orderActions', () => {
-  it('orders by urgency, then findings, then date, keeping dependencies first', () => {
-    const ordered = orderActions([
-      action('later-1', ['f1']),
-      action('now-1', ['f2'], { urgency: 'now', depends_on: ['later-1'] }),
-      action('then-2', ['f3', 'f4'], { urgency: 'then' }),
-      action('then-1', ['f5'], { urgency: 'then', target: { date: '2026-05-02' } }),
-    ]);
-    expect(ordered.map((item) => item.key)).toEqual(['then-2', 'then-1', 'later-1', 'now-1']);
-  });
-
-  it('puts the more severe action first when the urgency is the same (acceptance)', () => {
-    const ordered = orderActions([
-      action('low-big', ['f1', 'f2', 'f3'], { urgency: 'then', severity: 'low' }),
-      action('high-small', ['f4'], { urgency: 'then', severity: 'high' }),
-      action('none', ['f5'], { urgency: 'then' }),
-    ]);
-    expect(ordered.map((item) => item.key)).toEqual(['high-small', 'none', 'low-big']);
   });
 });

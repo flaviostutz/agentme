@@ -1,9 +1,8 @@
 // Rules of agentme-edr-policy-021 used by this skill: pending findings, urgency from severity and
-// target date, assumed values, ordering and the one-file-per-producer check.
+// target date, assumed values and the one-file-per-producer check.
 import { DEFAULT_SEVERITY, DEFAULT_STATUS, PENDING_STATUSES } from '../shared/constants';
 import { VOCABULARY } from '../shared/skill-commons';
 import type {
-  Action,
   Finding,
   FindingsFile,
   Severity,
@@ -141,36 +140,4 @@ export const producerConflicts = (
       file: paths.join(', '),
       message: `two findings files of the producer ${producer}: ask which one to use`,
     }));
-};
-
-const dueDay = (action: Action): number => {
-  const date = action.target?.date;
-  return date === undefined ? Number.POSITIVE_INFINITY : dayOf(date);
-};
-
-// Most urgent first, then the most severe, then more findings, then the nearest date; every action stays after the
-// actions it depends on.
-export const orderActions = (actions: readonly Action[]): Action[] => {
-  const sorted = [...actions].sort(
-    (a, b) =>
-      URGENCY_RANK[a.urgency ?? 'later'] - URGENCY_RANK[b.urgency ?? 'later'] ||
-      SEVERITY_RANK[asSeverity(a.severity)] - SEVERITY_RANK[asSeverity(b.severity)] ||
-      b.findings.length - a.findings.length ||
-      dueDay(a) - dueDay(b) ||
-      a.key.localeCompare(b.key),
-  );
-  const keys = new Set(sorted.map((action) => action.key));
-  const place = (done: Action[], rest: Action[]): Action[] => {
-    if (rest.length === 0) return done;
-    const doneKeys = new Set(done.map((action) => action.key));
-    const next =
-      rest.find((action) =>
-        (action.depends_on ?? []).every((dep) => doneKeys.has(dep) || !keys.has(dep)),
-      ) ?? rest[0];
-    return place(
-      [...done, next],
-      rest.filter((action) => action !== next),
-    );
-  };
-  return place([], sorted);
 };

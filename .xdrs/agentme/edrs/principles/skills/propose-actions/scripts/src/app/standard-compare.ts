@@ -2,6 +2,8 @@
 // a previous one by the overlap of the findings it closes and keeps the previous key.
 import type { Action } from '../shared/skill-commons';
 
+import { isPlaceholder } from './plan';
+
 export const MIN_OVERLAP = 0.5;
 
 export type Comparison = {
@@ -21,6 +23,12 @@ const overlap = (a: Action, b: Action): number => {
   return shared / Math.max(left.size, right.size, 1);
 };
 
+// Identifies the run in the changelog entries: "date (run): text".
+export type Stamp = { date: string; run: string };
+
+const entryOf = (stamp: Stamp | undefined, text: string): string =>
+  stamp === undefined ? text : `${stamp.date} (${stamp.run}): ${text}`;
+
 const TRACKED: { name: string; read: (action: Action) => string }[] = [
   { name: 'title', read: (action) => action.title },
   { name: 'support_group', read: (action) => action.support_group ?? '-' },
@@ -29,6 +37,10 @@ const TRACKED: { name: string; read: (action: Action) => string }[] = [
   { name: 'effort_days', read: (action) => String(action.effort_days ?? '-') },
   { name: 'target date', read: (action) => action.target?.date ?? '-' },
   { name: 'description', read: (action) => action.description ?? '-' },
+  {
+    name: 'dependencies',
+    read: (action) => [...(action.depends_on ?? [])].sort().join(', '),
+  },
   {
     name: 'findings',
     read: (action) => [...findingKeys(action)].sort().join(', '),
@@ -40,7 +52,7 @@ const changesOf = (previous: Action, current: Action): string[] =>
     const before = read(previous);
     const after = read(current);
     if (before === after) return [];
-    return name === 'description' || name === 'title'
+    return name === 'description' || name === 'title' || name === 'dependencies'
       ? [`${name} changed`]
       : [`${name}: ${before} -> ${after}`];
   });
@@ -52,7 +64,10 @@ const bestPairs = (previous: readonly Action[], current: readonly Action[]): Pai
     previous.map((before, p) => ({
       current: c,
       previous: p,
-      score: overlap(before, action) + (before.title === action.title ? 0.01 : 0),
+      score:
+        before.key === action.key
+          ? 2
+          : overlap(before, action) + (before.title === action.title ? 0.01 : 0),
     })),
   );
   const taken = { current: new Set<number>(), previous: new Set<number>() };
@@ -73,9 +88,11 @@ const uniqueKey = (key: string, used: Set<string>): string => {
   return next(2);
 };
 
+// The previous changelog is carried forward, newest entry first.
 export const compareActions = (
   previous: readonly Action[],
   current: readonly Action[],
+  stamp?: Stamp,
 ): Comparison => {
   const pairs = bestPairs(previous, current);
   const matchOf = new Map(pairs.map((pair) => [pair.current, pair.previous]));
@@ -100,13 +117,35 @@ export const compareActions = (
       key: keys[index],
       ...(action.depends_on === undefined ? {} : { depends_on: rename(action.depends_on) }),
       ...(action.related === undefined ? {} : { related: rename(action.related) }),
+      ...(action.unblocks === undefined ? {} : { unblocks: rename(action.unblocks) }),
+      ...(action.raised_from === undefined
+        ? {}
+        : { raised_from: remap.get(action.raised_from) ?? action.raised_from }),
     };
-    if (matched === undefined) return { ...base, change: 'new' as const };
-    const changes = changesOf(previous[matched], action);
+    const created = { changelog: [entryOf(stamp, 'created')] };
+    // A placeholder is listed only in the full plan, so it is never "new".
+    if (matched === undefined)
+      return isPlaceholder(action)
+        ? { ...base, ...created }
+        : { ...base, change: 'new' as const, ...created };
+    const before = previous[matched];
+    const changes = changesOf(before, base);
+    const carried = before.changelog ?? [];
     return changes.length === 0
-      ? { ...base, change: 'unchanged' as const }
-      : { ...base, change: 'changed' as const, changelog: changes };
+      ? {
+          ...base,
+          change: 'unchanged' as const,
+          ...(carried.length === 0 ? {} : { changelog: carried }),
+        }
+      : {
+          ...base,
+          change: 'changed' as const,
+          changelog: [entryOf(stamp, changes.join('; ')), ...carried],
+        };
   });
   const matchedPrevious = new Set(pairs.map((pair) => pair.previous));
-  return { actions, resolved: previous.filter((_, index) => !matchedPrevious.has(index)) };
+  return {
+    actions,
+    resolved: previous.filter((item, index) => !matchedPrevious.has(index) && !isPlaceholder(item)),
+  };
 };

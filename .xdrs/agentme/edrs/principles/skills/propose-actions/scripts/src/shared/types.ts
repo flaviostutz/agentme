@@ -17,6 +17,12 @@ export type Config = {
   word_caps: Record<WordCapName, number>;
   sensitive_types: string[];
   how_to_sources: string[];
+  // Group of the actions without a support group.
+  fallback_group: string;
+  // Notice shown under the title of chat.md and actions.md.
+  disclaimer: string;
+  // Placeholders of one cluster are split when their target dates are further apart than this.
+  placeholder_spread_days: number;
 };
 
 export type CandidateFinding = {
@@ -32,6 +38,11 @@ export type CandidateFinding = {
   type?: string;
   resource?: string;
   target_date?: string;
+  target_source?: string;
+  target_link?: string;
+  number?: string | number;
+  state?: string;
+  members?: { key: string; title: string; url?: string }[];
   url?: string;
   system?: string;
   description?: string;

@@ -1,8 +1,11 @@
 import {
   DEFAULT_CLUSTER_BY,
   DEFAULT_DETAIL_TOP,
+  DEFAULT_DISCLAIMER,
+  DEFAULT_FALLBACK_GROUP,
   DEFAULT_HIGH_NOW_DAYS,
   DEFAULT_MAX_ROWS,
+  DEFAULT_SPREAD_DAYS,
   DEFAULT_URGENCY_DAYS,
   DEFAULT_WORD_CAPS,
   HIGH_SEVERITIES,
@@ -40,6 +43,9 @@ export const defaultConfig = (): Config => ({
   word_caps: { ...DEFAULT_WORD_CAPS },
   sensitive_types: [],
   how_to_sources: [],
+  fallback_group: DEFAULT_FALLBACK_GROUP,
+  disclaimer: DEFAULT_DISCLAIMER,
+  placeholder_spread_days: DEFAULT_SPREAD_DAYS,
 });
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -47,6 +53,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const textList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim() !== '');
+
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim() !== '';
 
 const wholeNumber = (value: unknown, min: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min;
@@ -135,6 +144,9 @@ const KEYS = [
   'word_caps',
   'sensitive_types',
   'how_to_sources',
+  'fallback_group',
+  'disclaimer',
+  'placeholder_spread_days',
 ];
 
 // Validates the optional --config file; an unknown key or a wrong type exits with code 2 (rule 12
@@ -173,5 +185,10 @@ export const parseConfig = (raw: unknown, source: string): Config => {
     word_caps: raw.word_caps === undefined ? base.word_caps : wordCapsOf(raw.word_caps, source),
     sensitive_types: pick('sensitive_types', textList, 'a list of finding types') ?? [],
     how_to_sources: pick('how_to_sources', textList, 'a list of places to search') ?? [],
+    fallback_group: pick('fallback_group', isText, 'a non-empty text') ?? base.fallback_group,
+    disclaimer: pick('disclaimer', isText, 'a non-empty text') ?? base.disclaimer,
+    placeholder_spread_days:
+      pick('placeholder_spread_days', (v): v is number => wholeNumber(v, 1), 'an integer >= 1') ??
+      base.placeholder_spread_days,
   };
 };

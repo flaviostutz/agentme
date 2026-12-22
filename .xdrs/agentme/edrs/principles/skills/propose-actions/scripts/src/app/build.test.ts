@@ -56,8 +56,8 @@ describe('build', () => {
     const { records } = plan(world);
     expect(records.map((record) => record.key)).toEqual([
       'harden-payments-tls',
-      'placeholder-security-compliance-access-control',
       'clean-checkout-flag',
+      'placeholder-security-compliance-access-control',
     ]);
     expect(records[0]).toMatchObject({
       severity: 'high',
@@ -65,29 +65,42 @@ describe('build', () => {
       target: { date: '2026-05-04', days: 0 },
       support_group: 'Platform',
     });
-    expect(records[1]).toMatchObject({
+    expect(records[2]).toMatchObject({
       kind: 'research',
       doubts: ['not detailed'],
       severity: 'medium',
       urgency: 'later',
     });
-    expect(records[2].assumed).toContain('target_date');
-    expect(result.out).toContain('**Summary.** One plan for two producers.');
-    expect(result.out).toContain('1 action(s) are only listed, not detailed');
-    expect(result.out.startsWith('Files: [chat.md](/w/.tmp/propose-actions/run1/chat.md)')).toBe(
-      true,
-    );
+    expect(records[1].assumed).toContain('target_date');
+    expect(result.out).toContain('## Executive summary\n\nOne plan for two producers.');
+    expect(result.out).toMatch(/\*\*Research: .*\*\* \| .*\[NEEDS REFINING\]/);
+    expect(result.err).toContain('PRESENT NOW');
+    expect(
+      result.out.startsWith('Full results: [chat.md](/w/.tmp/propose-actions/run1/chat.md)'),
+    ).toBe(true);
     expect(result.out.trimEnd().endsWith(`results-path: ${RUN}/`)).toBe(true);
     expect(world.text(`${RUN}/chat.md`)).toBe(result.out.replace(`results-path: ${RUN}/\n`, ''));
-    expect(world.text(`${RUN}/actions.md`)).toContain('# Actions by propose-actions');
+    expect(world.text(`${RUN}/actions.md`)).toContain('# Plan of actions');
     expect(plan(world).warnings.join('\n')).toContain('1 finding(s) are resolved or closed');
   });
 
   it('keeps the chat to the row cap', async () => {
     const world = await ready();
     const result = await build(world, ['--placeholders', '--max-rows', '1']);
-    expect(result.out).toContain('2 more in actions.md');
+    expect(result.out).toContain('## Not shown (chat.md lists the first 1 actions)');
+    expect(result.out).toContain('2 more actions');
+    const alias = await build(world, ['--placeholders', '--max-actions', '2']);
+    expect(alias.out).toContain('1 more action');
     expect((await build(world, ['--max-rows', '0'])).code).toBe(2);
+  });
+
+  it('shows one group with --group and rejects an unknown group', async () => {
+    const world = await ready([tls, flag, review]);
+    const result = await build(world, ['--group', 'Platform']);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('## Platform');
+    expect(result.out).not.toContain('## Web');
+    expect((await build(world, ['--group', 'Nowhere'])).code).toBe(2);
   });
 
   it('rejects an analysis that no longer matches the candidates', async () => {
@@ -114,7 +127,11 @@ describe('build', () => {
   });
 
   it('orders an action after the one it depends on', async () => {
-    const world = await ready([{ ...tls, depends_on: ['clean-checkout-flag'] }, flag, review]);
+    const world = await ready([
+      { ...tls, depends_on: ['clean-checkout-flag'] },
+      { ...flag, support_group: 'Platform' },
+      review,
+    ]);
     expect((await build(world)).code).toBe(0);
     const keys = plan(world).records.map((record) => record.key);
     expect(keys.indexOf('clean-checkout-flag')).toBeLessThan(keys.indexOf('harden-payments-tls'));
@@ -139,7 +156,10 @@ describe('build', () => {
       expect(result.code).toBe(0);
       const { records } = plan(world, `${RUNS}/run2`);
       const changed = records.find((record) => record.key === 'harden-payments-tls');
-      expect(changed).toMatchObject({ change: 'changed', changelog: ['effort_days: 2 -> 3'] });
+      expect(changed).toMatchObject({
+        change: 'changed',
+        changelog: ['2026-05-04 (run2): effort_days: 2 -> 3'],
+      });
       expect(records.filter((record) => record.change === 'unchanged')).toHaveLength(2);
     });
 
@@ -165,6 +185,25 @@ describe('build', () => {
         '1 action(s) of the previous plan have no counterpart',
       );
       expect(world.text(`${RUNS}/run3/actions.md`)).toContain('No longer pending');
+    });
+
+    it('shows only what changed in delta mode, and needs a previous plan', async () => {
+      const world = await ready([tls, flag, review]);
+      expect((await build(world, ['--mode', 'delta'])).code).toBe(2);
+      await build(world);
+      await exec(world, runCandidates, [...DIRS, '--run-name', 'run2', '--assume-defaults']);
+      await save(world, { actions: [tls, flag, review] }, `${RUNS}/run2`);
+      const result = await exec(world, runBuild, [
+        '--out-dir',
+        `${RUNS}/run2`,
+        '--compare',
+        `${RUN}/actions.json`,
+        '--mode',
+        'delta',
+      ]);
+      expect(result.code).toBe(0);
+      expect(result.out).toContain('Only new and changed actions are shown.');
+      expect(result.out).not.toContain('**[Disable TLS 1.0');
     });
 
     it('warns instead of halting when the previous plan cannot be read, and fails when it is missing', async () => {
@@ -245,7 +284,7 @@ describe('refine', () => {
   it('prepares the context and an empty action for a listed-only action, and the round trip closes it', async () => {
     const world = await ready();
     await build(world, ['--placeholders']);
-    const result = await refine(world, ['--rows', '2']);
+    const result = await refine(world, ['--rows', '3']);
     expect(result.code).toBe(0);
     expect(result.out).toContain('refine: 1 action(s) prepared');
     const base = `${RUN}/.work/refine/security-compliance-access-control`;

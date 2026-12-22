@@ -8,8 +8,8 @@ description: >
   findings of several scans into one plan, or to refine the top actions of an earlier plan.
 metadata:
   author: flaviostutz
-  version: "1.1.0"
-  updated: 2026-12-22
+  version: "1.2.0"
+  updated: 2026-12-23
   deps-scripts: "../../../application/skills/skill-commons/scripts/src/index.ts"
   deps-res: "../../021-findings-and-actions-standard.md, ../../020-skill-chat-and-report-output.md, ../../003-hitl-question-content.md"
   deps-bin: "node>=22, npx, pnpm>=10"
@@ -26,7 +26,8 @@ Reads `findings.json` files, plans every open or in-progress finding into exactl
 
 #### Optional
 - `--config <file>` JSON with the settings below
-- A previous `actions.json` or run folder, to write the changelog
+- A previous `actions.json` or run folder, to write the changelog and to show only the differences (`--mode delta`)
+- A support group (`--group`) to show only that group in the screen
 - Answers for missing severity, status or target date, per producer
 - The XDRS roots and scope indexes to search for how-to guides
 
@@ -34,8 +35,8 @@ Reads `findings.json` files, plans every open or in-progress finding into exactl
 
 #### Contents
 - `actions.json`: the plan, source of truth (agentme-edr-021)
-- `chat.md`: the screen, printed unchanged (<3000 words)
-- `actions.md`: the full detail, uncapped: full detail
+- `chat.md`: the screen, printed unchanged (<3000 words), with linked action names and finding links
+- `actions.md`: the full detail, uncapped: the tables, then every action with its analysis
 - Executive summary of the plan (<79 words) and of each action (<49 words)
 - Action description (<200 words), affected elements (<300 words), how-to guides (<150 words)
 
@@ -52,6 +53,7 @@ Reads `findings.json` files, plans every open or in-progress finding into exactl
 ### User Interaction
 - One question per producer about missing severity, status or target date, with proposed defaults
 - One confirmation before a previous plan found on disk is used for the changelog
+- One closing question (≤40 words) on detailing more: 3, 5, 10, all or stop (recommend 3)
 
 ### Runtime Requirements
 - `node`, `npx` and `pnpm` as in `deps-bin`; scripts run with `npx -y tsx@4.23.15`
@@ -81,6 +83,8 @@ Follow [agentme-edr-020](../../020-skill-chat-and-report-output.md) and the work
 - `.work/` inside the run folder holds the intermediate files (`candidates.json`, `config.json`, `analysis.json`, `refine/`). Write nothing else by hand; throwaway files go in the OS temp dir and are deleted at the end.
 - The final files are `actions.json`, `chat.md` and `actions.md`. After every run that builds a plan, print `chat.md` unchanged (links at the top and the bottom, absolute paths), never regenerate or summarize it, even when the user asked something specific: print it, then answer. When a request needs no new run, answer without printing it again unless asked.
 - Silent mode applies only when the user or an invoking skill explicitly asks for it in that activation: print only the links and the `results-path:` line.
+- Presentation contract (mandatory, every activation): the final answer MUST start with the full `chat.md`, the stdout of `build` before `results-path:`, unchanged, even when the user asked only a question or only to "propose actions". Opening the file with a tool does not count; the text must be in the answer. `build` prints `PRESENT NOW` on stderr as a reminder. Never build another table, summary, ranking or order of the plan. Before sending, check that the answer has the `# Plan of actions` heading and the table of every group; when it does not, paste `chat.md` first. Then answer any other question, say that the plan is a proposal and that `actions.md` holds the detail of every action.
+- Embedded in another skill (a producer runs this skill after its own findings step): the findings screen of the producer is not shown, only the plan. The producer exposes `--embedded` for that; pass it on and show the plan only.
 - End the final message with `results-path: <run-dir>/`, also on halt or failure once the folder exists.
 
 ### Phases
@@ -98,9 +102,9 @@ Run the commands from `<skill-dir>/scripts` as `npx -y tsx@4.23.15 src/adapters/
 The shape of an action is in [analysis-schema.md](references/analysis-schema.md).
 
 1. Run phase 1. Exit 2 halts the run with the printed reason. Exit 3 prints the questions: ask them once per producer (<100 words per question), then run again with the answers as `--assume` flags.
-2. Run phase 2 for the clusters to detail, the top 3 by default, then phase 3 for them; upsert in batches. A rejected batch saves nothing: fix the listed reasons and send it again.
+2. Run phase 2 for the clusters to detail, only the top 3 (`detail_top`) in the first pass so that no tokens are spent on the rest, then phase 3 for them; upsert in batches. A rejected batch saves nothing: fix the listed reasons and send it again.
 3. Run phase 4. Fix the plan until `check` exits 0.
-4. Run phase 5, print `chat.md` unchanged and end with the `results-path:` line. To detail more actions later, run `refine` as described in phase 5.
+4. Run phase 5 with `--placeholders` (the other findings are listed as `[NEEDS REFINING]` rows), print `chat.md` unchanged, ask the closing question about detailing more and end with the `results-path:` line. To detail more actions, continue in the same run folder with `refine` as described in phase 5; never run `candidates` again for it.
 
 ### Config
 
@@ -112,18 +116,23 @@ The optional `--config <file>` is a JSON object. An unknown key or a wrong type 
 | `urgency_days` | `21` | Default `then_days`: a target within this many days from today is at most `then` |
 | `urgency_rules` | critical/high: `now_days` 14, `no_date` `now`; others: `now_days` 0, `no_date` `later` | Per severity override of `{now_days, then_days, no_date}`; `days <= now_days` is `now`, `days <= then_days` is `then`, otherwise `later`; `now_days` must not exceed `then_days` |
 | `detail_top` | `3` | Clusters detailed in the first pass; the rest are listed only |
-| `max_rows` | `30` | Actions shown in `chat.md` before "N more in actions.md" |
+| `max_rows` | `30` | Actions shown in `chat.md`; the "Not shown" section counts the others per colour and group |
+| `fallback_group` | `No support group` | Group of the actions and findings without `support_group` |
+| `disclaimer` | a proposal, not a commitment and not evidence | Quote shown under the title of `chat.md` and `actions.md` |
+| `placeholder_spread_days` | `30` | A listed-only action never joins findings whose target dates are further apart, nor of another urgency |
 | `max_effort_days` | none | A number above 0 rejects actions with a bigger effort; `null` means no cap |
 | `word_caps` | see below | Overrides per text field |
 | `sensitive_types` | `[]` | Finding types that never share an action with other types, e.g. `["security"]` |
 | `how_to_sources` | `[]` | Extra folders or files searched for how-to guides |
+
+The flags of `build`: `--previous` (alias `--compare`), `--mode full|delta` (delta shows only new and changed actions and needs a previous plan), `--group <name,name>`, `--max-rows` (alias `--max-actions`) and `--placeholders`.
 
 Default `word_caps`: description 200, affected_elements 300, how_to_guides 150, executive_summary 49 (per action), plan_summary 79, how_to_test 30, root_cause 40, grouping_reasoning 40, can_team_do_it 40, doubts 30, not_available 60, grounding 100.
 
 ## Examples
 
 - "Propose actions for the findings of `.tmp/code-scanner/20260504/` and `.tmp/audit-tool/20260504/`." The agent runs `candidates` with both folders, asks once per producer for missing severity or date, grounds and upserts the top 3 clusters, runs `check` and `build --placeholders`, prints `chat.md` and the `results-path:` line.
-- "Detail the next 3 actions of the last plan." The agent runs `refine --out-dir <run-dir> --next 3`, grounds the skeletons, upserts them and builds again with the same `--previous`.
+- "Detail the next 3 actions of the last plan." The agent runs `refine --out-dir <run-dir> --next 3`, grounds the skeletons, upserts them and builds again with the same `--previous`, then shows the new `chat.md`.
 - "Plan the findings but make anything within 30 days urgent." The agent writes a config with `urgency_days: 30` and `urgency_rules` for the severities that need a different `now_days`, and passes it with `--config`.
 
 ## Edge Cases
@@ -133,7 +142,9 @@ Default `word_caps`: description 200, affected_elements 300, how_to_guides 150, 
 - No guide found for a cluster: the action has `grounding.level: needs_research` and `kind: research`; never invent a guide, contact or channel.
 - A finding whose type is in `sensitive_types` is planned only with findings of such types, and its action never copies `clues` or `notes` of the findings into its text.
 - A previous plan found on disk is used only after the user confirms it; pass it with `--previous` on every rebuild of the run.
-- Findings that no detailed action covers are only listed with `build --placeholders`; they are never dropped.
+- Findings that no detailed action covers are only listed with `build --placeholders`, as `[NEEDS REFINING]` rows without a link; they are never dropped.
+- An action with no finding of its own (for instance to find an owner) is allowed when another action depends on it; it takes the urgency and the target date of its dependents.
+- Producers may give `target_source` and `target_link` (why the date is what it is, with a link to the policy) and an action may carry `details`; they are optional (agentme-edr-021).
 
 ## Anti-Patterns
 
@@ -146,9 +157,12 @@ Default `word_caps`: description 200, affected_elements 300, how_to_guides 150, 
 - **Mistake:** One action per finding, or one action for a whole producer.
   **Why it happens:** It is the quickest split and needs no root-cause analysis.
   **Instead:** Group findings that one change closes, in the same support group, type and resource.
-- **Mistake:** Summarizing or rewording `chat.md` before printing.
-  **Why it happens:** The screen looks long.
-  **Instead:** Print it unchanged; `actions.md` keeps the full detail.
+- **Mistake:** Summarizing or rewording `chat.md` before printing, or showing the findings screen of a producer together with the plan.
+  **Why it happens:** The screen looks long, or the producer prints its own result.
+  **Instead:** Print `chat.md` unchanged and nothing else of the plan; `actions.md` keeps the full detail. Use the producer's `--embedded` mode.
+- **Mistake:** Detailing every cluster in the first pass.
+  **Why it happens:** A complete plan looks better.
+  **Instead:** Detail the top 3, list the rest and offer to detail more; each detailed action costs the research of its sources.
 - **Mistake:** Asking about missing severity or date for each finding.
   **Why it happens:** The gaps are found one finding at a time.
   **Instead:** Ask once per producer, with the proposed defaults, and mark the values `assumed`.

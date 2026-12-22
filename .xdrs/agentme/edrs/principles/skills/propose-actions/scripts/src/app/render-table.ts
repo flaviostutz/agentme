@@ -1,0 +1,178 @@
+// The parts that chat.md and actions.md share: header, summary table and the table of each group.
+import { CHAT_FINDINGS_SHOWN } from '../shared/constants';
+import { escapeMarkdown } from '../shared/skill-commons';
+import type { Action } from '../shared/skill-commons';
+
+import {
+  cell,
+  changeOf,
+  countsText,
+  detailsOf,
+  disclaimerOf,
+  estimateOf,
+  fallbackOf,
+  groupCounts,
+  groupsOf,
+  mdLink,
+  needsRefining,
+  positionsOf,
+  rich,
+  relatedOf,
+  table,
+  targetOf,
+  urlOf,
+  viewOf,
+  word,
+} from './render-common';
+import type { PlanContext } from './render-common';
+import { groupOf } from './plan-links';
+import { URGENCY_ICON } from './standard-rules';
+
+const urgencyOf = (action: Action): string => URGENCY_ICON[action.urgency ?? 'later'];
+
+export const headerLines = (ctx: PlanContext): string[] => {
+  const { file } = ctx;
+  const producers = [...new Set((file.scope.producers as string[] | undefined) ?? [])];
+  const from = producers.length === 0 ? '' : ` from the findings of ${producers.join(', ')}`;
+  const lines = [
+    '# Plan of actions',
+    '',
+    `Generated ${escapeMarkdown(file.generated_at)}${from}.`,
+    ctx.comparedWith === undefined
+      ? 'No previous plan to compare with.'
+      : `Compared with: ${escapeMarkdown(ctx.comparedWith)}.${viewOf(ctx) === 'delta' ? ' Only new and changed actions are shown.' : ''}`,
+    '',
+    `> ${escapeMarkdown(disclaimerOf(ctx))}`,
+    ...(file.warnings.length === 0
+      ? []
+      : ['', ...file.warnings.map((warning) => `> Warning: ${escapeMarkdown(warning)}`)]),
+    ...(ctx.summary === undefined || ctx.summary === ''
+      ? []
+      : ['', '## Executive summary', '', rich(ctx.summary)]),
+  ];
+  return [...lines, '', '## Summary', '', ...summaryTable(ctx)];
+};
+
+const summaryTable = (ctx: PlanContext): string[] =>
+  table(
+    ['Group', 'Actions', 'now', 'then', 'later', '🔴', '🟡', '🔵'],
+    groupsOf(ctx).map(([name, actions]) => {
+      const counts = groupCounts(ctx, actions);
+      const of = (urgency: string): number =>
+        actions.filter((action) => (action.urgency ?? 'later') === urgency).length;
+      return [
+        cell(name),
+        String(actions.length),
+        String(of('now')),
+        String(of('then')),
+        String(of('later')),
+        String(counts.red),
+        String(counts.yellow),
+        String(counts.blue),
+      ];
+    }),
+  );
+
+export const groupHeading = (
+  ctx: PlanContext,
+  name: string,
+  actions: readonly Action[],
+): string[] => [
+  `## ${cell(name)}`,
+  '',
+  `${word(actions.length, 'action')} · ${countsText(groupCounts(ctx, actions))}`,
+];
+
+// The related findings as links `🔴1🟡2` (the number is the position in the list), at most 5.
+const findingLabels = (ctx: PlanContext, action: Action): string => {
+  if (ctx.findings === undefined) {
+    const shown = action.findings.slice(0, 3).map((ref) => escapeMarkdown(ref.key));
+    const more = action.findings.length - shown.length;
+    return shown.length === 0 ? '-' : `${shown.join(', ')}${more > 0 ? ` +${more}` : ''}`;
+  }
+  const related = relatedOf(ctx, action);
+  const labels = related.slice(0, CHAT_FINDINGS_SHOWN).map((finding, index) => {
+    const label = `${URGENCY_ICON[finding.urgency]}${index + 1}`;
+    return finding.url === undefined ? label : `[${label}](${urlOf(finding.url)})`;
+  });
+  const more = related.length - labels.length;
+  return `${labels.join('')}${more > 0 ? ` +${more}` : ''}` || '-';
+};
+
+export const TABLE_HEADER = ['#', 'Status', 'Action', 'Details', 'Est.', 'Target date', 'Findings'];
+
+// A row of the table of a group; `link` is null for an action that is not detailed yet.
+export const actionRow = (
+  ctx: PlanContext,
+  action: Action,
+  position: number,
+  link: string | null,
+): string[] => {
+  const change = viewOf(ctx) === 'delta' ? changeOf(action) : null;
+  const title = escapeMarkdown(action.title);
+  const details = `${rich(detailsOf(action))}${needsRefining(action) ? ' [NEEDS REFINING]' : ''}`;
+  return [
+    String(position),
+    urgencyOf(action),
+    `**${link === null ? title : mdLink(title, link)}**${change === null ? '' : `<br>_${change}_`}`,
+    details,
+    estimateOf(action),
+    targetOf(action),
+    findingLabels(ctx, action),
+  ];
+};
+
+export const positionOf = (ctx: PlanContext): Map<string, number> => positionsOf(ctx.file);
+
+// In the delta view: the unchanged titles and the actions that are not pending any more, per group.
+const goneLines = (
+  gone: readonly Action[],
+  heading: string,
+  style: 'chat' | 'report',
+): string[] => {
+  if (style === 'chat')
+    return gone.flatMap((item) => ['', `${heading}: ${escapeMarkdown(item.title)}`]);
+  if (gone.length === 0) return [];
+  return [
+    '',
+    `**${heading}:**`,
+    '',
+    ...gone.map(
+      (item) => `- ${escapeMarkdown(item.title)} (${word(item.findings.length, 'finding')})`,
+    ),
+  ];
+};
+
+export const deltaLines = (
+  ctx: PlanContext,
+  group: string,
+  actions: readonly Action[],
+  style: 'chat' | 'report',
+): string[] => {
+  if (viewOf(ctx) !== 'delta') return [];
+  const unchanged = actions.filter((action) => action.change === 'unchanged');
+  const gone = (ctx.resolved ?? []).filter((item) => groupOf(item, fallbackOf(ctx)) === group);
+  const heading = 'No longer pending (closed, deferred or reassigned; not necessarily fixed)';
+  return [
+    ...(unchanged.length === 0
+      ? []
+      : ['', `Unchanged: ${unchanged.map((action) => escapeMarkdown(action.title)).join('; ')}`]),
+    ...goneLines(gone, heading, style),
+  ];
+};
+
+// The full plan ends with the actions that are not pending any more.
+export const noLongerPendingLines = (ctx: PlanContext): string[] =>
+  viewOf(ctx) === 'full' && (ctx.resolved ?? []).length > 0
+    ? [
+        '',
+        '## No longer pending',
+        '',
+        'Closed, deferred or reassigned; not necessarily fixed.',
+        '',
+        ...(ctx.resolved ?? []).map(
+          (item) =>
+            `- ${cell(groupOf(item, fallbackOf(ctx)))} · ${escapeMarkdown(item.title)} (${word(item.findings.length, 'finding')})`,
+        ),
+      ]
+    : [];

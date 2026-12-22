@@ -63,7 +63,15 @@ export const dependencyErrors = (actions: readonly Action[]): string[] => {
     return null;
   };
   const cycle = actions.map((action) => cyclic(action.key, [])).find((found) => found !== null);
-  return [...missing, ...(cycle ? [`depends_on forms a cycle: ${cycle.join(' -> ')}`] : [])];
+  const needed = new Set(actions.flatMap((action) => action.depends_on ?? []));
+  const orphans = actions
+    .filter((action) => action.findings.length === 0 && !needed.has(action.key))
+    .map((action) => `${action.key}: closes no finding and no action depends on it`);
+  return [
+    ...missing,
+    ...orphans,
+    ...(cycle ? [`depends_on forms a cycle: ${cycle.join(' -> ')}`] : []),
+  ];
 };
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
@@ -83,9 +91,11 @@ export const enrich = (
   });
   const urgency = mostUrgent(members.map((member) => member.urgency));
   const severity = highestSeverity(members.map((member) => member.severity));
-  const dates = sorted(
-    members.flatMap((member) => (member.target_date ? [member.target_date.slice(0, 10)] : [])),
-  );
+  const dated = members
+    .filter((member) => member.target_date)
+    .sort((a, b) => (a.target_date ?? '').localeCompare(b.target_date ?? ''));
+  const dates = dated.map((member) => (member.target_date ?? '').slice(0, 10));
+  const nearest = dated[0];
   const groups = sorted(
     members.flatMap((member) => (member.support_group ? [member.support_group] : [])),
   );
@@ -98,15 +108,17 @@ export const enrich = (
     ...(action.support_group === undefined && groups.length === 1
       ? { support_group: groups[0] }
       : {}),
-    severity,
-    urgency,
+    // An owner action without findings takes its urgency from the actions that depend on it.
+    ...(members.length === 0 ? {} : { severity, urgency }),
     ...(dates.length === 0
       ? {}
       : {
           target: {
             date: dates[0],
             days: daysBetween(today, dates[0]),
-            source: `earliest target_date of ${members.length} finding(s)`,
+            source:
+              nearest?.target_source ?? `earliest target_date of ${members.length} finding(s)`,
+            ...(nearest?.target_link === undefined ? {} : { policy_link: nearest.target_link }),
           },
         }),
     ...(sensitive ? { sensitive: true } : {}),
@@ -114,23 +126,91 @@ export const enrich = (
   };
 };
 
-// A pending finding that no detailed action covers becomes a listed-only action, so that it is
-// neither lost nor silently invented; `refine` details it later.
+const DAY_MS = 86_400_000;
+const NUMBERS_SHOWN = 4;
+const SUMMARY_TEXT_WORDS = 20;
+const TITLE_TEXT_CHARS = 60;
+
+const timeOf = (member: CandidateFinding): number =>
+  member.target_date === undefined ? Number.POSITIVE_INFINITY : Date.parse(member.target_date);
+
+// One placeholder never mixes urgencies, nor target dates further apart than `spreadDays`.
+export const placeholderParts = (
+  members: readonly CandidateFinding[],
+  spreadDays: number,
+): CandidateFinding[][] =>
+  (['now', 'then', 'later'] as const).flatMap((urgency) => {
+    const own = members
+      .filter((member) => member.urgency === urgency)
+      .sort((a, b) => timeOf(a) - timeOf(b));
+    const parts: { start: number; items: CandidateFinding[] }[] = [];
+    for (const member of own) {
+      const time = timeOf(member);
+      const last = parts.at(-1);
+      if (
+        last !== undefined &&
+        (!Number.isFinite(time) || time - last.start <= spreadDays * DAY_MS)
+      )
+        last.items.push(member);
+      else parts.push({ start: time, items: [member] });
+    }
+    return parts.map((part) => part.items);
+  });
+
+const labelOf = (member: CandidateFinding): string => String(member.number ?? member.key);
+
+const numbersText = (members: readonly CandidateFinding[]): string => {
+  const shown = members.slice(0, NUMBERS_SHOWN).map((member) => labelOf(member));
+  const more = members.length - shown.length;
+  return `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+};
+
+const plain = (text: string, words: number): string =>
+  text
+    .replaceAll(/[\r\n|`<>[\]]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, words)
+    .join(' ');
+
+// A placeholder is a short `needs_research` action built from the findings only: it is listed,
+// not investigated, and `refine` details it later. A sensitive type shows no text of its record.
 export const placeholderFor = (
   clusterId: string,
   label: string,
   members: readonly CandidateFinding[],
-): Action => ({
-  key: `${PLACEHOLDER_PREFIX}${clusterId}`,
-  title: `${label}: ${members.length} finding(s), not detailed`,
-  kind: 'research',
-  findings: members.map((member) => ({ producer: member.producer, key: member.key })),
-  grounding: {
-    level: 'needs_research',
-    reasoning: 'Listed only: the analysis did not detail this group.',
-  },
-  doubts: [NOT_DETAILED],
-});
+  sensitiveTypes: readonly string[] = [],
+  part?: number,
+): Action => {
+  const [first] = members;
+  const sensitive = first?.type !== undefined && sensitiveTypes.includes(first.type);
+  const text = sensitive || first?.description === undefined ? '' : plain(first.description, 60);
+  const title = sensitive
+    ? `Research: ${first?.type} ${labelOf(first)}`
+    : `Research: ${text === '' ? label : text.slice(0, TITLE_TEXT_CHARS)}`;
+  const count = members.length === 1 ? '1 finding' : `${members.length} findings`;
+  return {
+    key: `${PLACEHOLDER_PREFIX}${clusterId}${part === undefined ? '' : `-p${part}`}`,
+    title,
+    kind: 'research',
+    findings: members.map((member) => ({
+      producer: member.producer,
+      key: member.key,
+    })),
+    details: `Listed only, ${NOT_DETAILED}. Detail it to get the fix and the risk. Needs: nothing. Done when: ${numbersText(members)} close.`,
+    executive_summary: `${count} (${numbersText(members)})${text === '' ? '' : `: ${plain(text, SUMMARY_TEXT_WORDS)}`}. Not investigated yet, so no fix or risk is proposed; detail the action to get them.`,
+    description:
+      '1. Detail this action (refine) so that its findings, records and scopes are investigated.',
+    grounding: {
+      level: 'needs_research',
+      reasoning: `Listed only: the analysis did not detail this group (${NOT_DETAILED}).`,
+    },
+    effort_days: 1,
+    effort_confidence: 'low',
+    effort_assumptions: `Not estimated: ${NOT_DETAILED}.`,
+    doubts: [NOT_DETAILED],
+  };
+};
 
 // A previous run may have given the placeholder another key, so the marker is the doubt.
 export const isPlaceholder = (action: Action): boolean =>

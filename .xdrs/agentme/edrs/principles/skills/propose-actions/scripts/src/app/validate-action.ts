@@ -33,6 +33,8 @@ const CAPPED: { attribute: string; cap: WordCapName }[] = [
   { attribute: 'affected_elements', cap: 'affected_elements' },
   { attribute: 'how_to_guides', cap: 'how_to_guides' },
   { attribute: 'executive_summary', cap: 'executive_summary' },
+  { attribute: 'details', cap: 'details' },
+  { attribute: 'depends_reason', cap: 'depends_reason' },
   { attribute: 'how_to_test', cap: 'how_to_test' },
   { attribute: 'root_cause', cap: 'root_cause' },
   { attribute: 'grouping_reasoning', cap: 'grouping_reasoning' },
@@ -77,9 +79,9 @@ const groundingIssues = (action: Record<string, unknown>): string[] => {
 
 const findingIssues = (action: Record<string, unknown>, ctx: ActionContext): string[] => {
   const refs = action.findings;
-  if (!Array.isArray(refs) || refs.length === 0) {
-    return ['findings: every action must list the findings it closes'];
-  }
+  if (!Array.isArray(refs)) return ['findings: must be a list of { producer, key }'];
+  // An owner action of another group may close no finding itself; build checks that something depends on it.
+  if (refs.length === 0) return [];
   const ids = refs.map((ref) =>
     isObject(ref) && hasText(ref.producer) && hasText(ref.key)
       ? refId({ producer: String(ref.producer), key: String(ref.key) })

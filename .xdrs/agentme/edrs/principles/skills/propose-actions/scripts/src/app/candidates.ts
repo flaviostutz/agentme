@@ -47,7 +47,10 @@ const readFindings = async (deps: Deps, paths: readonly string[]): Promise<Loade
     resolved.map(async (path) => {
       if (!(await deps.store.exists(path))) throw usageError(`${path} does not exist`);
       try {
-        return { path, file: (await deps.store.readStandard(path, 'findings')) as FindingsFile };
+        return {
+          path,
+          file: (await deps.store.readStandard(path, 'findings')) as FindingsFile,
+        };
       } catch (error) {
         if (isStandardFileError(error)) {
           throw usageError(`${error.halt ? 'HALT: ' : ''}${error.message}`);
@@ -67,7 +70,10 @@ const ANSWER_CHECKS: Record<string, { ok: (value: string) => boolean; hint: stri
     ok: (v) => (FINDING_STATUSES as readonly string[]).includes(v),
     hint: FINDING_STATUSES.join(', '),
   },
-  target_date: { ok: (v) => v === 'none' || isIsoDate(v), hint: 'YYYY-MM-DD or none' },
+  target_date: {
+    ok: (v) => v === 'none' || isIsoDate(v),
+    hint: 'YYYY-MM-DD or none',
+  },
 };
 
 const answerOf = (spec: string, pair: string): [string, string] => {
@@ -144,6 +150,11 @@ const candidateOf = (
   ...(record.type === undefined ? {} : { type: record.type }),
   ...(record.resource === undefined ? {} : { resource: record.resource }),
   ...(record.target_date === undefined ? {} : { target_date: record.target_date }),
+  ...(record.target_source === undefined ? {} : { target_source: record.target_source }),
+  ...(record.target_link === undefined ? {} : { target_link: record.target_link }),
+  ...(record.number === undefined ? {} : { number: record.number }),
+  ...(record.state === undefined ? {} : { state: record.state }),
+  ...(record.members === undefined ? {} : { members: record.members }),
   ...(record.url === undefined ? {} : { url: record.url }),
   ...(record.system === undefined ? {} : { system: record.system }),
   ...(record.description === undefined ? {} : { description: record.description }),

@@ -1,17 +1,15 @@
+import nodePath from 'node:path';
+
 import {
   ACTIONS_FILE,
   CHAT_EXTRA_WORDS,
   CHAT_FILE,
   GENERATOR,
+  PRESENT_REMINDER,
   REPORT_FILE,
 } from '../shared/constants';
 import { usageError } from '../shared/errors';
-import {
-  buildStandardFile,
-  CHAT_MAX_WORDS,
-  escapeMarkdown,
-  isStandardFileError,
-} from '../shared/skill-commons';
+import { buildStandardFile, CHAT_MAX_WORDS, isStandardFileError } from '../shared/skill-commons';
 import type { Action, ActionsFile } from '../shared/skill-commons';
 
 import { parseArgs, requireValue } from './args';
@@ -21,29 +19,32 @@ import {
   coverageOf,
   dependencyErrors,
   enrich,
-  isPlaceholder,
   placeholderFor,
+  placeholderParts,
 } from './plan';
+import { groupOrder, linkActions, orderPlan } from './plan-links';
 import type { Command, Deps } from './ports';
 import { loadRun } from './run';
 import { compareActions } from './standard-compare';
 import { renderActionsChat, renderActionsReport } from './standard-render';
-import { orderActions } from './standard-rules';
+import type { PlanContext, PlanView } from './standard-render';
 import type { Run } from './run';
 import { validateAction } from './validate-action';
 
-type Previous = { actions: Action[]; warning?: string };
+type Previous = { actions: Action[]; name: string; warning?: string };
 
 const readPrevious = async (deps: Deps, path: string): Promise<Previous> => {
   const abs = resolvePath(deps.cwd, path);
   const file = (await deps.store.isDirectory(abs)) ? joinPath(abs, ACTIONS_FILE) : abs;
   if (!(await deps.store.exists(file))) throw usageError(`--previous ${file} does not exist`);
+  const name = nodePath.basename(nodePath.dirname(file));
   try {
-    return { actions: await readActionRecords(deps.store, file) };
+    return { actions: await readActionRecords(deps.store, file), name };
   } catch (error) {
     if (!isStandardFileError(error)) throw error;
     return {
       actions: [],
+      name,
       warning: `previous plan ${file} could not be compared (${error.message.split('\n')[0]}); the changelog is empty`,
     };
   }
@@ -66,49 +67,52 @@ const placeholdersFor = (run: Run, uncovered: readonly string[]): Action[] =>
     const members = run.candidates.pending.filter(
       (item) => item.cluster === cluster.id && uncovered.includes(`${item.producer}:${item.key}`),
     );
-    return members.length === 0 ? [] : [placeholderFor(cluster.id, cluster.label, members)];
+    const parts = placeholderParts(members, run.config.placeholder_spread_days);
+    return parts.map((part, index) =>
+      placeholderFor(
+        cluster.id,
+        cluster.label,
+        part,
+        run.config.sensitive_types,
+        parts.length > 1 ? index + 1 : undefined,
+      ),
+    );
   });
-
-const decorate = (
-  chat: string,
-  summary: string | undefined,
-  listedOnly: number,
-  runDir: string,
-): string => {
-  const links = ['chat.md', 'actions.md', 'actions.json']
-    .map((name) => `[${name}](${joinPath(runDir, name)})`)
-    .join(' · ');
-  const lines = chat.trimEnd().split('\n');
-  const at = lines.findIndex((line) => /^\d+ actions:/.test(line));
-  const withSummary =
-    summary === undefined || at === -1
-      ? lines
-      : [
-          ...lines.slice(0, at + 1),
-          '',
-          `**Summary.** ${escapeMarkdown(summary)}`,
-          ...lines.slice(at + 1),
-        ];
-  return [
-    `Files: ${links}`,
-    '',
-    ...withSummary,
-    ...(listedOnly === 0
-      ? []
-      : [
-          '',
-          `${listedOnly} action(s) are only listed, not detailed. Ask to detail the next ones (refine --out-dir ${runDir} --next 3).`,
-        ]),
-    '',
-    `Files: ${links}`,
-    '',
-  ].join('\n');
-};
 
 const maxRowsOf = (value: string | undefined, fallback: number): number => {
   const rows = value === undefined ? fallback : Number(value);
-  if (!Number.isInteger(rows) || rows < 1) throw usageError('--max-rows must be an integer >= 1');
+  if (!Number.isInteger(rows) || rows < 1)
+    throw usageError('--max-rows (--max-actions) must be an integer >= 1');
   return rows;
+};
+
+const viewOf = (value: string | undefined, previous: Previous | undefined): PlanView => {
+  if (value === undefined || value === 'full') return 'full';
+  if (value !== 'delta') throw usageError('--mode must be full or delta');
+  if (previous === undefined || previous.warning !== undefined) {
+    throw usageError(
+      '--mode delta needs a previous plan that can be compared (--previous <run-dir>); use --mode full',
+    );
+  }
+  return 'delta';
+};
+
+const groupsFilter = (
+  value: string | undefined,
+  known: readonly string[],
+): string[] | undefined => {
+  if (value === undefined) return undefined;
+  const wanted = value
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const unknown = wanted.filter((name) => !known.includes(name));
+  if (unknown.length > 0) {
+    throw usageError(
+      `--group ${unknown.join(', ')} is not a group of the plan (${known.join(', ')})`,
+    );
+  }
+  return wanted;
 };
 
 const planFile = (
@@ -142,13 +146,64 @@ const planFile = (
     ],
   });
 
+// Computes what the plan adds to the actions (links, comparison, order) and the context of the renderers.
+const assemble = async (
+  deps: Deps,
+  run: Run,
+  all: readonly Action[],
+  values: Record<string, string | undefined>,
+  maxRows: number,
+): Promise<{ file: ActionsFile; ctx: PlanContext }> => {
+  const fallback = run.config.fallback_group;
+  const linked = linkActions(
+    all.map((action) => enrich(action, run.pending, run.config, run.candidates.today)),
+    fallback,
+  );
+  const previousPath = values.compare ?? values.previous;
+  const previous = previousPath === undefined ? undefined : await readPrevious(deps, previousPath);
+  const view = viewOf(values.mode, previous);
+  const stamp = {
+    date: deps.now().toISOString().slice(0, 10),
+    run: nodePath.basename(run.dir),
+  };
+  const compared =
+    previous === undefined ? undefined : compareActions(previous.actions, linked, stamp);
+  const groups = groupOrder(run.pending.values(), compared?.actions ?? linked, fallback);
+  const ordered = orderPlan(compared?.actions ?? linked, run.pending, groups, fallback);
+  const resolved = compared?.resolved ?? [];
+
+  const file = planFile(run, ordered, resolved, previous?.warning, deps.now().toISOString());
+  const ctx: PlanContext = {
+    file,
+    findings: run.pending,
+    fallbackGroup: fallback,
+    disclaimer: run.config.disclaimer,
+    summary: run.analysis.executive_summary,
+    comparedWith: previous?.warning === undefined ? previous?.name : undefined,
+    resolved,
+    dir: run.dir,
+    root: deps.cwd,
+    view,
+    maxActions: maxRows,
+    maxWords: CHAT_MAX_WORDS - CHAT_EXTRA_WORDS,
+    groups: groupsFilter(values.group, groups),
+    caps: run.config.word_caps,
+    maxEffortDays: run.config.max_effort_days,
+    sensitiveTypes: run.config.sensitive_types,
+  };
+  return { file, ctx };
+};
+
 export const runBuild: Command = async (argv, deps) => {
   const args = parseArgs(argv, {
-    values: ['out-dir', 'previous', 'max-rows'],
+    values: ['out-dir', 'previous', 'compare', 'max-rows', 'max-actions', 'mode', 'group'],
     flags: ['placeholders'],
   });
   const run = await loadRun(deps, requireValue(args, 'out-dir'));
-  const maxRows = maxRowsOf(args.values['max-rows'], run.config.max_rows);
+  const maxRows = maxRowsOf(
+    args.values['max-actions'] ?? args.values['max-rows'],
+    run.config.max_rows,
+  );
 
   const errors: string[] = [];
   const detailed = detailedActions(run, errors);
@@ -171,31 +226,13 @@ export const runBuild: Command = async (argv, deps) => {
     );
   }
 
-  const enriched = all.map((action) =>
-    enrich(action, run.pending, run.config, run.candidates.today),
-  );
-  const previous =
-    args.values.previous === undefined ? undefined : await readPrevious(deps, args.values.previous);
-  const compared = previous === undefined ? undefined : compareActions(previous.actions, enriched);
-  const ordered = orderActions(compared?.actions ?? enriched);
-  const resolved = compared?.resolved ?? [];
-
-  const file = planFile(run, ordered, resolved, previous?.warning, deps.now().toISOString());
-
-  const listedOnly = ordered.filter(isPlaceholder).length;
-  const chat = decorate(
-    renderActionsChat(file, {
-      maxRows,
-      maxWords: CHAT_MAX_WORDS - CHAT_EXTRA_WORDS,
-      reportName: REPORT_FILE,
-    }),
-    run.analysis.executive_summary,
-    listedOnly,
-    run.dir,
-  );
+  const { file, ctx } = await assemble(deps, run, all, args.values, maxRows);
+  const report = renderActionsReport(ctx);
+  const chat = renderActionsChat(ctx, report);
   await deps.store.writeStandard(joinPath(run.dir, ACTIONS_FILE), file);
   await deps.store.writeText(joinPath(run.dir, CHAT_FILE), chat);
-  await deps.store.writeText(joinPath(run.dir, REPORT_FILE), renderActionsReport(file, resolved));
+  await deps.store.writeText(joinPath(run.dir, REPORT_FILE), report);
   deps.out(`${chat}results-path: ${run.dir}/\n`);
+  deps.err(PRESENT_REMINDER);
   return 0;
 };

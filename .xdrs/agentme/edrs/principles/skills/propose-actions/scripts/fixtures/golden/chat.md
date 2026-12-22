@@ -1,34 +1,50 @@
-Files: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.json](<RUN>/actions.json)
+Full results: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.json](<RUN>/actions.json)
 
-# Action plan by propose-actions
+# Plan of actions
 
-3 actions: 🔴 1 · 🟡 0 · 🔵 2. Generated 2026-05-04T10:00:00.000Z.
+Generated 2026-05-04T10:00:00.000Z from the findings of code-scanner, audit-tool.
+No previous plan to compare with.
 
-**Summary.** Three findings on the payments API share one root cause and are fixed together first. The flag cleanup needs research. The access review is only listed.
+> A proposal of actions for the pending findings; it is not a commitment and not evidence.
 
-**Warnings**
-- code-scanner: 2 finding(s) of code-scanner lacked target\_date; the values were assumed
-- audit-tool: 1 finding(s) of audit-tool lacked severity, status, target\_date; the values were assumed
-- 1 finding(s) are resolved or closed: not planned, shown as no longer pending
+> Warning: code-scanner: 2 finding(s) of code-scanner lacked target\_date; the values were assumed
+> Warning: audit-tool: 1 finding(s) of audit-tool lacked severity, status, target\_date; the values were assumed
+> Warning: 1 finding(s) are resolved or closed: not planned, shown as no longer pending
+
+## Executive summary
+
+Three findings on the payments API share one root cause and are fixed together first. The flag cleanup needs research. The access review is only listed.
+
+## Summary
+
+| Group | Actions | now | then | later | 🔴 | 🟡 | 🔵 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Platform | 1 | 1 | 0 | 0 | 2 | 0 | 1 |
+| Web | 1 | 0 | 0 | 1 | 0 | 0 | 1 |
+| Security | 1 | 0 | 0 | 1 | 0 | 0 | 1 |
 
 ## Platform
 
-| # | Status | Severity | Action | Est. | Target date | Findings |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | 🔴 | high | Disable TLS 1.0 and weak ciphers on the payments API | 2d | 2026-05-04 | CS-1, CS-2, AT-7 |
+1 action · 🔴 2 · 🟡 0 · 🔵 1
 
-## Security
-
-| # | Status | Severity | Action | Est. | Target date | Findings |
+| # | Status | Action | Details | Est. | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 🔵 | medium | Security / compliance / access-control: 1 finding(s), not detailed | - | - | AT-8 |
+| 1 | 🔴 | **[Disable TLS 1.0 and weak ciphers on the payments API](<RUN>/actions.md#L32)** | One configuration change closes the certificate, protocol and cipher findings of the payments API. | 2d? | 2026-05-04 (0d) | 🔴1🔴2🔵3 |
 
 ## Web
 
-| # | Status | Severity | Action | Est. | Target date | Findings |
+1 action · 🔴 0 · 🟡 0 · 🔵 1
+
+| # | Status | Action | Details | Est. | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3 | 🔵 | low | Find the owner of the unused checkout flag | - | - | CS-3 |
+| 2 | 🔵 | **[Find the owner of the unused checkout flag](<RUN>/actions.md#L94)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | n/a | 🔵1 |
 
-1 action(s) are only listed, not detailed. Ask to detail the next ones (refine --out-dir <RUN> --next 3).
+## Security
 
-Files: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.json](<RUN>/actions.json)
+1 action · 🔴 0 · 🟡 0 · 🔵 1
+
+| # | Status | Action | Details | Est. | Target date | Findings |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 | 🔵 | **Research: Security / compliance / access-control** | Listed only, not detailed. Detail it to get the fix and the risk. Needs: nothing. Done when: AT-8 close. [NEEDS REFINING] | 1d? | n/a | 🔵1 |
+
+Full results: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.json](<RUN>/actions.json)

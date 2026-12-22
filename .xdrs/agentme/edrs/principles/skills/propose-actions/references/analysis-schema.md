@@ -10,7 +10,8 @@ The shape of one action written to `upsert-action`. The file is one action, an a
 | `title` | yes | One line naming the change |
 | `description` | yes | Numbered steps, <200 words |
 | `executive_summary` | yes | <49 words |
-| `findings` | yes | List of `{ producer, key }`; each a pending finding, in exactly one action |
+| `details` | no | The short text of the Details column in `chat.md`, <40 words; by default the executive summary |
+| `findings` | yes | List of `{ producer, key }`; each a pending finding, in exactly one action. May be empty for an owner action (for instance to find who owns something) that another action depends on |
 | `grounding` | yes | `{ level, reasoning }`, level `grounded`, `partial` or `needs_research`; reasoning <100 words |
 | `support_group` | no | The group that does the work; one group per action |
 | `kind` | no | `fix`, `monitor` or `research`; `research` is required when `needs_research` |
@@ -21,6 +22,7 @@ The shape of one action written to `upsert-action`. The file is one action, an a
 | `how_to_test` | no | <30 words |
 | `effort_days`, `effort_confidence` | no | Days (no cap unless `max_effort_days`); `low`, `medium` or `high` |
 | `depends_on` | no | Keys of other actions; no self-dependency, no cycle |
+| `depends_reason` | no | Why the dependency exists, <15 words |
 | `can_team_do_it` | no | <40 words |
 | `doubts` | no | <30 words |
 | `not_available` | no | List of what no source gave, <60 words |
@@ -29,7 +31,7 @@ A `grounded` or `partial` action names at least one source in `how_to_guides`, `
 
 ## Computed by `build`, never written
 
-`severity`, `urgency`, `target`, `sensitive`, `change` and `changelog`. `upsert-action` rejects an action that sets them.
+`severity`, `urgency`, `target`, `sensitive`, `change`, `changelog`, `unblocks` and `raised_from`. `upsert-action` rejects an action that sets them.
 
 ## Example
 
