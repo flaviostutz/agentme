@@ -51,7 +51,7 @@ describe('upsert-action', () => {
   });
 
   it.each<[string, Obj, string]>([
-    ['no findings', { ...tls, findings: [] }, 'must list the findings'],
+    ['findings not a list', { ...tls, findings: 'CS-1' }, 'must be a list'],
     [
       'badly shaped findings',
       { ...tls, findings: ['CS-1'] },

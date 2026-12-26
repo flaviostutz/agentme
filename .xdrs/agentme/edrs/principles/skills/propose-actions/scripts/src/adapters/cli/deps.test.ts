@@ -10,7 +10,7 @@ import { ExitError, usageError } from '../../shared/errors';
 import { FIXTURES } from '../../world_mock';
 import { localFsStore } from '../connectors/local-fs/store';
 
-import { defaultDeps, runCli } from './deps';
+import { defaultDeps, runCli, runProgram } from './deps';
 
 const SCRATCH = nodePath.resolve(__dirname, '../../../.cache/e2e');
 const TODAY = '2026-05-04';
@@ -19,10 +19,23 @@ type Out = { out: string[]; err: string[] };
 
 const depsIn = (cwd: string, sink: Out): Deps => ({
   store: localFsStore(),
+  run: runProgram,
   cwd,
   now: () => new Date(`${TODAY}T10:00:00Z`),
   out: (text) => sink.out.push(text),
   err: (text) => sink.err.push(text),
+});
+
+describe('runProgram', () => {
+  it('returns the output and exit code of a program, and a failure for a missing one', async () => {
+    const ok = await runProgram(process.execPath, ['-e', 'console.log("hi")'], '/', 10_000);
+    expect(ok).toEqual({ code: 0, stdout: 'hi\n', stderr: '' });
+    const bad = await runProgram(process.execPath, ['-e', 'process.exit(3)'], '/', 10_000);
+    expect(bad.code).toBe(3);
+    const missing = await runProgram('no-such-program-xyz', [], '/', 10_000);
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).not.toBe('');
+  });
 });
 
 describe('runCli', () => {

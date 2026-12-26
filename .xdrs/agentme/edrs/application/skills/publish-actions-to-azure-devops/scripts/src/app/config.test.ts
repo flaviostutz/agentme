@@ -72,8 +72,21 @@ describe('config', () => {
     [JSON.stringify({ routing: [{ ...row, backlog_url: 'https://dev.example.invalid/' }] })],
     [JSON.stringify({ routing: [row, { ...row, support_group: ' platform ' }] })],
     [JSON.stringify({ routing: [], work_item_type: 3 })],
+    [JSON.stringify({ routing: [{ ...row, parent_id: 0 }] })],
+    [JSON.stringify({ routing: [{ ...row, parent_id: '12' }] })],
+    [JSON.stringify({ routing: [{ ...row, parent_id: 1.5 }] })],
   ])('exits 2 for %s', (text) => {
     expect(usage(() => parseConfig(text, 'c.json'))).toBe(2);
+  });
+
+  it('routes with the optional parent_id of the row and leaves it out without one', () => {
+    const config = parseConfig(
+      JSON.stringify({ routing: [{ ...row, parent_id: 48213 }] }),
+      'c.json',
+    );
+    expect(destinationOf(config, {}, 'Platform')).toMatchObject({ parentId: 48213 });
+    const without = parseConfig(JSON.stringify({ routing: [row] }), 'c.json');
+    expect(destinationOf(without, {}, 'Platform')).not.toHaveProperty('parentId');
   });
 
   it('maps the severity to the priority with defaults and overrides', () => {

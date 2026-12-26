@@ -2,7 +2,7 @@
 import type { FieldMeta, FileKind } from './standard-types';
 
 export const SCHEMA_VERSION = 1;
-export const FILE_KINDS: readonly FileKind[] = ['findings', 'actions', 'published'];
+export const FILE_KINDS: readonly FileKind[] = ['findings', 'actions', 'published', 'action-hints'];
 export const FIXED_ATTRIBUTES: readonly string[] = ['key', 'title'];
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
@@ -16,6 +16,10 @@ export const PUBLISH_RESULTS = [
   'skipped',
   'failed',
 ] as const;
+
+export const HINT_STATUSES = ['fetched', 'pending', 'failed', 'skipped'] as const;
+// Caps of the records of an action-hints file (rule 14 of the standard).
+export const HINT_CAPS = { facts: 10, tips: 5, links: 10, files: 10, text: 200 } as const;
 
 export const MAX_MEANING_WORDS = 19;
 
@@ -62,9 +66,15 @@ const findings: Record<string, VocabularyEntry> = {
 
 const actions: Record<string, VocabularyEntry> = {
   support_group: entry('Team that does the action', 'string'),
+  team_status: entry('Whether the team is known or proposed (invented, never published)', {
+    enum: ['known', 'proposed'],
+  }),
   executive_summary: entry('Short summary for managers', 'string'),
   details: entry('What, risk, needs and done-when of the action in one short paragraph', 'string'),
-  kind: entry('Kind of action: fix, monitor or research', 'string'),
+  kind: entry(
+    'Kind of action: fix, monitor (check of a fix done by another team) or research',
+    'string',
+  ),
   findings: entry('Findings closed by this action, by producer and key', 'objects'),
   description: entry('Numbered steps with the values and snippets to apply', 'string'),
   affected_elements: entry('Elements changed, with where, change and source', 'objects'),
@@ -109,10 +119,22 @@ const published: Record<string, VocabularyEntry> = {
   error: entry('Error text when the last publish failed', 'string'),
 };
 
+const hints: Record<string, VocabularyEntry> = {
+  status: entry('Whether the hints were fetched, are pending, failed or were skipped', {
+    enum: HINT_STATUSES,
+  }),
+  reason: entry('Why the hints failed or were skipped', 'string'),
+  facts: entry('Up to 10 values read from the source, 200 characters each', 'strings'),
+  tips: entry('Up to 5 suggestions for the analysis, 200 characters each', 'strings'),
+  links: entry('Up to 10 URLs of material about the finding', 'strings'),
+  files: entry('Up to 10 paths of long texts such as extracted attachments', 'strings', true),
+};
+
 export const VOCABULARY: Record<FileKind, Record<string, VocabularyEntry>> = {
   findings,
   actions,
   published,
+  'action-hints': hints,
 };
 
 // Attribute names that are never published, whatever field_meta says (defence in depth).

@@ -1,5 +1,5 @@
 // The parts that chat.md and actions.md share: header, summary table and the table of each group.
-import { CHAT_FINDINGS_SHOWN } from '../shared/constants';
+import { CHAT_FINDINGS_SHOWN, PLACEHOLDER_FINDINGS_SHOWN } from '../shared/constants';
 import { escapeMarkdown } from '../shared/skill-commons';
 import type { Action } from '../shared/skill-commons';
 
@@ -78,12 +78,13 @@ export const groupHeading = (
   name: string,
   actions: readonly Action[],
 ): string[] => [
-  `## ${cell(name)}`,
+  `## ${cell(name)}${actions.some((action) => action.team_status === 'proposed') ? ' (proposed team)' : ''}`,
   '',
   `${word(actions.length, 'action')} · ${countsText(groupCounts(ctx, actions))}`,
 ];
 
-// The related findings as links `🔴1🟡2` (the number is the position in the list), at most 5.
+// The related findings as links `🔴1🟡2` (the number is the position in the list), at most 5 (2 for
+// an action that needs refining), then `+N`.
 const findingLabels = (ctx: PlanContext, action: Action): string => {
   if (ctx.findings === undefined) {
     const shown = action.findings.slice(0, 3).map((ref) => escapeMarkdown(ref.key));
@@ -91,7 +92,8 @@ const findingLabels = (ctx: PlanContext, action: Action): string => {
     return shown.length === 0 ? '-' : `${shown.join(', ')}${more > 0 ? ` +${more}` : ''}`;
   }
   const related = relatedOf(ctx, action);
-  const labels = related.slice(0, CHAT_FINDINGS_SHOWN).map((finding, index) => {
+  const limit = needsRefining(action) ? PLACEHOLDER_FINDINGS_SHOWN : CHAT_FINDINGS_SHOWN;
+  const labels = related.slice(0, limit).map((finding, index) => {
     const label = `${URGENCY_ICON[finding.urgency]}${index + 1}`;
     return finding.url === undefined ? label : `[${label}](${urlOf(finding.url)})`;
   });
@@ -110,12 +112,12 @@ export const actionRow = (
 ): string[] => {
   const change = viewOf(ctx) === 'delta' ? changeOf(action) : null;
   const title = escapeMarkdown(action.title);
-  const details = `${rich(detailsOf(action))}${needsRefining(action) ? ' [NEEDS REFINING]' : ''}`;
+  const mark = needsRefining(action) ? '[NEEDS REFINING] ' : '';
   return [
     String(position),
     urgencyOf(action),
-    `**${link === null ? title : mdLink(title, link)}**${change === null ? '' : `<br>_${change}_`}`,
-    details,
+    `**${mark}${link === null ? title : mdLink(title, link)}**${change === null ? '' : `<br>_${change}_`}`,
+    rich(detailsOf(action)),
     estimateOf(action),
     targetOf(action),
     findingLabels(ctx, action),

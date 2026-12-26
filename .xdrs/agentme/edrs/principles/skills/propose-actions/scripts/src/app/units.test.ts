@@ -28,7 +28,7 @@ describe('config', () => {
   it('has generic defaults', () => {
     expect(defaultConfig()).toMatchObject({
       cluster_by: ['support_group', 'type', 'resource'],
-      urgency_days: 21,
+      urgency_days: null,
       detail_top: 3,
       max_effort_days: null,
     });
@@ -56,16 +56,18 @@ describe('config', () => {
 
   it('builds severity aware urgency rules from the window and the overrides (acceptance)', () => {
     expect(defaultConfig().urgency_rules).toMatchObject({
-      critical: { now_days: 14, then_days: 21, no_date: 'now' },
-      high: { now_days: 14, then_days: 21, no_date: 'now' },
-      medium: { now_days: 0, then_days: 21, no_date: 'later' },
-      info: { now_days: 0, then_days: 21, no_date: 'later' },
+      critical: { now_days: 28, then_days: 42, no_date: 'now' },
+      high: { now_days: 28, then_days: 42, no_date: 'now' },
+      medium: { now_days: 21, then_days: 35, no_date: 'later' },
+      low: { now_days: 7, then_days: 21, no_date: 'later' },
+      info: { now_days: 7, then_days: 21, no_date: 'later' },
     });
     const config = parseConfig(
       { urgency_days: 7, urgency_rules: { low: { now_days: 2, no_date: 'then' } } },
       'c.json',
     );
     expect(config.urgency_rules.high).toEqual({ now_days: 7, then_days: 7, no_date: 'now' });
+    expect(config.urgency_rules.medium).toEqual({ now_days: 7, then_days: 7, no_date: 'later' });
     expect(config.urgency_rules.low).toEqual({ now_days: 2, then_days: 7, no_date: 'then' });
   });
 

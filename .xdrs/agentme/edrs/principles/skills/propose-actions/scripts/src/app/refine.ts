@@ -1,11 +1,13 @@
-import { ACTIONS_FILE, PLACEHOLDER_PREFIX } from '../shared/constants';
+import { ACTIONS_FILE, HINTS_FILE, PLACEHOLDER_PREFIX } from '../shared/constants';
 import { usageError } from '../shared/errors';
 import type { Action, FindingsFile } from '../shared/skill-commons';
 
 import { parseArgs, requireValue } from './args';
 import { joinPath, readActionRecords, refId, writeJson } from './files';
+import { hintOf, loadHints, withoutHints } from './hints';
+import type { Hints } from './hints';
 import { isPlaceholder } from './plan';
-import type { Command } from './ports';
+import type { Command, Deps } from './ports';
 import { loadRun } from './run';
 
 const selectionOf = (
@@ -32,8 +34,47 @@ const selectionOf = (
   });
 };
 
-// Prepares the resume of "listed only" actions: the findings of each one with their full records,
-// and an empty action to fill in and send through upsert-action.
+// A skeleton that was filled in (non-empty title) is the work of the agent: repeating refine never overwrites it.
+const isFilled = async (deps: Deps, path: string): Promise<boolean> => {
+  if (!(await deps.store.exists(path))) return false;
+  try {
+    const { title } = JSON.parse(await deps.store.readText(path)) as { title?: unknown };
+    return typeof title === 'string' && title.trim() !== '';
+  } catch {
+    return true;
+  }
+};
+
+const unique = (values: readonly string[]): string[] => [...new Set(values)];
+
+// What the agent does about the findings without hints: run the hints provider through fetch-hints and repeat refine.
+// The provider command comes from the instructions of the provider skill, never from the hints file.
+const hintsLines = (
+  hints: Hints,
+  missing: readonly { producer: string; key: string }[],
+  dir: string,
+): string[] => {
+  if (hints.file === undefined) return [];
+  const { provider } = hints.file;
+  const refs = unique(missing.map((ref) => refId(ref)));
+  return [
+    ...hints.warnings.map((warning) => `warning: ${warning}`),
+    ...(missing.length === 0
+      ? ['hints: every finding has its hints']
+      : [
+          `hints: ${missing.length} finding(s) have no hints or pending hints: ${refs.join(', ')}`,
+          ...(provider === undefined
+            ? [`${HINTS_FILE} declares no provider: fetch them another way or go on without them.`]
+            : [
+                `provider (${provider.skill}): fetch-hints --out-dir ${dir} --provider "<fetch command in the instructions of ${provider.skill}>" --keys ${refs.join(',')}`,
+                'Run it for those keys, then repeat refine: it refreshes the .context.json files and keeps the skeletons you filled in. Refine never waits for hints.',
+              ]),
+        ]),
+  ];
+};
+
+// Prepares the resume of "listed only" actions: the findings of each one with their full records
+// and hints, and an empty action to fill in and send through upsert-action.
 export const runRefine: Command = async (argv, deps) => {
   const args = parseArgs(argv, { values: ['out-dir', 'rows', 'keys', 'next'] });
   const run = await loadRun(deps, requireValue(args, 'out-dir'));
@@ -45,6 +86,7 @@ export const runRefine: Command = async (argv, deps) => {
     deps.out('nothing to refine: every action is detailed\n');
     return 0;
   }
+  const hints = await loadHints(deps, run.dir, run.pending);
 
   const sources = new Map<string, FindingsFile>();
   for (const item of run.candidates.findings_files) {
@@ -54,6 +96,7 @@ export const runRefine: Command = async (argv, deps) => {
     );
   }
   const lines: string[] = [];
+  const missing: { producer: string; key: string }[] = [];
   for (const action of selected) {
     const key = action.key.startsWith(PLACEHOLDER_PREFIX)
       ? action.key.slice(PLACEHOLDER_PREFIX.length)
@@ -63,6 +106,7 @@ export const runRefine: Command = async (argv, deps) => {
       record: sources.get(ref.producer)?.records.find((record) => record.key === ref.key) ?? null,
     }));
     const base = joinPath(run.dir, '.work', 'refine', key);
+    missing.push(...withoutHints(hints, action.findings));
     await writeJson(deps.store, `${base}.context.json`, {
       action_key: action.key,
       title: action.title,
@@ -70,26 +114,44 @@ export const runRefine: Command = async (argv, deps) => {
         action.findings.some((ref) => refId(ref) === refId(item)),
       ),
       findings: records,
+      ...(hints.file === undefined
+        ? {}
+        : {
+            hints: action.findings.map((ref) => ({
+              producer: ref.producer,
+              key: ref.key,
+              hint:
+                hintOf(
+                  hints.byRef,
+                  run.pending.get(refId(ref)) ?? ref,
+                  run.config.sensitive_types,
+                ) ?? null,
+            })),
+          }),
     });
-    await writeJson(deps.store, `${base}.action.json`, {
-      key,
-      title: '',
-      kind: '',
-      findings: action.findings,
-      grounding: { level: 'needs_research', reasoning: '' },
-      executive_summary: '',
-      description: '',
-    });
+    const kept = await isFilled(deps, `${base}.action.json`);
+    if (!kept) {
+      await writeJson(deps.store, `${base}.action.json`, {
+        key,
+        title: '',
+        kind: '',
+        findings: action.findings,
+        grounding: { level: 'needs_research', reasoning: '' },
+        executive_summary: '',
+        description: '',
+      });
+    }
     lines.push(
       `- ${action.title}: ${action.findings.length} finding(s)`,
       `  context: ${base}.context.json`,
-      `  skeleton: ${base}.action.json`,
+      `  skeleton: ${base}.action.json${kept ? ' (kept: already filled in)' : ''}`,
     );
   }
   deps.out(
     [
       `refine: ${selected.length} action(s) prepared`,
       ...lines,
+      ...hintsLines(hints, missing, run.dir),
       'Next: ground each one (phase 2), fill the skeleton, upsert-action --file <skeleton>, then build again with the same --previous.',
       '',
     ].join('\n'),

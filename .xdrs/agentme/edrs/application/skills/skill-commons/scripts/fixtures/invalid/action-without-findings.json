@@ -44,7 +44,6 @@
       "key": "A-1",
       "title": "Renew the payments certificate",
       "support_group": "Platform",
-      "findings": [],
       "urgency": "then",
       "description": "1. Request a new certificate\n2. Deploy it",
       "effort_days": 1,

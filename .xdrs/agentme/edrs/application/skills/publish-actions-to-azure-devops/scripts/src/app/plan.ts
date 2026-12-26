@@ -1,7 +1,7 @@
 // Classifies every action of a plan against the previous published.json and builds the batch
 // files for work-item-upsert and work-item-comment-create. Pure: no I/O.
 import { PLAN_SCHEMA, SKILL_NAME } from '../shared/constants';
-import type { ActionsFile, Published, PublishedFile } from '../shared/skill-commons';
+import type { Action, ActionsFile, Published, PublishedFile } from '../shared/skill-commons';
 
 import {
   destinationOf,
@@ -10,7 +10,7 @@ import {
   type Destination,
   type RouteFlags,
 } from './config';
-import { buildPayload, type Payload } from './payload';
+import { buildPayload, requestOf, type Payload, type Request } from './payload';
 
 export type Operation = 'create' | 'update' | 'skip' | 'resolved-comment';
 
@@ -27,6 +27,8 @@ export type PlanItem = {
   needsItemYes: boolean;
   itemYesGiven: boolean;
   backlog_url?: string;
+  // Parent of a created work item; set for creates and updates alike so the dry run can say `parent unchanged`.
+  parent_id?: number;
   payload_hash?: string;
   work_item_id?: number;
   work_item_url?: string;
@@ -59,6 +61,7 @@ export type UpsertItem = {
   areaPath?: string;
   iterationPath?: string;
   priority?: number;
+  parentId?: number;
 };
 
 export type CommentItem = { workItemUrl: string; body: string };
@@ -142,15 +145,37 @@ const upsertOf = (
   };
   return operation === 'update' && previous !== undefined
     ? { workItemUrl: previous.url, expectedRev: previous.rev, ...content }
-    : { projectUrl: destination.backlogUrl, type, ...content };
+    : {
+        projectUrl: destination.backlogUrl,
+        type,
+        ...content,
+        ...(destination.parentId === undefined ? {} : { parentId: destination.parentId }),
+      };
 };
 
+const parentRef = (destination: Destination): { parent_id?: number } =>
+  destination.parentId === undefined ? {} : { parent_id: destination.parentId };
+
 type Planned = { item: PlanItem; upsert?: UpsertItem; warnings: string[] };
+
+const commonOf = (
+  action: Action,
+  sensitive: boolean,
+  recorded: Published | undefined,
+): Pick<PlanItem, 'key' | 'title' | 'group' | 'urgency' | 'sensitive' | 'previous'> => ({
+  key: action.key,
+  title: action.title,
+  ...(action.support_group === undefined ? {} : { group: action.support_group }),
+  ...(action.urgency === undefined ? {} : { urgency: action.urgency }),
+  sensitive,
+  ...(recorded === undefined ? {} : { previous: recorded }),
+});
 
 const planAction = (
   input: PlanInput,
   action: ActionsFile['records'][number],
   recorded: Published | undefined,
+  requests: readonly Request[] = [],
 ): Planned => {
   const confirmedRev = input.expectedRevs.get(action.key);
   const previous =
@@ -158,19 +183,13 @@ const planAction = (
       ? recorded
       : { ...recorded, rev: confirmedRev };
   const sensitive = action.sensitive === true;
-  const common = {
-    key: action.key,
-    title: action.title,
-    ...(action.support_group === undefined ? {} : { group: action.support_group }),
-    ...(action.urgency === undefined ? {} : { urgency: action.urgency }),
-    sensitive,
-    ...(recorded === undefined ? {} : { previous: recorded }),
-  };
+  const common = commonOf(action, sensitive, recorded);
   const skip = (reason: string, warnings: string[] = []): Planned => ({
     item: { ...common, operation: 'skip', reason, needsItemYes: false, itemYesGiven: false },
     warnings,
   });
   const date = input.actions.generated_at.slice(0, 10);
+  if (action.team_status === 'proposed') return skip('proposed team: not published');
   const destination = destinationOf(input.config, input.flags, action.support_group);
   if (destination === undefined) {
     return skip(
@@ -185,6 +204,7 @@ const planAction = (
     input.type,
     date,
     priorityOf(input.config, action.severity),
+    requests,
   );
   if (built.payload === undefined) {
     return skip(`blocked: ${built.blocked}`, [`${action.key}: blocked: ${built.blocked}`]);
@@ -214,6 +234,7 @@ const planAction = (
       needsItemYes: sensitive,
       itemYesGiven: sensitive,
       backlog_url: destination.backlogUrl,
+      ...parentRef(destination),
       payload_hash: payload.hash,
       ...(decision.operation === 'update' && previous !== undefined
         ? {
@@ -282,14 +303,65 @@ const withBatchIndex = (items: PlanItem[]): PlanItem[] =>
     };
   });
 
+// A fix action that gets no work item (proposed team, no route, excluded, blocked) is asked of its
+// team in the body of the check task (kind monitor) of each action that depends on it.
+const planWithRequests = (
+  input: PlanInput,
+  previousByKey: ReadonlyMap<string, Published>,
+): { planned: Planned[]; requestWarnings: string[] } => {
+  const { records } = input.actions;
+  const first = records.map((action) => planAction(input, action, previousByKey.get(action.key)));
+  const operationOf = new Map(records.map((action, index) => [action.key, first[index]?.item]));
+  const isPublished = (key: string): boolean => {
+    const item = operationOf.get(key);
+    return (
+      item?.operation === 'create' || item?.operation === 'update' || item?.reason === 'unchanged'
+    );
+  };
+  const monitorsOf = (key: string): Action[] =>
+    records.filter((other) => other.kind === 'monitor' && (other.depends_on ?? []).includes(key));
+  const unpublished = records.filter(
+    (action) =>
+      action.kind !== 'monitor' &&
+      !isPublished(action.key) &&
+      (action.team_status === 'proposed' || monitorsOf(action.key).length > 0),
+  );
+  const requestsOf = (monitor: Action): Request[] =>
+    unpublished
+      .filter((owner) => (monitor.depends_on ?? []).includes(owner.key))
+      .flatMap((owner) => {
+        const request = requestOf(input.actions, owner);
+        return request === undefined ? [] : [request];
+      });
+  const planned = records.map((action, index) => {
+    const requests = action.kind === 'monitor' ? requestsOf(action) : [];
+    const entry = first[index] as Planned;
+    return requests.length === 0
+      ? entry
+      : planAction(input, action, previousByKey.get(action.key), requests);
+  });
+  const requestWarnings = unpublished.flatMap((owner) => {
+    const delivered = monitorsOf(owner.key).some((monitor) => {
+      const item = planned[records.indexOf(monitor)]?.item;
+      return (
+        item?.operation === 'create' || item?.operation === 'update' || item?.reason === 'unchanged'
+      );
+    });
+    return delivered && requestOf(input.actions, owner) !== undefined
+      ? []
+      : [
+          `${owner.key}: the request to ${owner.support_group ?? 'its team'} is not delivered: no work item for it and no published check action carries it`,
+        ];
+  });
+  return { planned, requestWarnings };
+};
+
 export const buildPlan = (input: PlanInput): PlanOutput => {
   const previousByKey = new Map(
     (input.previous?.records ?? []).map((record) => [record.key, record]),
   );
   const planDate = input.actions.generated_at.slice(0, 10);
-  const planned = input.actions.records.map((action) =>
-    planAction(input, action, previousByKey.get(action.key)),
-  );
+  const { planned, requestWarnings } = planWithRequests(input, previousByKey);
   const resolved = resolvedItems(input, planDate);
   const upserts = planned.flatMap((entry) => (entry.upsert === undefined ? [] : [entry.upsert]));
   const comments = resolved.flatMap((entry) =>
@@ -312,6 +384,7 @@ export const buildPlan = (input: PlanInput): PlanOutput => {
         ]
       : []),
     ...planned.flatMap((entry) => entry.warnings),
+    ...requestWarnings,
   ];
   return {
     plan: {

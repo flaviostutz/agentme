@@ -11,6 +11,7 @@ export type Route = {
   backlog_url: string;
   area_path?: string;
   iteration_path?: string;
+  parent_id?: number;
 };
 
 export type PriorityMap = Partial<Record<Severity, number>>;
@@ -23,7 +24,12 @@ export type Config = {
 
 export type RouteFlags = { backlogUrl?: string; areaPath?: string; iterationPath?: string };
 
-export type Destination = { backlogUrl: string; areaPath?: string; iterationPath?: string };
+export type Destination = {
+  backlogUrl: string;
+  areaPath?: string;
+  iterationPath?: string;
+  parentId?: number;
+};
 
 const TOP_KEYS = ['work_item_type', 'routing', 'priority_by_severity'];
 
@@ -35,7 +41,7 @@ export const DEFAULT_PRIORITY_BY_SEVERITY: Record<Severity, number> = {
   low: 4,
   info: 4,
 };
-const ROUTE_KEYS = ['support_group', 'backlog_url', 'area_path', 'iteration_path'];
+const ROUTE_KEYS = ['support_group', 'backlog_url', 'area_path', 'iteration_path', 'parent_id'];
 
 type Json = Record<string, unknown>;
 
@@ -74,12 +80,21 @@ export const normalizeBacklogUrl = (url: string, where: string): string => {
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
 };
 
+const parentIdOf = (value: unknown, where: string): number | undefined => {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw usageError(`${where}: must be an integer >= 1 (the id of the parent work item)`);
+  }
+  return value;
+};
+
 const routeOf = (value: unknown, file: string, index: number): Route => {
   const where = `${file}: routing[${index}]`;
   if (!isObject(value)) throw usageError(`${where}: must be an object`);
   unknownKeys(value, ROUTE_KEYS, where);
   const area = text(value.area_path, `${where}.area_path`, false);
   const iteration = text(value.iteration_path, `${where}.iteration_path`, false);
+  const parent = parentIdOf(value.parent_id, `${where}.parent_id`);
   return {
     support_group: text(value.support_group, `${where}.support_group`, true) ?? '',
     backlog_url: normalizeBacklogUrl(
@@ -88,6 +103,7 @@ const routeOf = (value: unknown, file: string, index: number): Route => {
     ),
     ...(area === undefined ? {} : { area_path: area }),
     ...(iteration === undefined ? {} : { iteration_path: iteration }),
+    ...(parent === undefined ? {} : { parent_id: parent }),
   };
 };
 
@@ -162,5 +178,6 @@ export const destinationOf = (
     backlogUrl,
     ...(areaPath === undefined ? {} : { areaPath }),
     ...(iterationPath === undefined ? {} : { iterationPath }),
+    ...(row?.parent_id === undefined ? {} : { parentId: row.parent_id }),
   };
 };

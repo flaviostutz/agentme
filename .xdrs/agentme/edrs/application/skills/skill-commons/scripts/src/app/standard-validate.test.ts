@@ -1,4 +1,6 @@
-import { actionsFile, finding, findingsFile } from './standard-fixtures_mock';
+import type { ActionHint } from '../shared/standard-types';
+
+import { actionsFile, finding, findingsFile, hint, hintsFile } from './standard-fixtures_mock';
 import {
   attributePaths,
   formatIssue,
@@ -38,11 +40,14 @@ describe('validateStandardFile', () => {
     expect(text).toContain('title');
   });
 
-  it('requires every action to list the findings it closes', () => {
+  it('requires every action to list the findings it closes, an empty list being allowed', () => {
     const file = actionsFile();
-    const broken = { ...file, records: [{ key: 'a', title: 'A', findings: [] }] };
-    const result = validateStandardFile(broken, 'a.json', 'actions');
-    expect(result.ok).toBe(false);
+    const text = (records: unknown[]): string => {
+      const result = validateStandardFile({ ...file, records }, 'a.json', 'actions');
+      return result.ok ? '' : result.issues.map((issue) => formatIssue(issue)).join('\n');
+    };
+    expect(text([{ key: 'a', title: 'A' }])).toContain('findings');
+    expect(text([{ key: 'a', title: 'A', findings: [] }])).not.toContain('findings');
   });
 
   it('flags a value outside a fixed enum', () => {
@@ -110,6 +115,71 @@ describe('validateStandardFile', () => {
 
   it('rejects something that is not an object', () => {
     expect(validateStandardFile([], 'f.json')).toMatchObject({ ok: false, halt: false });
+  });
+});
+
+describe('action-hints files', () => {
+  const problems = (file: unknown): string => {
+    const result = validateStandardFile(file, 'action-hints.json', 'action-hints');
+    return result.ok ? '' : result.issues.map((issue) => formatIssue(issue)).join('\n');
+  };
+  const withRecord = (extra: Partial<ActionHint>): unknown => hintsFile([hint('f1', extra)]);
+
+  it('accepts a built file with a provider (acceptance)', () => {
+    const file = hintsFile(undefined, {
+      skill: 'get-example-contents',
+      command: 'fetch-hints --out-dir <run-dir> --keys <key,key>',
+    });
+    expect(validateStandardFile(file, 'h.json', 'action-hints').ok).toBe(true);
+    expect(file.required).toEqual(['key', 'title', 'status']);
+  });
+
+  it('requires a reason for a failed hint and none of the text for a skipped one', () => {
+    expect(problems(withRecord({ status: 'failed' }))).toContain(
+      'attribute reason: is required when status is failed',
+    );
+    expect(problems(withRecord({ status: 'skipped', reason: 'sensitive' }))).toContain(
+      'attribute facts: must be left out when status is skipped',
+    );
+    expect(problems(withRecord({ status: 'skipped', reason: 'sensitive', facts: undefined }))).toBe(
+      '',
+    );
+  });
+
+  it('enforces the caps and the plain text of the lists', () => {
+    const text = problems(
+      withRecord({
+        facts: Array.from({ length: 11 }, () => 'a'),
+        tips: ['x'.repeat(201), 'two\nlines'],
+        links: ['ftp://x', ...Array.from({ length: 10 }, () => 'https://x.invalid')],
+        files: [' '],
+      }),
+    );
+    for (const part of [
+      'attribute facts: has 11 items; at most 10',
+      'attribute tips[0]: has 201 characters; at most 200',
+      'attribute tips[1]: must be plain text on one line',
+      'attribute links: has 11 items; at most 10',
+      'attribute links[0]: must be an http or https URL',
+      'attribute files[0]: must not be empty',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('checks the key, the status, the provider and the kind', () => {
+    expect(problems(withRecord({ key: 'no-producer' }))).toContain('<producer>:<finding key>');
+    expect(problems(withRecord({ status: 'done' as never }))).toContain('attribute status');
+    expect(problems({ ...hintsFile(), provider: { skill: 'x' } })).toContain('attribute provider');
+    const findings = { ...findingsFile(), provider: { skill: 'x', command: 'y' } };
+    expect(validateStandardFile(findings, 'f.json').ok).toBe(false);
+  });
+
+  it('halts on another schema_version', () => {
+    expect(validateStandardFile({ ...hintsFile(), schema_version: 2 }, 'h.json')).toMatchObject({
+      ok: false,
+      halt: true,
+    });
   });
 });
 

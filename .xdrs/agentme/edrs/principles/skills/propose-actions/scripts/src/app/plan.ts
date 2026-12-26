@@ -74,6 +74,53 @@ export const dependencyErrors = (actions: readonly Action[]): string[] => {
   ];
 };
 
+// Invented teams (rule 09 of agentme-edr-021): one status per team, a proposed team is not a group of
+// the findings, and a monitor depends on each proposed fix.
+export const teamErrors = (
+  actions: readonly Action[],
+  pending: ReadonlyMap<string, CandidateFinding>,
+): string[] => {
+  const findingGroups = new Set(
+    [...pending.values()].flatMap((finding) =>
+      finding.support_group ? [finding.support_group] : [],
+    ),
+  );
+  const statuses = new Map<string, Set<string>>();
+  for (const action of actions) {
+    if (action.support_group === undefined) continue;
+    const seen = statuses.get(action.support_group) ?? new Set<string>();
+    seen.add(action.team_status ?? 'known');
+    statuses.set(action.support_group, seen);
+  }
+  const monitored = new Set(
+    actions
+      .filter((action) => action.kind === 'monitor')
+      .flatMap((action) => action.depends_on ?? []),
+  );
+  return [
+    ...[...statuses.entries()]
+      .filter(([, seen]) => seen.size > 1)
+      .map(([group]) => `${group}: is both known and proposed in the plan`),
+    ...actions
+      .filter(
+        (action) =>
+          action.team_status === 'proposed' &&
+          action.support_group !== undefined &&
+          findingGroups.has(action.support_group),
+      )
+      .map(
+        (action) =>
+          `${action.key}: team ${action.support_group ?? ''} is proposed but it is the support group of findings, so it is known`,
+      ),
+    ...actions
+      .filter((action) => action.team_status === 'proposed' && !monitored.has(action.key))
+      .map(
+        (action) =>
+          `${action.key}: team ${action.support_group ?? '(none)'} is proposed but no monitor action depends on it`,
+      ),
+  ];
+};
+
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
 // The attributes that `build` computes from the findings of an action.
@@ -185,9 +232,8 @@ export const placeholderFor = (
   const [first] = members;
   const sensitive = first?.type !== undefined && sensitiveTypes.includes(first.type);
   const text = sensitive || first?.description === undefined ? '' : plain(first.description, 60);
-  const title = sensitive
-    ? `Research: ${first?.type} ${labelOf(first)}`
-    : `Research: ${text === '' ? label : text.slice(0, TITLE_TEXT_CHARS)}`;
+  const plainTitle = (text === '' ? label : text).slice(0, TITLE_TEXT_CHARS);
+  const title = sensitive ? `${first?.type} ${labelOf(first)}` : plainTitle;
   const count = members.length === 1 ? '1 finding' : `${members.length} findings`;
   return {
     key: `${PLACEHOLDER_PREFIX}${clusterId}${part === undefined ? '' : `-p${part}`}`,

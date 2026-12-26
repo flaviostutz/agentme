@@ -1,6 +1,6 @@
 import type { CandidateFinding } from '../shared/types';
 
-import { dependencyErrors, placeholderFor, placeholderParts } from './plan';
+import { dependencyErrors, placeholderFor, placeholderParts, teamErrors } from './plan';
 import { linkActions, orderPlan, relatedFindings } from './plan-links';
 import { action } from './standard-fixtures_mock';
 
@@ -102,6 +102,48 @@ describe('dependencyErrors', () => {
   });
 });
 
+describe('teamErrors', () => {
+  const pending = pendingOf([candidate('f1', { support_group: 'Web' })]);
+  const owner = action('owner', [], {
+    support_group: 'Platform KMS Team',
+    team_status: 'proposed',
+  });
+  const check = action('check', ['f1'], {
+    kind: 'monitor',
+    depends_on: ['owner'],
+    support_group: 'Web',
+  });
+
+  it('accepts a proposed owner team with a monitor that depends on it (happy flow)', () => {
+    expect(teamErrors([owner, check], pending)).toEqual([]);
+  });
+
+  it('rejects a proposed action that no monitor depends on (policy / contract compliance)', () => {
+    const other = action('other', ['f1'], {
+      depends_on: ['owner'],
+      support_group: 'Web',
+    });
+    expect(teamErrors([owner, other], pending).join(' ')).toContain(
+      'no monitor action depends on it',
+    );
+  });
+
+  it('rejects a team that is both known and proposed (edge case)', () => {
+    const known = action('known', [], { support_group: 'Platform KMS Team' });
+    expect(teamErrors([owner, check, known], pending).join(' ')).toContain(
+      'both known and proposed',
+    );
+  });
+
+  it('rejects a proposed team that is the support group of findings (edge case)', () => {
+    const clash = action('clash', [], {
+      support_group: 'Web',
+      team_status: 'proposed',
+    });
+    expect(teamErrors([clash, check], pending).join(' ')).toContain('so it is known');
+  });
+});
+
 describe('placeholders', () => {
   const day = (n: number): string => `2026-05-${String(n).padStart(2, '0')}`;
 
@@ -125,11 +167,9 @@ describe('placeholders', () => {
 
   it('titles a placeholder after the first description and hides it for sensitive types', () => {
     const members = [candidate('a', { description: 'Access review is overdue', type: 'AT' })];
-    expect(placeholderFor('sec', 'Security', members).title).toBe(
-      'Research: Access review is overdue',
-    );
+    expect(placeholderFor('sec', 'Security', members).title).toBe('Access review is overdue');
     const sensitive = placeholderFor('sec', 'Security', members, ['AT'], 2);
-    expect(sensitive.title).toBe('Research: AT a');
+    expect(sensitive.title).toBe('AT a');
     expect(sensitive.key).toBe('placeholder-sec-p2');
     expect(sensitive.executive_summary).not.toContain('overdue');
   });

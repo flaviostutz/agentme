@@ -3,7 +3,7 @@ import nodePath from 'node:path';
 
 import { runCli } from './adapters/cli/deps';
 import { runCandidates } from './app/candidates';
-import type { Command, Deps, Store } from './app/ports';
+import type { Command, Deps, RunResult, Store } from './app/ports';
 import { parseStandardFile } from './shared/skill-commons';
 
 export const FIXTURES = nodePath.resolve(__dirname, '../fixtures');
@@ -16,6 +16,10 @@ export type World = {
   deps: Deps;
   out: string[];
   err: string[];
+  // The programs started through `deps.run`, with their arguments.
+  runs: { program: string; args: string[] }[];
+  // Answers the programs; by default every program prints `{}`.
+  answer: { current: (args: string[]) => RunResult };
   text: (path: string) => string;
   json: <T>(path: string) => T;
 };
@@ -54,12 +58,20 @@ export const makeWorld = (
   };
   const out: string[] = [];
   const err: string[] = [];
+  const runs: World['runs'] = [];
+  const answer: World['answer'] = { current: () => ({ code: 0, stdout: '{}', stderr: '' }) };
   return {
     files,
     out,
     err,
+    runs,
+    answer,
     deps: {
       store,
+      run: async (program, args) => {
+        runs.push({ program, args });
+        return answer.current(args);
+      },
       cwd: '/w',
       now: () => new Date(now),
       out: (text) => out.push(text),

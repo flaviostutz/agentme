@@ -81,6 +81,34 @@ describe('plan', () => {
     });
   });
 
+  it('sends the parent of the routing row on creates and says parent unchanged on updates (acceptance)', async () => {
+    const config = JSON.stringify({
+      routing: [
+        { support_group: 'Platform', backlog_url: BACKLOG, parent_id: 48213 },
+        { support_group: 'Unrouted team', backlog_url: BACKLOG, parent_id: 48213 },
+      ],
+    });
+    const w = world({
+      '/c2.json': config,
+      '/p.json': published([mapped('A-1', 101, { payload_hash: 'old' })]),
+    });
+    await run(w, '--config', '/c2.json', '--previous', '/p.json');
+    const items = jsonAt<Json[]>(w, '/r/.work/items.json');
+    expect(items.find((item) => item['projectUrl'] !== undefined)).toMatchObject({
+      parentId: 48213,
+    });
+    expect(items.find((item) => item['workItemUrl'] !== undefined)).not.toHaveProperty('parentId');
+    const chat = w.files.get('/r/dry-run-chat.md');
+    expect(chat).toContain('create (parent \\#48213)');
+    expect(chat).toContain('update \\#101 (parent unchanged)');
+  });
+
+  it('sends no parentId without a parent_id in the routing (regression)', async () => {
+    const w = world();
+    await run(w, '--config', '/c.json');
+    expect(JSON.stringify(jsonAt<Json[]>(w, '/r/.work/items.json'))).not.toContain('parentId');
+  });
+
   it('sets the work item priority from the action severity and the config map (acceptance)', async () => {
     const w = world({
       '/c.json': JSON.stringify({ priority_by_severity: { high: 1 } }),
@@ -199,5 +227,125 @@ describe('plan', () => {
     await expect(run(w, '--config', '/c.json', '--expected-rev', 'A-1=7')).rejects.toMatchObject({
       code: 2,
     });
+  });
+});
+
+describe('requests to unpublished teams', () => {
+  const meta = { meaning: 'x', sensitive: false };
+
+  const split = (edit: (records: Json[]) => void = (): void => undefined): World => {
+    const raw = JSON.parse(fixture('actions.json')) as { records: Json[]; field_meta: Json };
+    raw.field_meta = { ...raw.field_meta, team_status: meta, kind: meta, depends_on: meta };
+    raw.records.push(
+      {
+        key: 'OWN-1',
+        title: 'Rotate the key policy',
+        support_group: 'Platform KMS Team',
+        team_status: 'proposed',
+        kind: 'fix',
+        findings: [],
+        executive_summary: 'The key policy must change.',
+        description: '1. Rotate the <b>key</b> policy',
+        affected_elements: [{ element: 'kms-key-1', where: 'policy', change: 'rotate' }],
+        how_to_test: 'The policy shows the new rotation.',
+        severity: 'high',
+        urgency: 'then',
+      },
+      {
+        key: 'CHK-1',
+        title: 'Check the key policy change',
+        support_group: 'Platform',
+        kind: 'monitor',
+        depends_on: ['OWN-1'],
+        findings: [{ producer: 'example-producer', key: 'F-9' }],
+        executive_summary: 'Verify the change.',
+        description: '1. Verify the change and deploy',
+        severity: 'high',
+        urgency: 'then',
+      },
+    );
+    edit(raw.records);
+    return world({ '/a.json': JSON.stringify(raw) });
+  };
+
+  const itemOf = (w: World, title: string): Json | undefined =>
+    jsonAt<Json[]>(w, '/r/.work/items.json').find((item) => item.title === title);
+
+  it('never publishes a proposed team and appends its request to the check task (acceptance)', async () => {
+    const w = split();
+    await run(w, '--config', '/c.json');
+    const out = planOf(w);
+    expect(byKey(out, 'OWN-1')).toMatchObject({
+      operation: 'skip',
+      reason: 'proposed team: not published',
+    });
+    expect(byKey(out, 'CHK-1').operation).toBe('create');
+    const body = String(itemOf(w, 'Check the key policy change')?.description);
+    expect(body).toContain('## Request to Platform KMS Team (proposed team, no work item)');
+    expect(body).toContain('1. Rotate the');
+    expect(body).toContain('kms-key-1');
+    expect(body).toContain('How to test: The policy shows the new rotation.');
+    expect(out.warnings.join('\n')).not.toContain('not delivered');
+  });
+
+  it('appends the request for any unpublished owner, such as a team with no route (integration)', async () => {
+    const w = split((records) => {
+      const owner = records.find((item) => item.key === 'OWN-1') as Json;
+      owner.support_group = 'Unrouted team';
+      delete owner.team_status;
+    });
+    await run(w, '--config', '/c.json');
+    expect(byKey(planOf(w), 'OWN-1').reason).toContain('no backlog');
+    expect(String(itemOf(w, 'Check the key policy change')?.description)).toContain(
+      '## Request to Unrouted team (no work item)',
+    );
+  });
+
+  it('appends nothing when the owner action is sensitive and warns it is not delivered (security)', async () => {
+    const w = split((records) => {
+      (records.find((item) => item.key === 'OWN-1') as Json).sensitive = true;
+    });
+    await run(w, '--config', '/c.json');
+    expect(String(itemOf(w, 'Check the key policy change')?.description)).not.toContain(
+      'Request to',
+    );
+    expect(planOf(w).warnings.join('\n')).toContain(
+      'OWN-1: the request to Platform KMS Team is not delivered',
+    );
+  });
+
+  it('warns that the request is not delivered when the check is not published either (gap)', async () => {
+    const w = split((records) => {
+      (records.find((item) => item.key === 'CHK-1') as Json).support_group = 'Unrouted team';
+    });
+    await run(w, '--config', '/c.json');
+    expect(byKey(planOf(w), 'CHK-1').operation).toBe('skip');
+    expect(planOf(w).warnings.join('\n')).toContain(
+      'OWN-1: the request to Platform KMS Team is not delivered',
+    );
+  });
+
+  it('adds one request per owner action behind one check (complex flow)', async () => {
+    const w = split((records) => {
+      const second = {
+        ...(records.find((item) => item.key === 'OWN-1') as Json),
+        key: 'OWN-2',
+        title: 'Rotate the second key policy',
+        support_group: 'Platform Network Team',
+      };
+      records.push(second);
+      (records.find((item) => item.key === 'CHK-1') as Json).depends_on = ['OWN-1', 'OWN-2'];
+    });
+    await run(w, '--config', '/c.json');
+    const body = String(itemOf(w, 'Check the key policy change')?.description);
+    expect(body).toContain('Request to Platform KMS Team');
+    expect(body).toContain('Request to Platform Network Team');
+  });
+
+  it('keeps the other actions unchanged when nothing depends on a published owner (regression)', async () => {
+    const w = world();
+    await run(w, '--config', '/c.json');
+    expect(JSON.stringify(jsonAt<Json[]>(w, '/r/.work/items.json'))).not.toContain('Request to');
+    expect(byKey(planOf(w), 'A-3').reason).toContain('no backlog');
   });
 });

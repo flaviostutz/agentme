@@ -1,5 +1,13 @@
 // Sample findings and actions files for the tests of the standard (never imported by production code).
-import type { Action, ActionsFile, Finding, FindingsFile } from '../shared/standard-types';
+import type {
+  Action,
+  ActionHint,
+  ActionHintsFile,
+  ActionsFile,
+  Finding,
+  FindingsFile,
+  HintProvider,
+} from '../shared/standard-types';
 
 import { buildStandardFile } from './standard-build';
 
@@ -28,6 +36,28 @@ export const findingsFile = (
     generator,
     generatedAt: '2026-05-01T10:00:00Z',
     records,
+  });
+
+export const hint = (key: string, extra: Partial<ActionHint> = {}): ActionHint => ({
+  key: `producer-a:${key}`,
+  title: `Finding ${key}`,
+  status: 'fetched',
+  facts: ['A fact'],
+  ...extra,
+});
+
+export const hintsFile = (
+  records: ActionHint[] = [hint('f1'), hint('f2', { status: 'pending', facts: undefined })],
+  provider?: HintProvider,
+): ActionHintsFile =>
+  buildStandardFile<ActionHint>({
+    kind: 'action-hints',
+    generator: 'get-example-contents',
+    generatedAt: '2026-05-01T10:00:00Z',
+    provider,
+    records: records.map((record) =>
+      Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)),
+    ) as ActionHint[],
   });
 
 export const actionsFile = (

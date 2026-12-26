@@ -14,6 +14,8 @@ import type { Action, ActionsFile } from '../shared/skill-commons';
 
 import { parseArgs, requireValue } from './args';
 import { joinPath, readActionRecords, resolvePath } from './files';
+import { hintWarnings, loadHints } from './hints';
+import type { Hints } from './hints';
 import {
   coverageErrors,
   coverageOf,
@@ -21,6 +23,7 @@ import {
   enrich,
   placeholderFor,
   placeholderParts,
+  teamErrors,
 } from './plan';
 import { groupOrder, linkActions, orderPlan } from './plan-links';
 import type { Command, Deps } from './ports';
@@ -117,6 +120,7 @@ const groupsFilter = (
 
 const planFile = (
   run: Run,
+  hints: Hints,
   ordered: Action[],
   resolved: readonly Action[],
   previousWarning: string | undefined,
@@ -138,6 +142,7 @@ const planFile = (
     warnings: [
       ...run.candidates.warnings,
       ...(previousWarning === undefined ? [] : [previousWarning]),
+      ...hintWarnings(hints),
       ...(resolved.length === 0
         ? []
         : [
@@ -150,6 +155,7 @@ const planFile = (
 const assemble = async (
   deps: Deps,
   run: Run,
+  hints: Hints,
   all: readonly Action[],
   values: Record<string, string | undefined>,
   maxRows: number,
@@ -172,7 +178,7 @@ const assemble = async (
   const ordered = orderPlan(compared?.actions ?? linked, run.pending, groups, fallback);
   const resolved = compared?.resolved ?? [];
 
-  const file = planFile(run, ordered, resolved, previous?.warning, deps.now().toISOString());
+  const file = planFile(run, hints, ordered, resolved, previous?.warning, deps.now().toISOString());
   const ctx: PlanContext = {
     file,
     findings: run.pending,
@@ -190,6 +196,7 @@ const assemble = async (
     caps: run.config.word_caps,
     maxEffortDays: run.config.max_effort_days,
     sensitiveTypes: run.config.sensitive_types,
+    ...(hints.file === undefined ? {} : { hints: hints.byRef }),
   };
   return { file, ctx };
 };
@@ -200,6 +207,7 @@ export const runBuild: Command = async (argv, deps) => {
     flags: ['placeholders'],
   });
   const run = await loadRun(deps, requireValue(args, 'out-dir'));
+  const hints = await loadHints(deps, run.dir, run.pending);
   const maxRows = maxRowsOf(
     args.values['max-actions'] ?? args.values['max-rows'],
     run.config.max_rows,
@@ -215,7 +223,11 @@ export const runBuild: Command = async (argv, deps) => {
     ? placeholdersFor(run, covered.uncovered)
     : [];
   const all = [...detailed, ...placeholders];
-  const problems = [...coverageErrors(coverageOf(run.pending, all)), ...dependencyErrors(all)];
+  const problems = [
+    ...coverageErrors(coverageOf(run.pending, all)),
+    ...dependencyErrors(all),
+    ...teamErrors(all, run.pending),
+  ];
   if (problems.length > 0) {
     throw usageError(
       `NOT BUILT\n${problems.map((problem) => `- ${problem}`).join('\n')}${
@@ -226,7 +238,7 @@ export const runBuild: Command = async (argv, deps) => {
     );
   }
 
-  const { file, ctx } = await assemble(deps, run, all, args.values, maxRows);
+  const { file, ctx } = await assemble(deps, run, hints, all, args.values, maxRows);
   const report = renderActionsReport(ctx);
   const chat = renderActionsChat(ctx, report);
   await deps.store.writeStandard(joinPath(run.dir, ACTIONS_FILE), file);

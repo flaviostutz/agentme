@@ -3,6 +3,7 @@ import type { FileKind, StandardFile, ValidationIssue } from '../shared/standard
 import {
   FILE_KINDS,
   FIXED_ATTRIBUTES,
+  HINT_CAPS,
   MAX_MEANING_WORDS,
   SCHEMA_VERSION,
   VOCABULARY,
@@ -172,12 +173,87 @@ const findingRefIssues = (
   issue: IssueFor,
 ): ValidationIssue[] => {
   if (kind !== 'actions') return [];
-  if (!Array.isArray(record.findings) || record.findings.length === 0) {
-    return [issue('findings', 'every action must list the findings it closes')];
+  // An empty list is valid: the fix of another team closes no finding itself (rule 09 of agentme-edr-021).
+  if (!Array.isArray(record.findings)) {
+    return [
+      issue(
+        'findings',
+        'every action must list the findings it closes (an empty list is allowed for the fix of another team)',
+      ),
+    ];
   }
   return record.findings
     .filter((ref) => !(isObject(ref) && isText(ref.producer) && isText(ref.key)))
     .map(() => issue('findings[]', 'each item must be { producer, key }'));
+};
+
+const HINT_TEXT_LISTS = ['facts', 'tips'] as const;
+const HINT_LISTS = [...HINT_TEXT_LISTS, 'links', 'files'] as const;
+
+const hintListIssues = (
+  record: Record<string, unknown>,
+  name: (typeof HINT_LISTS)[number],
+  issue: IssueFor,
+): ValidationIssue[] => {
+  const value = record[name];
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return [];
+  const cap = HINT_CAPS[name];
+  const texts = (HINT_TEXT_LISTS as readonly string[]).includes(name);
+  return [
+    value.length > cap
+      ? issue(name, `has ${value.length} items; at most ${cap} are allowed`)
+      : undefined,
+    ...value.map((item, index) => {
+      if (item.trim() === '') return issue(`${name}[${index}]`, 'must not be empty');
+      if (texts && item.length > HINT_CAPS.text)
+        return issue(
+          `${name}[${index}]`,
+          `has ${item.length} characters; at most ${HINT_CAPS.text} are allowed`,
+        );
+      if (texts && /[\r\n]/u.test(item))
+        return issue(`${name}[${index}]`, 'must be plain text on one line');
+      if (name === 'links' && !/^https?:\/\/\S+$/u.test(item))
+        return issue(`${name}[${index}]`, 'must be an http or https URL');
+      return;
+    }),
+  ].filter((item): item is ValidationIssue => item !== undefined);
+};
+
+// Rule 14 of the standard: the key is a finding reference, the lists have caps and a skipped or
+// failed hint says why; a skipped hint carries no text, because it is how sensitive findings are marked.
+const hintIssues = (
+  record: Record<string, unknown>,
+  kind: FileKind,
+  issue: IssueFor,
+): ValidationIssue[] => {
+  if (kind !== 'action-hints') return [];
+  const { status } = record;
+  const needsReason = status === 'failed' || status === 'skipped';
+  const carried = HINT_LISTS.filter(
+    (name) => Array.isArray(record[name]) && record[name].length > 0,
+  );
+  return [
+    typeof record.key === 'string' && !/^[^:\s]+:\S/u.test(record.key)
+      ? issue('key', 'must be <producer>:<finding key>')
+      : undefined,
+    status === undefined ? issue('status', 'is required') : undefined,
+    needsReason && !isText(record.reason)
+      ? issue('reason', `is required when status is ${String(status)}`)
+      : undefined,
+    status === 'skipped' && carried.length > 0
+      ? issue(carried[0], 'must be left out when status is skipped (no text of a skipped finding)')
+      : undefined,
+    ...HINT_LISTS.flatMap((name) => hintListIssues(record, name, issue)),
+  ].filter((item): item is ValidationIssue => item !== undefined);
+};
+
+const providerIssues = (raw: Json, file: string, kind: unknown): ValidationIssue[] => {
+  if (raw.provider === undefined) return [];
+  const problem = (message: string): ValidationIssue => ({ file, path: 'provider', message });
+  if (kind !== 'action-hints') return [problem('only an action-hints file has a provider')];
+  return isObject(raw.provider) && isText(raw.provider.skill) && isText(raw.provider.command)
+    ? []
+    : [problem('must be { skill, command } with both as text')];
 };
 
 const recordIssues = (
@@ -203,6 +279,7 @@ const recordIssues = (
     ...attributeIssues(record, raw, kind, issue),
     ...requiredIssues(record, raw, issue),
     ...findingRefIssues(record, kind, issue),
+    ...hintIssues(record, kind, issue),
   ];
 };
 
@@ -239,6 +316,7 @@ export const validateStandardFile = (
   const seen = new Set<string>();
   const issues = [
     ...envelope,
+    ...providerIssues(raw, file, raw.kind),
     ...fieldMetaIssues(raw.field_meta, file),
     ...(kind === undefined
       ? []

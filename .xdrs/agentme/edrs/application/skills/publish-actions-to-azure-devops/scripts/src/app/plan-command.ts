@@ -20,9 +20,11 @@ const projectOf = (url: string | undefined): string =>
 const operationText = (item: PlanItem): string => {
   const id = item.work_item_id === undefined ? '' : ` #${item.work_item_id}`;
   if (item.operation === 'skip') return `skip (${item.reason ?? 'unchanged'})`;
-  return item.operation === 'resolved-comment'
-    ? `comment on${id} (resolved)`
-    : `${item.operation}${id}`;
+  if (item.operation === 'resolved-comment') return `comment on${id} (resolved)`;
+  if (item.parent_id === undefined) return `${item.operation}${id}`;
+  return item.operation === 'create'
+    ? `create (parent #${item.parent_id})`
+    : `${item.operation}${id} (parent unchanged)`;
 };
 
 const itemYesText = (item: PlanItem): string => {

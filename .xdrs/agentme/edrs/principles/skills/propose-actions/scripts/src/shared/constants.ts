@@ -7,16 +7,24 @@ export const ANALYSIS_FILE = '.work/analysis.json';
 export const ACTIONS_FILE = 'actions.json';
 export const CHAT_FILE = 'chat.md';
 export const REPORT_FILE = 'actions.md';
+// Optional file of the run folder with prepared data and tips per finding (agentme-edr-021 rule 14).
+export const HINTS_FILE = 'action-hints.json';
 
 export const SCHEMA_VERSION = 1;
 
 // Rules of agentme-edr-021: only open and in-progress findings are pending, and the missing values are assumed.
 export const PENDING_STATUSES: readonly string[] = ['open', 'in_progress'];
-export const DEFAULT_URGENCY_DAYS = 21;
-// Default urgency rules of agentme-edr-021 rule 06: critical and high findings are now within
-// DEFAULT_HIGH_NOW_DAYS and without a date; the others are now only when due and later without a date.
+// Default urgency rules of agentme-edr-021 rule 06, in days to the target date: critical and high
+// are now within 4 weeks, then within 6; medium within 3 and 5 weeks; low and info within 1 and 3
+// weeks. Critical and high are now without a date; the others are later.
 export const HIGH_SEVERITIES: readonly string[] = ['critical', 'high'];
-export const DEFAULT_HIGH_NOW_DAYS = 14;
+export const DEFAULT_URGENCY_WINDOWS: Record<string, { now_days: number; then_days: number }> = {
+  critical: { now_days: 28, then_days: 42 },
+  high: { now_days: 28, then_days: 42 },
+  medium: { now_days: 21, then_days: 35 },
+  low: { now_days: 7, then_days: 21 },
+  info: { now_days: 7, then_days: 21 },
+};
 export const DEFAULT_SEVERITY = 'medium';
 export const DEFAULT_STATUS = 'open';
 
@@ -67,6 +75,8 @@ export const CHAT_EXTRA_WORDS = 200;
 
 // The links shown in chat.md next to an action; the rest is counted as +N.
 export const CHAT_FINDINGS_SHOWN = 5;
+// A row of an action that needs refining shows fewer links; the full list is in its Related Findings.
+export const PLACEHOLDER_FINDINGS_SHOWN = 2;
 // The changelog entries shown per action in actions.md.
 export const CHANGELOG_SHOWN = 3;
 

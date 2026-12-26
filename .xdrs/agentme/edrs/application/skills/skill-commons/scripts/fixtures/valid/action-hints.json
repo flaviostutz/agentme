@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "kind": "action-hints",
+  "generator": "get-example-contents",
+  "generated_at": "2026-05-01T12:00:00Z",
+  "scope": {
+    "findings": "producer-a"
+  },
+  "required": [
+    "key",
+    "title",
+    "status"
+  ],
+  "warnings": [],
+  "field_meta": {
+    "status": {
+      "meaning": "Whether the hints were fetched, are pending, failed or were skipped",
+      "sensitive": false
+    },
+    "reason": {
+      "meaning": "Why the hints failed or were skipped",
+      "sensitive": false
+    },
+    "facts": {
+      "meaning": "Up to 10 values read from the source, 200 characters each",
+      "sensitive": false
+    },
+    "tips": {
+      "meaning": "Up to 5 suggestions for the analysis, 200 characters each",
+      "sensitive": false
+    },
+    "links": {
+      "meaning": "Up to 10 URLs of material about the finding",
+      "sensitive": false
+    },
+    "files": {
+      "meaning": "Up to 10 paths of long texts such as extracted attachments",
+      "sensitive": true
+    }
+  },
+  "provider": {
+    "skill": "get-example-contents",
+    "command": "fetch-hints --out-dir <run-dir> --keys <key,key>"
+  },
+  "records": [
+    {
+      "key": "producer-a:F-1",
+      "title": "Certificate expires",
+      "status": "fetched",
+      "facts": [
+        "Issued by the internal CA",
+        "Expires on 2026-05-10"
+      ],
+      "tips": [
+        "Renewal needs the platform team to approve the request"
+      ],
+      "links": [
+        "https://example.invalid/wiki/certificate-renewal"
+      ],
+      "files": [
+        ".work/hints/F-1.txt"
+      ]
+    },
+    {
+      "key": "producer-a:F-2",
+      "title": "Weak cipher enabled",
+      "status": "pending"
+    },
+    {
+      "key": "producer-a:F-3",
+      "title": "Access review is overdue",
+      "status": "skipped",
+      "reason": "sensitive finding type"
+    }
+  ]
+}

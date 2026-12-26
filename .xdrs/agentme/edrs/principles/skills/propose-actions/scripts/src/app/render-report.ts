@@ -5,6 +5,7 @@ import type { Action } from '../shared/skill-commons';
 import type { CandidateFinding } from '../shared/types';
 
 import { countsOf } from './plan-links';
+import { hintsSection } from './render-hints';
 import {
   anchorOf,
   cell,
@@ -196,6 +197,7 @@ const analysis = (action: Action, ctx: PlanContext): string[] => {
 
 export const renderAction = (ctx: PlanContext, source: Action, position: number): string[] => {
   const action = redactRecord(ctx.file, source).attributes as Action;
+  const section = hintsSection(ctx, action);
   return [
     `### ${headingOf(action, position)}`,
     '',
@@ -227,6 +229,7 @@ export const renderAction = (ctx: PlanContext, source: Action, position: number)
     rich(action.how_to_test),
     '',
     ...analysis(action, ctx),
+    ...(section.length === 0 ? [] : ['', ...section]),
     '',
     '#### Related Findings (closed when this action is done)',
     '',

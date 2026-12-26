@@ -161,6 +161,20 @@ describe('workItemCreate', () => {
   });
 });
 
+// Rewrites the body of every GET the fake service answers, to simulate a different server response.
+const tamperReads = (
+  world: ReturnType<typeof createWorld>,
+  rewrite: (out: string) => string,
+): void => {
+  const original = world.deps.az.run;
+  world.deps.az = {
+    run: async (args): Promise<string> => {
+      const out = await original(args);
+      return args.includes('GET') ? rewrite(out) : out;
+    },
+  };
+};
+
 describe('workItemUpsert', () => {
   const projectUrl = 'https://dev.azure.com/acme/My%20Proj';
   const create = {
@@ -250,6 +264,46 @@ describe('workItemUpsert', () => {
     });
     const same = await workItemUpsert({ workItemUrl, expectedRev: 5, priority: 2 }, world.deps);
     expect(same).toMatchObject({ status: 'already-present' });
+  });
+
+  it('creates a child of the parent work item and reads the link back (acceptance)', async () => {
+    const world = createWorld();
+    const result = await workItemUpsert({ ...create, parentId: 77 }, world.deps);
+    expect(result).toMatchObject({ status: 'verified', id: 900 });
+    expect(world.bodies[0]).toContainEqual({
+      op: 'add',
+      path: '/relations/-',
+      value: {
+        rel: 'System.LinkTypes.Hierarchy-Reverse',
+        url: 'https://dev.azure.com/acme/_apis/wit/workItems/77',
+      },
+    });
+    expect(world.calls.some((call) => call.join(' ').includes('$expand=relations'))).toBe(true);
+  });
+
+  it('accepts the parent as the System.Parent field on read-back', async () => {
+    const world = createWorld();
+    tamperReads(world, (out) => out.replace('"fields":{', '"fields":{"System.Parent":77,'));
+    const result = await workItemUpsert({ ...create, parentId: 77 }, world.deps);
+    expect(result).toMatchObject({ status: 'verified' });
+  });
+
+  it('reports a missing parent link on read-back as an error (model doubt)', async () => {
+    const world = createWorld();
+    tamperReads(world, (out) => out.replace(/"relations":\[[^\]]*\],?/, ''));
+    const result = await workItemUpsert({ ...create, parentId: 77 }, world.deps);
+    expect(result).toMatchObject({ status: 'error', id: 900 });
+  });
+
+  it('ignores parentId on update and rejects invalid ids on create (edge case)', async () => {
+    const world = createWorld({ workItems: [existing()] });
+    await workItemUpsert({ workItemUrl, expectedRev: 4, title: 'New', parentId: 77 }, world.deps);
+    expect(JSON.stringify(world.bodies)).not.toContain('relations');
+    for (const parentId of [0, -1, 1.5, '7']) {
+      await expect(workItemUpsert({ ...create, parentId }, world.deps)).rejects.toThrow(
+        'parentId must be a positive integer',
+      );
+    }
   });
 
   it('reports stale with the current rev and writes nothing (side-effect / isolation)', async () => {

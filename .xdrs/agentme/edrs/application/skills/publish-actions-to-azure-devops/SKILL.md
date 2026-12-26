@@ -8,7 +8,7 @@ description: >
   findings and actions standard) must become work items in a team backlog.
 metadata:
   author: flaviostutz
-  version: "1.1.0"
+  version: "1.3.0"
   updated: 2026-12-22
   deps-skills: "../change-azure-devops-contents/SKILL.md, ../get-azure-devops-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
@@ -123,6 +123,10 @@ standard (`clues` and sensitive attributes never leave the file) and carries a f
 key, the finding keys and the plan date; tags are the action key and the generator. The plan checks
 the payload for sensitive text and refuses to publish an action that would leak it.
 
+### Teams without a work item
+
+An action whose `team_status` is `proposed` (an invented team, [agentme-edr-021](../../../principles/021-findings-and-actions-standard.md) rule 09) is never published, not even with `--backlog-url`; the dry run shows `skip (proposed team: not published)`. Whenever an owner action (a non-`monitor` action that other actions depend on) is not published, for any reason, its request is appended as `## Request to <team>` to the body of the `monitor` actions that depend on it, with its steps, affected elements and how to test and never its sensitive attributes. A sensitive owner appends nothing. When neither the owner nor the check is published, the plan warns `request ... is not delivered` and the human must pass it on by hand. Renaming a team after its check was published keeps the old body, so the request is duplicated.
+
 ### Routing config
 
 `--config <file>` is JSON with this schema; an unknown key, a duplicate `support_group`, an empty
@@ -137,14 +141,18 @@ value or a non-https URL exits 2.
       "support_group": "Platform",
       "backlog_url": "https://dev.azure.com/example-org/Platform",
       "area_path": "Platform\\Reliability",
-      "iteration_path": "Platform\\Sprint 12"
+      "iteration_path": "Platform\\Sprint 12",
+      "parent_id": 48213
     }
   ]
 }
 ```
 
 `routing` maps the `support_group` of an action to the backlog project URL; `area_path` and
-`iteration_path` are optional columns. The flags `--backlog-url`, `--area-path` and
+`iteration_path` are optional columns. `parent_id` (optional, an integer >= 1) is the id of an
+existing work item that becomes the parent of every work item the row creates; it is set only on
+create, an update never changes the parent, and the dry run shows `parent unchanged` for updates.
+Without `parent_id` no parent is set. There is no flag for it. The flags `--backlog-url`, `--area-path` and
 `--iteration-path` win over the row columns, and `--backlog-url` is the destination of every action
 whose group has no row. An action with no destination is skipped with a reason. Without a config,
 ask the human for the backlog URL (and the paths) before running `plan`.
@@ -231,6 +239,7 @@ update carries `expectedRev` from the record and the comment is posted on the ol
 
 - **Re-run after success**: every done action is `skip (unchanged)`; nothing is written.
 - **Partial failure**: other items still run; `record` exits 1 and lists the failures with their error.
+- **Owner team unknown or unrouted**: the owner action is skipped and its request is appended to the check task of the finding team; no work item is created for the owner.
 - **Action now routed to another backlog**: skipped with a warning; the old work item stays where it is.
 - **Previous record without `rev`**: skipped with a reason; read the work item with `work-item-get` first.
 - **Action reappears after being commented as resolved**: a new work item is created and a warning says so.

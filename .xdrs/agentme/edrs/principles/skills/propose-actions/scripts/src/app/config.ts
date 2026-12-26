@@ -3,10 +3,9 @@ import {
   DEFAULT_DETAIL_TOP,
   DEFAULT_DISCLAIMER,
   DEFAULT_FALLBACK_GROUP,
-  DEFAULT_HIGH_NOW_DAYS,
   DEFAULT_MAX_ROWS,
   DEFAULT_SPREAD_DAYS,
-  DEFAULT_URGENCY_DAYS,
+  DEFAULT_URGENCY_WINDOWS,
   DEFAULT_WORD_CAPS,
   HIGH_SEVERITIES,
 } from '../shared/constants';
@@ -16,18 +15,18 @@ import { SEVERITIES, URGENCIES } from '../shared/skill-commons';
 import type { Severity, Urgency } from '../shared/skill-commons';
 import type { Config, UrgencyRule, UrgencyRules } from '../shared/types';
 
-// Critical and high are now within DEFAULT_HIGH_NOW_DAYS and without a date; the other severities
-// are now only when due and later without a date. `thenDays` is the `urgency_days` of the config.
-export const defaultUrgencyRules = (thenDays: number): UrgencyRules =>
+// Each severity has its own window; a given `urgency_days` replaces `then_days` of all of them and
+// `now_days` is kept at most as large. Critical and high are now without a date, the others later.
+export const defaultUrgencyRules = (thenDays: number | null = null): UrgencyRules =>
   Object.fromEntries(
     SEVERITIES.map((severity): [Severity, UrgencyRule] => {
-      const high = HIGH_SEVERITIES.includes(severity);
+      const window = DEFAULT_URGENCY_WINDOWS[severity];
       return [
         severity,
         {
-          now_days: high ? Math.min(DEFAULT_HIGH_NOW_DAYS, thenDays) : 0,
-          then_days: thenDays,
-          no_date: high ? 'now' : 'later',
+          now_days: thenDays === null ? window.now_days : Math.min(window.now_days, thenDays),
+          then_days: thenDays ?? window.then_days,
+          no_date: HIGH_SEVERITIES.includes(severity) ? 'now' : 'later',
         },
       ];
     }),
@@ -35,8 +34,8 @@ export const defaultUrgencyRules = (thenDays: number): UrgencyRules =>
 
 export const defaultConfig = (): Config => ({
   cluster_by: [...DEFAULT_CLUSTER_BY],
-  urgency_days: DEFAULT_URGENCY_DAYS,
-  urgency_rules: defaultUrgencyRules(DEFAULT_URGENCY_DAYS),
+  urgency_days: null,
+  urgency_rules: defaultUrgencyRules(),
   detail_top: DEFAULT_DETAIL_TOP,
   max_rows: DEFAULT_MAX_ROWS,
   max_effort_days: null,
@@ -79,7 +78,7 @@ const RULE_KEYS = ['now_days', 'then_days', 'no_date'];
 
 // `urgency_rules` overrides, per severity, the default rule built from `urgency_days`; any key of
 // a rule may be left out.
-const urgencyRulesOf = (value: unknown, thenDays: number, source: string): UrgencyRules => {
+const urgencyRulesOf = (value: unknown, thenDays: number | null, source: string): UrgencyRules => {
   const base = defaultUrgencyRules(thenDays);
   if (value === undefined) return base;
   if (!isObject(value)) throw usageError(`${source}: urgency_rules must be an object`);
@@ -170,8 +169,9 @@ export const parseConfig = (raw: unknown, source: string): Config => {
   const clusterBy = pick('cluster_by', textList, 'a list of finding attribute names');
   if (clusterBy?.length === 0) throw usageError(`${source}: cluster_by must not be empty`);
   const urgencyDays =
-    pick('urgency_days', (v): v is number => wholeNumber(v, 0), 'an integer >= 0') ??
-    base.urgency_days;
+    raw.urgency_days === null
+      ? null
+      : (pick('urgency_days', (v): v is number => wholeNumber(v, 0), 'an integer >= 0') ?? null);
   return {
     cluster_by: clusterBy ?? base.cluster_by,
     urgency_days: urgencyDays,

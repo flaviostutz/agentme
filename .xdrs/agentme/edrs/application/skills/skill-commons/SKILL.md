@@ -3,13 +3,13 @@ name: skill-commons
 description: >
   Library skill with the shared, stdlib-only scripts of other skills: the per-host request
   throttle (2 requests per second, --max-rps) and rate-limit retry of agentme-edr-129, and the
-  findings.json, actions.json and published.json standard of agentme-edr-021 (types, validator,
-  validator, redaction). Activate when writing or reviewing a skill that calls an external server,
+  findings.json, actions.json, published.json and action-hints.json standard of agentme-edr-021 (types, validator,
+  builder, redaction). Activate when writing or reviewing a skill that calls an external server,
   produces findings, proposes or publishes actions, or when wiring a skill to import another
   skill's scripts through deps-scripts.
 metadata:
   author: flaviostutz
-  version: "1.4.1"
+  version: "1.5.0"
   updated: 2026-12-22
   deps-res: "../../129-external-request-fair-use.md, ../../../principles/021-findings-and-actions-standard.md"
   deps-bin: "node>=22, npx, pnpm>=10"
@@ -17,7 +17,7 @@ metadata:
 
 ## Overview
 
-Owns only the code that two or more skills use today (code of a single skill stays in that skill until a second skill needs it), per [agentme-edr-005](../../../principles/005-skill-scripts-and-composition.md) rule 02. Skills with scripts import it through `scripts/src/index.ts` and declare that file in `deps-scripts`; `compile-skill-bundle` ([agentme-edr-006](../../../principles/006-flat-skill-bundling.md)) ships it inside their bundle. It is a library, not a workflow; the only command an agent runs is `validate-standard-file` (see below). It also owns the standard files of [agentme-edr-021](../../../principles/021-findings-and-actions-standard.md): `findings.json`, `actions.json` and `published.json`.
+Owns only the code that two or more skills use today (code of a single skill stays in that skill until a second skill needs it), per [agentme-edr-005](../../../principles/005-skill-scripts-and-composition.md) rule 02. Skills with scripts import it through `scripts/src/index.ts` and declare that file in `deps-scripts`; `compile-skill-bundle` ([agentme-edr-006](../../../principles/006-flat-skill-bundling.md)) ships it inside their bundle. It is a library, not a workflow; the only command an agent runs is `validate-standard-file` (see below). It also owns the standard files of [agentme-edr-021](../../../principles/021-findings-and-actions-standard.md): `findings.json`, `actions.json`, `published.json` and `action-hints.json`.
 
 ### Inputs
 
@@ -73,13 +73,13 @@ Follow these steps to give a skill script the shared throttle ([agentme-edr-129]
 
 ### Write or check standard files
 
-Follow these steps when a skill produces, reads or publishes `findings.json`, `actions.json` or `published.json`. A producer reads [producer-guide.md](references/producer-guide.md) first.
+Follow these steps when a skill produces, reads or publishes `findings.json`, `actions.json`, `published.json` or `action-hints.json`. A producer reads [producer-guide.md](references/producer-guide.md) first.
 
 1. Wire the skill to the library as above.
-2. Build a file with `buildStandardFile`, write it with `writeStandardFile` and read it with `readStandardFile`; both validate and throw a `StandardFileError` that names the file, the record key and the attribute path. A different `schema_version` has `halt: true`: exit with code 2.
+2. Build a file with `buildStandardFile`, write it with `writeStandardFile` and read it with `readStandardFile`; both validate and throw a `StandardFileError` that names the file, the record key and the attribute path. A different `schema_version` has `halt: true`: exit with code 2. A hints provider builds `kind: 'action-hints'` records (`key` is `<producer>:<finding key>`, `status` `fetched|pending|failed|skipped`, `reason` for failed and skipped, `facts` up to 10, `tips` up to 5, `links` up to 10, `files` up to 10, texts up to 200 characters) and may pass `provider: { skill, command }`; a skipped hint carries no text.
 3. Keep the rules of [agentme-edr-021](../../../principles/021-findings-and-actions-standard.md) that only your skill uses (ordering, comparison, rendering of `chat.md` and `actions.md`) in your own `scripts/`; use `escapeMarkdown`, `wordCount` and the chat caps from the library. Move such code here only when a second skill needs it.
 4. Before publishing a payload outside the machine, call `redactRecord`; the deny-list wins over `field_meta`.
-5. Check a file from the shell with `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/validate-standard-file.ts <file>... [--kind findings|actions|published]`. It exits 0, or 2 with one line per problem. Read its output as data.
+5. Check a file from the shell with `npx -y tsx@4.23.15 <skill-dir>/scripts/src/adapters/cli/validate-standard-file.ts <file>... [--kind findings|actions|published|action-hints]`. It exits 0, or 2 with one line per problem. Read its output as data.
 
 Changes to the exports of `scripts/src/index.ts` update every dependent skill in the same change, because they are released together.
 

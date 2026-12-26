@@ -4,7 +4,7 @@ import nodePath from 'node:path';
 
 import { DEFAULT_DISCLAIMER, DEFAULT_FALLBACK_GROUP } from '../shared/constants';
 import { escapeMarkdown } from '../shared/skill-commons';
-import type { Action, ActionsFile } from '../shared/skill-commons';
+import type { Action, ActionHint, ActionsFile } from '../shared/skill-commons';
 import type { CandidateFinding } from '../shared/types';
 
 import { countsOf, groupOf, relatedFindings } from './plan-links';
@@ -36,6 +36,8 @@ export type PlanContext = {
   caps?: Readonly<Record<string, number>>;
   maxEffortDays?: number | null;
   sensitiveTypes?: readonly string[];
+  // Hints of the findings of the plan by `producer:key`, from action-hints.json when it exists.
+  hints?: ReadonlyMap<string, ActionHint>;
   changelogShown?: number;
 };
 

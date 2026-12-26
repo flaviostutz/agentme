@@ -1,6 +1,12 @@
 // Builds a standard file with the `field_meta` that the vocabulary supplies, so a producer only
 // explains the attributes of its own (agentme-edr-policy-021 rules 03 and 04).
-import type { FieldMeta, FileKind, StandardFile, StandardRecord } from '../shared/standard-types';
+import type {
+  FieldMeta,
+  FileKind,
+  HintProvider,
+  StandardFile,
+  StandardRecord,
+} from '../shared/standard-types';
 import { FIXED_ATTRIBUTES, SCHEMA_VERSION, VOCABULARY } from '../shared/standard-vocabulary';
 
 export type BuildInput<R extends StandardRecord> = {
@@ -9,9 +15,11 @@ export type BuildInput<R extends StandardRecord> = {
   records: R[];
   generatedAt?: string;
   scope?: Record<string, unknown>;
-  // Defaults to key and title.
+  // Defaults to key and title (and status for action-hints).
   required?: string[];
   warnings?: string[];
+  // Only for action-hints: how to run the provider that fetches the hints.
+  provider?: HintProvider;
   // Entries for attributes outside the vocabulary and nested paths; they win over the vocabulary.
   fieldMeta?: Record<string, FieldMeta>;
 };
@@ -50,8 +58,13 @@ export const buildStandardFile = <R extends StandardRecord>(
   generator: input.generator,
   generated_at: input.generatedAt ?? new Date().toISOString(),
   scope: input.scope ?? {},
-  required: input.required ?? ['key', 'title'],
+  required: input.required ?? [
+    'key',
+    'title',
+    ...(input.kind === 'action-hints' ? ['status'] : []),
+  ],
   warnings: input.warnings ?? [],
   field_meta: buildFieldMeta(input.kind, input.records, input.fieldMeta),
+  ...(input.provider === undefined ? {} : { provider: input.provider }),
   records: input.records,
 });

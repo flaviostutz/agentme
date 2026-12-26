@@ -27,7 +27,7 @@ Foundational standards, principles, and guidelines.
 - [agentme-edr-018](principles/018-svg-visual-design-standards.md) - **SVG visual design standards** - A4-like canvas, importance-proportional type, KARP principles, audience-driven palette, accessibility and a render-and-critique process for SVG assets; Mermaid readability in light and dark themes
 - [agentme-edr-019](principles/019-policies-as-automated-checks-and-agent-context.md) - **Policies as automated checks and agent context** - Structured rule blocks, loading the whole extends chain, running reviews at phase gates and skills for evidence
 - [agentme-edr-020](principles/020-skill-chat-and-report-output.md) - **Skill chat and report output** - Skills with a central output over 400 words or tables over 10 records render `chat.md`, `report.md` and `report.json` mechanically, print `chat.md` unchanged with links at top and bottom, cap it at `<3000 words`, and test it
-- [agentme-edr-021](principles/021-findings-and-actions-standard.md) - **Findings and actions standard** - `findings.json`, `actions.json` and `published.json` share one envelope, `field_meta`, vocabulary and fixed values, assumed and sensitive attributes, halt rules and per-skill `--config`, validated by `skill-commons`, so producers, propose and publish skills chain freely
+- [agentme-edr-021](principles/021-findings-and-actions-standard.md) - **Findings and actions standard** - `findings.json`, `actions.json`, `action-hints.json` and `published.json` share one envelope, `field_meta`, vocabulary and fixed values, assumed and sensitive attributes, halt rules and per-skill `--config`, validated by `skill-commons`, so producers, propose and publish skills chain freely
 
 ## Articles
 
@@ -56,7 +56,7 @@ Language and framework-specific tooling and project structure.
 - [get-web-search-contents](application/skills/get-web-search-contents/SKILL.md) - **Get web search contents** — Searches DuckDuckGo or Google in a visible browser through `open-browser-playwright` and returns ranked results plus the engine's AI summary as leads, with a per-run search cap, engine fallback and no CAPTCHA bypass. *(skill)*
 - [agentme-edr-128](application/128-browser-automation-foundation.md) - **Browser automation foundation** - Single foundation skill opens every browser; `get-<system>-contents` skills pass their own CDP port and attach to it *(includes skill: [open-browser-playwright](application/skills/open-browser-playwright/SKILL.md))*
 - [agentme-edr-129](application/129-external-request-fair-use.md) - **External request fair use** - Cap skill-driven calls to external servers at 2 requests per second per host, stricter limits win, relax only when the user asks, enforced by a per-skill throttle
-- [skill-commons](application/skills/skill-commons/SKILL.md) - **Skill commons** — Library skill with the stdlib-only throttle and rate-limit scripts of agentme-edr-129 and the findings, actions and published files standard of agentme-edr-021 (types, validator, builder, redaction), imported by other skills through `deps-scripts` and its `index.ts`. *(skill)*
+- [skill-commons](application/skills/skill-commons/SKILL.md) - **Skill commons** — Library skill with the stdlib-only throttle and rate-limit scripts of agentme-edr-129 and the findings, actions, action hints and published files standard of agentme-edr-021 (types, validator, builder, redaction), imported by other skills through `deps-scripts` and its `index.ts`. *(skill)*
 
 ### Language and framework tooling
 

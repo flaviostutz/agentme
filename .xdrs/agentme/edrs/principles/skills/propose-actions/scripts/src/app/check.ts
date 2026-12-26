@@ -5,7 +5,7 @@ import type { Action } from '../shared/skill-commons';
 
 import { parseArgs, requireValue } from './args';
 import { joinPath, readActionRecords, resolvePath } from './files';
-import { coverageErrors, coverageOf, dependencyErrors } from './plan';
+import { coverageErrors, coverageOf, dependencyErrors, teamErrors } from './plan';
 import type { Command } from './ports';
 import { loadRun } from './run';
 
@@ -29,6 +29,7 @@ export const runCheck: Command = async (argv, deps) => {
   const errors = [
     ...coverageErrors(coverageOf(run.pending, actions)),
     ...dependencyErrors(actions),
+    ...teamErrors(actions, run.pending),
   ];
   if (errors.length > 0) {
     throw usageError(`CHECK FAILED\n${errors.map((error) => `- ${error}`).join('\n')}`);

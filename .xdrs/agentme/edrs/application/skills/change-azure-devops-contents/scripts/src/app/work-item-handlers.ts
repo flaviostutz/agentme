@@ -6,7 +6,13 @@ import type { Deps } from './ports';
 import { plainText, rest } from './rest';
 import { parseProjectUrl, parseWorkItemUrl } from './urls';
 
-type WorkItem = { id: number; rev: number; fields: Record<string, unknown> };
+type WorkItemRelation = { rel: string; url: string };
+type WorkItem = {
+  id: number;
+  rev: number;
+  fields: Record<string, unknown>;
+  relations?: WorkItemRelation[];
+};
 type WorkItemComment = { id: number; text?: string };
 
 const JSON_PATCH = 'application/json-patch+json';
@@ -152,6 +158,23 @@ const optionalPriority = (item: Item): number | undefined => {
   return value;
 };
 
+const PARENT_LINK = 'System.LinkTypes.Hierarchy-Reverse';
+
+const optionalParentId = (item: Item): number | undefined => {
+  const value = item['parentId'];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1)
+    throw new Error('item field parentId must be a positive integer');
+  return value;
+};
+
+// The parent shows up as the System.Parent field or as a reverse hierarchy relation (read with $expand=relations).
+const hasParent = (workItem: WorkItem, parentId: number): boolean =>
+  workItem.fields['System.Parent'] === parentId ||
+  (workItem.relations ?? []).some(
+    (relation) => relation.rel === PARENT_LINK && relation.url.endsWith(`/${parentId}`),
+  );
+
 const sameText = (left: string, right: string): boolean =>
   left.toLowerCase() === right.toLowerCase();
 
@@ -260,15 +283,34 @@ const upsertCreate = async (item: Item, deps: Deps): Promise<ItemResult> => {
   const ref = item['projectUrl'] === undefined ? parseWorkItemUrl(anchor) : parseProjectUrl(anchor);
   const project = `${ref.orgUrl}/${ref.project}`;
   const wanted = readDesired(item, deps);
+  const parentId = optionalParentId(item);
+  const parentOperations =
+    parentId === undefined
+      ? []
+      : [
+          {
+            op: 'add',
+            path: '/relations/-',
+            value: { rel: PARENT_LINK, url: `${ref.orgUrl}/_apis/wit/workItems/${parentId}` },
+          },
+        ];
   const created = await rest<WorkItem>(deps, {
     method: 'POST',
     uri: `${project}/_apis/wit/workitems/$${encodeURIComponent(type)}`,
-    body: fieldOperations({ ...wanted, title }),
+    body: [...fieldOperations({ ...wanted, title }), ...parentOperations],
     contentType: JSON_PATCH,
   });
   const url = `${project}/_workitems/edit/${created.id}`;
-  const after = await readBack(deps, workItemApi(ref, created.id));
-  if (!after || !satisfies(after, { ...wanted, title }, false)) {
+  const readUri = workItemApi(ref, created.id);
+  const after = await readBack(
+    deps,
+    parentId === undefined ? readUri : `${readUri}?$expand=relations`,
+  );
+  if (
+    !after ||
+    !satisfies(after, { ...wanted, title }, false) ||
+    (parentId !== undefined && !hasParent(after, parentId))
+  ) {
     return {
       status: 'error',
       id: created.id,

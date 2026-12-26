@@ -54,7 +54,7 @@ const records: Action[] = [
     },
   }),
   action('a2', ['f5'], {
-    title: 'Research: docs',
+    title: 'docs',
     support_group: 'Platform',
     doubts: ['not detailed'],
     details: 'Listed only',
@@ -97,18 +97,25 @@ describe('renderActionsChat', () => {
     expect(chat).toContain('| 2d | 2026-05-01 (7d) [policy](https://p.invalid/policy) |');
   });
 
+  it('marks the group of a proposed team in the heading (confirmed example, acceptance)', () => {
+    const proposed = action('a9', [], {
+      title: 'Rotate the key policy',
+      support_group: 'Platform KMS Team',
+      team_status: 'proposed',
+    });
+    const text = renderActionsChat(context({ file: actionsFile([...records, proposed]) }), report);
+    expect(text).toContain('## Platform KMS Team (proposed team)');
+    expect(text).toContain('## Platform\n\n');
+  });
+
   it('links the action to its heading line in actions.md', () => {
     const line = report.split('\n').indexOf('### 🔴 1 - Rotate keys') + 1;
     expect(chat).toContain(`[Rotate keys](/run/actions.md#L${line})`);
   });
 
   it('shows an action that needs refining without link and with a mark', () => {
-    expect(chat).toContain(
-      '| 2 | 🔵 | **Research: docs** | Listed only \\[NEEDS REFINING] |'.replace('\\[', '['),
-    );
-    expect(chat).toMatch(
-      /\*\*Research: docs\*\* \| Listed only \[NEEDS REFINING\] \| 1d\? \| n\/a/,
-    );
+    expect(chat).toContain('| 2 | 🔵 | **[NEEDS REFINING] docs** | Listed only |');
+    expect(chat).toMatch(/\| Listed only \| 1d\? \| n\/a/);
   });
 
   it('escapes the Markdown of the data', () => {

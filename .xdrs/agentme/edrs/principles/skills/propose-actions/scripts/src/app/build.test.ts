@@ -73,7 +73,8 @@ describe('build', () => {
     });
     expect(records[1].assumed).toContain('target_date');
     expect(result.out).toContain('## Executive summary\n\nOne plan for two producers.');
-    expect(result.out).toMatch(/\*\*Research: .*\*\* \| .*\[NEEDS REFINING\]/);
+    expect(result.out).toMatch(/\*\*\[NEEDS REFINING\] (?!Research)/);
+    expect(result.out.match(/\[NEEDS REFINING\]/g)).toHaveLength(1);
     expect(result.err).toContain('PRESENT NOW');
     expect(
       result.out.startsWith('Full results: [chat.md](/w/.tmp/propose-actions/run1/chat.md)'),

@@ -62,6 +62,7 @@ const HANDLED = new Set([
   'title',
   'findings',
   'support_group',
+  'team_status',
   'sensitive',
   'change',
   'changelog',
@@ -115,7 +116,34 @@ const footerLines = (attributes: Json, generator: string, planDate: string): str
   ];
 };
 
-export const bodyOf = (attributes: Json, generator: string, planDate: string): string =>
+// The request that a team has not received as a work item, written in the check task of the team
+// of the findings: only steps, affected elements and how to test, from redacted attributes.
+export type Request = { team: string; proposed: boolean; lines: string[] };
+
+export const requestOf = (file: ActionsFile, owner: Action): Request | undefined => {
+  if (owner.sensitive === true) return undefined;
+  const { attributes } = redactRecord(file, owner);
+  const elements = items(attributes.affected_elements).map((item) => affectedLine(item));
+  const lines = [
+    ...text(attributes.description),
+    ...(elements.length === 0 ? [] : ['', 'Affected elements:', ...elements]),
+    ...text(attributes.how_to_test).map((test) => `How to test: ${test}`),
+  ];
+  return lines.length === 0
+    ? undefined
+    : {
+        team: scalar(attributes.support_group ?? 'another team'),
+        proposed: owner.team_status === 'proposed',
+        lines,
+      };
+};
+
+export const bodyOf = (
+  attributes: Json,
+  generator: string,
+  planDate: string,
+  requests: readonly Request[] = [],
+): string =>
   [
     ...text(attributes.executive_summary),
     ...(attributes.executive_summary === undefined ? [] : ['']),
@@ -130,6 +158,12 @@ export const bodyOf = (attributes: Json, generator: string, planDate: string): s
       items(attributes.how_to_guides).map((item) => guideLine(item)),
     ),
     ...section('How to test', text(attributes.how_to_test)),
+    ...requests.flatMap((request) =>
+      section(
+        `Request to ${escapeMarkdown(request.team)} (${request.proposed ? 'proposed team, ' : ''}no work item)`,
+        request.lines,
+      ),
+    ),
     ...section('Details', detailLines(attributes)),
     ...footerLines(attributes, generator, planDate),
     '',
@@ -182,13 +216,14 @@ export const buildPayload = (
   type: string,
   planDate: string,
   priority?: number,
+  requests: readonly Request[] = [],
 ): PayloadResult => {
   const { attributes, omitted } = redactRecord(file, action);
   const unsafe = findUnsafeAttributes(file, attributes);
   if (unsafe.length > 0) {
     return { blocked: `unsafe attributes in the payload: ${unsafe.join(', ')}`, warnings: [] };
   }
-  const description = bodyOf(attributes, file.generator, planDate);
+  const description = bodyOf(attributes, file.generator, planDate, requests);
   const rawTitle = oneLine(action.title);
   const leak = leakedPath(action, omitted, `${rawTitle}\n${description}`);
   if (leak !== undefined) {

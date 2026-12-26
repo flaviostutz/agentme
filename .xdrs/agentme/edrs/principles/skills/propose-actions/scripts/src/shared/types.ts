@@ -8,7 +8,8 @@ export type UrgencyRules = Record<Severity, UrgencyRule>;
 
 export type Config = {
   cluster_by: string[];
-  urgency_days: number;
+  // null: each severity uses its own default window; a number is the then_days of every severity.
+  urgency_days: number | null;
   urgency_rules: UrgencyRules;
   detail_top: number;
   max_rows: number;

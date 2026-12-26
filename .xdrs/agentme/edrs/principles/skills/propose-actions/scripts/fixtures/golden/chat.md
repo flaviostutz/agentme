@@ -45,6 +45,6 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3 | 🔵 | **Research: Security / compliance / access-control** | Listed only, not detailed. Detail it to get the fix and the risk. Needs: nothing. Done when: AT-8 close. [NEEDS REFINING] | 1d? | n/a | 🔵1 |
+| 3 | 🔵 | **[NEEDS REFINING] Security / compliance / access-control** | Listed only, not detailed. Detail it to get the fix and the risk. Needs: nothing. Done when: AT-8 close. | 1d? | n/a | 🔵1 |
 
 Full results: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.json](<RUN>/actions.json)

@@ -1,6 +1,6 @@
-// Types of the findings, actions and published files of agentme-edr-policy-021.
+// Types of the findings, actions, published and action-hints files of agentme-edr-policy-021.
 
-export type FileKind = 'findings' | 'actions' | 'published';
+export type FileKind = 'findings' | 'actions' | 'published' | 'action-hints';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 export type FindingStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
@@ -40,6 +40,7 @@ export type Finding = StandardRecord & {
 
 export type Action = StandardRecord & {
   support_group?: string;
+  team_status?: 'known' | 'proposed';
   executive_summary?: string;
   details?: string;
   kind?: string;
@@ -89,6 +90,21 @@ export type Published = StandardRecord & {
   error?: string;
 };
 
+export type HintStatus = 'fetched' | 'pending' | 'failed' | 'skipped';
+
+// Prepared data of one finding; `key` is `<producer>:<finding key>` (rule 14 of the standard).
+export type ActionHint = StandardRecord & {
+  status: HintStatus;
+  reason?: string;
+  facts?: string[];
+  tips?: string[];
+  links?: string[];
+  files?: string[];
+};
+
+// How a hints provider is run; `command` is a template such as `fetch-hints --out-dir <run-dir> --keys <key,key>`.
+export type HintProvider = { skill: string; command: string };
+
 export type StandardFile<R extends StandardRecord = StandardRecord> = {
   schema_version: number;
   kind: FileKind;
@@ -98,12 +114,15 @@ export type StandardFile<R extends StandardRecord = StandardRecord> = {
   required: string[];
   warnings: string[];
   field_meta: Record<string, FieldMeta>;
+  // Only in action-hints files.
+  provider?: HintProvider;
   records: R[];
 };
 
 export type FindingsFile = StandardFile<Finding>;
 export type ActionsFile = StandardFile<Action>;
 export type PublishedFile = StandardFile<Published>;
+export type ActionHintsFile = StandardFile<ActionHint>;
 
 export type ValidationIssue = {
   file: string;

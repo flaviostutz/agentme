@@ -1,4 +1,4 @@
-// CLI: node validate-standard-file.ts <file>... [--kind findings|actions|published]
+// CLI: node validate-standard-file.ts <file>... [--kind findings|actions|published|action-hints]
 // Exit 0 when every file is valid; exit 2 naming file, record key and attribute path otherwise.
 import { promises as fs } from 'node:fs';
 
@@ -9,7 +9,8 @@ import { FILE_KINDS } from '../../shared/standard-vocabulary';
 
 type Io = { out: (text: string) => void; err: (text: string) => void };
 
-const USAGE = 'validate-standard-file.ts <file>... [--kind findings|actions|published]';
+const USAGE =
+  'validate-standard-file.ts <file>... [--kind findings|actions|published|action-hints]';
 
 export const run = async (argv: readonly string[], io: Io): Promise<number> => {
   if (printHelpIfRequested(argv, USAGE, { out: io.out })) return 0;

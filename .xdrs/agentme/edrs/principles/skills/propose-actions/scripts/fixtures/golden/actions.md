@@ -145,9 +145,9 @@ Run the TLS scan against the payments API and expect no protocol or cipher findi
 
 | # | Status | Action | Details | Est. | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3 | 🔵 | **[Research: Security / compliance / access-control](#-3---research-security--compliance--access-control)** | Listed only, not detailed. Detail it to get the fix and the risk. Needs: nothing. Done when: AT-8 close. [NEEDS REFINING] | 1d? | n/a | 🔵1 |
+| 3 | 🔵 | **[NEEDS REFINING] [Security / compliance / access-control](#-3---security--compliance--access-control)** | Listed only, not detailed. Detail it to get the fix and the risk. Needs: nothing. Done when: AT-8 close. | 1d? | n/a | 🔵1 |
 
-### 🔵 3 - Research: Security / compliance / access-control
+### 🔵 3 - Security / compliance / access-control
 
 - **Target date:** n/a
 - **Estimate:** 1d (low confidence): Not estimated: not detailed.

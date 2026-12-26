@@ -1,6 +1,6 @@
 ---
 skill: publish-actions-to-azure-devops
-skill-version: "1.0.0"
+skill-version: "1.3.0"
 ---
 
 ## Test Scenarios
@@ -73,3 +73,21 @@ with `work-item-get`, shows what changed and asks whether to overwrite, skip or 
 - [ ] Skill asks the human before retrying and never retries silently or with a rev guessed in chat.
 - [ ] After a yes, skill runs `plan --previous <published.json> --expected-rev A-1=<current rev>` and repeats stage 1 and stage 2.
 - [ ] Skill never overwrites the changed work item when the human chooses skip or stop.
+
+### Scenario 4: A proposed team gets no work item and its request goes to the check task
+
+**Trigger / Input**
+
+`actions.json` has `OWN-1` (`team_status: proposed`, no findings, steps and how to test) and `CHK-1`
+(`kind: monitor`, `depends_on: OWN-1`, in a routed team). Run `plan` with `--backlog-url` set.
+
+**Expected Behaviour**
+
+The dry run shows `OWN-1` as `skip (proposed team: not published)` and `CHK-1` as `create`; the body
+of `CHK-1` has a `## Request to <team>` section with the non-sensitive content of `OWN-1`.
+
+**Assertions**
+
+- [ ] Skill never creates a work item for `OWN-1`, even with `--backlog-url`.
+- [ ] The `CHK-1` payload shown at stage 2 contains the request section.
+- [ ] When `OWN-1` is sensitive, the section is absent and the plan warns that the request is not delivered.

@@ -27,7 +27,7 @@ npx -y tsx@4.23.15 src/adapters/cli/refine.ts --out-dir <run-dir> (--rows <n,n> 
 
 Exit codes: 0 ok, 1 runtime failure, 2 invalid input or halt (wrong `schema_version`, two files of one producer, unknown config key, rejected action, coverage failure), 3 a question for the user (missing severity, status or target date).
 
-Files in the run folder: `.work/candidates.json`, `.work/config.json`, `.work/analysis.json`, `.work/refine/`, `actions.json`, `chat.md`, `actions.md`.
+Files in the run folder: `.work/candidates.json`, `.work/config.json`, `.work/analysis.json`, `.work/refine/`, `actions.json`, `chat.md`, `actions.md`, and the optional `action-hints.json` (written by `prepare-hints` or by a producer or hints provider, filled by `fetch-hints`, read by `build` and `refine`).
 
 ## Development
 

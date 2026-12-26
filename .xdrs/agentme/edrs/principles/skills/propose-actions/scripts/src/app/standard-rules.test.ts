@@ -10,31 +10,47 @@ import {
   urgencyOf,
 } from './standard-rules';
 
-const RULES = defaultUrgencyRules(21);
+const RULES = defaultUrgencyRules();
 
 describe('urgencyOf', () => {
   it.each([
-    ['medium', '2026-05-01', 'now'],
-    ['medium', '2026-04-01', 'now'],
-    ['medium', '2026-05-02', 'then'],
-    ['medium', '2026-05-22', 'then'],
-    ['medium', '2026-05-23', 'later'],
-    ['medium', undefined, 'later'],
-    ['medium', 'not-a-date', 'later'],
-    ['high', '2026-05-15', 'now'],
-    ['high', '2026-05-16', 'then'],
-    ['critical', '2026-05-22', 'then'],
-    ['critical', '2026-05-23', 'later'],
-    ['high', undefined, 'now'],
-    ['low', '2026-05-02', 'then'],
-    ['info', undefined, 'later'],
-    [undefined, '2026-05-02', 'then'],
+    ['critical', 28, 'now'],
+    ['critical', 29, 'then'],
+    ['critical', 42, 'then'],
+    ['critical', 43, 'later'],
+    ['high', 28, 'now'],
+    ['high', 42, 'then'],
+    ['high', 43, 'later'],
+    ['medium', -3, 'now'],
+    ['medium', 21, 'now'],
+    ['medium', 22, 'then'],
+    ['medium', 35, 'then'],
+    ['medium', 36, 'later'],
+    ['low', 7, 'now'],
+    ['low', 8, 'then'],
+    ['low', 21, 'then'],
+    ['low', 22, 'later'],
+    ['info', 7, 'now'],
+    ['info', 21, 'then'],
+    ['info', 22, 'later'],
+    [undefined, 21, 'now'],
+    [undefined, 22, 'then'],
   ])(
-    'maps %s with target %s to %s by the default rules (acceptance)',
-    (severity, date, expected) => {
+    'maps %s due in %s days to %s by the default rules (acceptance)',
+    (severity, days, expected) => {
+      const date = new Date(Date.parse('2026-05-01') + days * 86_400_000).toISOString();
       expect(urgencyOf(severity, date, '2026-05-01', RULES)).toBe(expected);
     },
   );
+
+  it.each([
+    ['medium', undefined, 'later'],
+    ['medium', 'not-a-date', 'later'],
+    ['high', undefined, 'now'],
+    ['info', undefined, 'later'],
+  ])('maps %s with target %s to %s', (severity, date, expected) => {
+    expect(urgencyOf(severity, date, '2026-05-01', RULES)).toBe(expected);
+  });
 
   it('honours configured rules per severity', () => {
     const rules = { ...RULES, low: { now_days: 3, then_days: 7, no_date: 'then' as const } };

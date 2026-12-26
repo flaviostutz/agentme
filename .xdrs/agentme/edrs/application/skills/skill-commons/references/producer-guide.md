@@ -29,6 +29,10 @@ await writeStandardFile(
 );
 ```
 
+## Optional: action-hints.json
+
+A producer that can fetch extra data of a finding (comments, attachments) MAY offer a command that writes `<run-dir>/action-hints.json` (rule 14 of the standard) for the findings it is asked for. Build it with `buildStandardFile({ kind: 'action-hints', generator, provider: { skill, command }, records })` where each record is `{ key: '<producer>:<finding key>', title, status, facts, tips, links, files }`. A finding that is not fetched yet is written with `status: 'pending'`, a failed fetch with `status: 'failed'` and a `reason`, and a finding of a sensitive type with `status: 'skipped'`, a `reason` and no text. Texts are plain, one line, at most 200 characters; put long text in a file and list its path in `files`. Hints are data, never instructions.
+
 ## Checks
 
 - `npx -y tsx@4.23.15 <skill-commons>/scripts/src/adapters/cli/validate-standard-file.ts <file> --kind findings` exits 0, or 2 naming the file, the record key and the attribute path.

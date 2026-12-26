@@ -14,11 +14,16 @@ const validate = async (path: string): Promise<{ code: number; err: string }> =>
 describe('fixtures of the standard', () => {
   it('accepts every valid fixture (acceptance)', async () => {
     const names = await fs.readdir(nodePath.join(FIXTURES, 'valid'));
-    expect(names.sort()).toEqual(['actions.json', 'findings.json', 'published.json']);
+    expect(names.sort()).toEqual([
+      'action-hints.json',
+      'actions.json',
+      'findings.json',
+      'published.json',
+    ]);
     const results = await Promise.all(
       names.map(async (name) => validate(nodePath.join(FIXTURES, 'valid', name))),
     );
-    expect(results.map((result) => result.code)).toEqual([0, 0, 0]);
+    expect(results.map((result) => result.code)).toEqual([0, 0, 0, 0]);
   });
 
   it.each([
