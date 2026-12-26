@@ -88,6 +88,18 @@ describe('upsert-action', () => {
     ['no description', { ...tls, description: ' ' }, 'description: required'],
     ['no grounding', { ...tls, grounding: undefined }, 'grounding: required'],
     ['bad grounding level', { ...tls, grounding: { level: 'sure' } }, 'grounding.level'],
+    ['no complexity', { ...tls, complexity: undefined }, 'complexity: required'],
+    [
+      'no complexity reasoning',
+      { ...tls, complexity_reasoning: ' ' },
+      'complexity_reasoning: required',
+    ],
+    ['bad complexity', { ...tls, complexity: 'huge' }, 'complexity'],
+    [
+      'long complexity reasoning',
+      { ...tls, complexity_reasoning: words(41) },
+      'complexity_reasoning: 41 words',
+    ],
     [
       'grounded without a source',
       { ...tls, how_to_guides: undefined, affected_elements: [{ element: 'gateway' }] },

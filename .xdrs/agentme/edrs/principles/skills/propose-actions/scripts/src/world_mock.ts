@@ -96,6 +96,7 @@ export const worldWithFindings = (): World =>
     [FINDINGS_B]: fixture('audit-tool/findings.json'),
     '/w/in/future-tool/findings.json': fixture('future-tool/findings.json'),
     '/w/in/actions-batch.json': fixture('actions-batch.json'),
+    '/w/docs/guide.md': '# Guide\n',
   });
 
 export type Result = { code: number; out: string; err: string };

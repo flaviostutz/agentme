@@ -38,6 +38,44 @@ export type Finding = StandardRecord & {
   assumed?: string[];
 };
 
+export type TeamRole = 'owner' | 'contributor' | 'consulted' | 'informed';
+export type ProcessKind = 'review' | 'intake' | 'approval' | 'policy';
+
+// Context researched for an action; `provides` and `processes` are 'not_available' when nothing is documented.
+export type ContextMap = {
+  component: string;
+  architecture: string;
+  // Links behind the component and the architecture text.
+  sources?: string[];
+  references: { kind: string; label: string; url: string; applies: string }[];
+  teams: {
+    name: string;
+    role: TeamRole;
+    status?: 'known' | 'proposed';
+    source?: string;
+    provides?: { service: string; source: string }[] | 'not_available';
+  }[];
+  processes:
+    | { team: string; step: string; kind: ProcessKind; before: string; source: string }[]
+    | 'not_available';
+  work_split?: { team: string; work: string; based_on: string; impact: 'core' | 'supporting' }[];
+  verified_against: string[];
+};
+
+// How a monitor asks another team for its fix; `found: false` carries no contact text.
+export type TeamRequest = {
+  team: string;
+  found: boolean;
+  how_to_ask?: string;
+  channel?: string;
+  required_info?: string;
+  sources: string[];
+};
+
+// Links behind one statement of an action; `on` names it: `description.<step>`, `how_to_test`,
+// `grounding`, `root_cause`, `grouping_reasoning`, `can_team_do_it`, `depends_reason`, `doubts.<n>` or `not_available.<n>`.
+export type ActionSource = { on: string; links: string[] };
+
 export type Action = StandardRecord & {
   support_group?: string;
   team_status?: 'known' | 'proposed';
@@ -55,6 +93,9 @@ export type Action = StandardRecord & {
   }[];
   how_to_guides?: { label: string; url: string; use?: string }[];
   how_to_test?: string;
+  sources?: ActionSource[];
+  context_map?: ContextMap;
+  team_request?: TeamRequest[];
   grounding?: { level: 'grounded' | 'partial' | 'needs_research'; reasoning?: string };
   resources?: string[];
   root_cause?: string;
@@ -65,6 +106,9 @@ export type Action = StandardRecord & {
   effort_days?: number;
   effort_assumptions?: string;
   effort_confidence?: 'low' | 'medium' | 'high';
+  complexity?: 'low' | 'medium' | 'high' | 'critical';
+  complexity_reasoning?: string;
+  complexity_confidence?: 'low' | 'medium' | 'high';
   depends_on?: string[];
   depends_reason?: string;
   unblocks?: string[];

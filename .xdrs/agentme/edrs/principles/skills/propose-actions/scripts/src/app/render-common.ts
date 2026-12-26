@@ -7,6 +7,7 @@ import { escapeMarkdown } from '../shared/skill-commons';
 import type { Action, ActionHint, ActionsFile } from '../shared/skill-commons';
 import type { CandidateFinding } from '../shared/types';
 
+import { refId } from './files';
 import { countsOf, groupOf, relatedFindings } from './plan-links';
 import type { Counts } from './plan-links';
 import { URGENCY_ICON } from './standard-rules';
@@ -33,12 +34,12 @@ export type PlanContext = {
   view?: PlanView;
   maxActions?: number;
   maxWords?: number;
-  caps?: Readonly<Record<string, number>>;
-  maxEffortDays?: number | null;
   sensitiveTypes?: readonly string[];
   // Hints of the findings of the plan by `producer:key`, from action-hints.json when it exists.
   hints?: ReadonlyMap<string, ActionHint>;
   changelogShown?: number;
+  // Links to workspace files are absolute (chat.md is read outside the run folder) instead of relative to the file.
+  absoluteLinks?: boolean;
 };
 
 export const fallbackOf = (ctx: PlanContext): string => ctx.fallbackGroup ?? DEFAULT_FALLBACK_GROUP;
@@ -95,18 +96,28 @@ export const groupsOf = (ctx: PlanContext): [string, Action[]][] => {
 export const relatedOf = (ctx: PlanContext, action: Action): CandidateFinding[] =>
   ctx.findings === undefined ? [] : relatedFindings(action, ctx.file.records, ctx.findings);
 
-// Own findings of the actions of a group: the counts of a group never count a finding twice.
+// Own and related findings of the actions of a group, none counted twice: the counts of the group
+// are those of the findings its table rows list.
 export const groupCounts = (ctx: PlanContext, actions: readonly Action[]): Counts => {
-  const own = actions.flatMap((action) =>
-    action.findings.flatMap((ref) => {
-      const found = ctx.findings?.get(`${ref.producer}:${ref.key}`);
-      return found === undefined ? [] : [found];
-    }),
+  const found = new Map(
+    actions.flatMap((action) =>
+      relatedOf(ctx, action).map((finding) => [refId(finding), finding] as const),
+    ),
   );
-  return countsOf(own);
+  return countsOf([...found.values()]);
 };
 
 export const urlOf = (url: string): string => url.replaceAll(')', '%29');
+
+// The title of an action of the plan as a link to its heading in actions.md (plain when that heading is not shown).
+export const actionLink = (ctx: PlanContext, key: string): string => {
+  const index = ctx.file.records.findIndex((action) => action.key === key);
+  const action = ctx.file.records[index];
+  if (action === undefined) return escapeMarkdown(key);
+  const title = escapeMarkdown(action.title);
+  const shown = viewOf(ctx) === 'full' || action.change === 'new' || action.change === 'changed';
+  return shown ? mdLink(title, anchorOf(headingOf(action, index + 1))) : title;
+};
 
 // Details of the table: the cap-limited text of the action, or the start of its summary.
 export const detailsOf = (action: Action): string => {
@@ -116,6 +127,12 @@ export const detailsOf = (action: Action): string => {
 
 export const needsRefining = (action: Action): boolean =>
   (action.doubts ?? []).includes('not detailed');
+
+// The rating, with ? while it is a draft or not certain (a listed-only action is always a draft).
+export const complexityOf = (action: Action): string =>
+  action.complexity === undefined
+    ? '-'
+    : `${action.complexity}${action.complexity_confidence === 'high' ? '' : '?'}`;
 
 // Nd when the estimate is high-confidence, Nd? otherwise.
 export const estimateOf = (action: Action): string =>
@@ -160,6 +177,35 @@ export const rebase = (url: string, ctx: PlanContext): string => {
 };
 
 export const viewOf = (ctx: PlanContext): PlanView => ctx.view ?? 'full';
+
+// The link target of a source: a URL as written, a workspace path relative to the file (absolute in chat.md).
+export const hrefOf = (value: string, ctx: PlanContext): string => {
+  const text = value.trim();
+  if (/^https?:\/\//iu.test(text)) return text;
+  return ctx.absoluteLinks === true && ctx.root !== undefined
+    ? nodePath.resolve(ctx.root, text)
+    : rebase(text, ctx);
+};
+
+// A text or path that can be shown as a link: a URL or a relative file path.
+export const isLinkable = (value: string): boolean =>
+  /^(https?:\/\/\S+|[\w./-]+\.\w+(#\S*)?)$/iu.test(value.trim()) && !value.trim().startsWith('/');
+
+// A link whose label is the source itself (the full URL, or the path).
+export const sourceLink = (value: string, ctx: PlanContext): string =>
+  mdLink(escapeMarkdown(value.trim()), hrefOf(value, ctx));
+
+// A statement (already escaped) with its sources: with one source the statement is the link, with
+// several it is followed by a "(link)" for each.
+export const withSources = (text: string, links: readonly string[], ctx: PlanContext): string => {
+  if (links.length === 0 || text === '-') return text;
+  if (links.length === 1) return mdLink(text, hrefOf(links[0], ctx));
+  return `${text} (${links.map((link) => mdLink('link', hrefOf(link, ctx))).join(', ')})`;
+};
+
+// The links that the action cites for a statement (`description.2`, `how_to_test`, `doubts.1`...).
+export const sourcesOn = (action: Action, on: string): string[] =>
+  (action.sources ?? []).filter((item) => item.on === on).flatMap((item) => item.links);
 
 // Actions listed in a delta view: only the new and the changed ones.
 export const listedOf = (ctx: PlanContext, actions: readonly Action[]): Action[] =>

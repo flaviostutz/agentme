@@ -97,6 +97,8 @@ describe('end to end on the disk: candidates, upsert-action, build, check', () =
   beforeAll(async () => {
     await fs.rm(SCRATCH, { recursive: true, force: true });
     await fs.mkdir(cwd, { recursive: true });
+    await fs.mkdir(nodePath.join(cwd, 'docs'), { recursive: true });
+    await fs.writeFile(nodePath.join(cwd, 'docs/guide.md'), '# Guide\n');
   });
 
   afterAll(async () => {

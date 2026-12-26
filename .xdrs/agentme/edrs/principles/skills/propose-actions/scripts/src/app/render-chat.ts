@@ -111,7 +111,8 @@ const chatOnce = (ctx: PlanContext, actionsMd: string, maxActions: number): stri
 
 // chat.md of a plan: the first `maxActions` actions, fewer when the word cap of the screen would
 // be exceeded (agentme-edr-policy-020 rule 04); the rest is counted in the "Not shown" section.
-export const renderActionsChat = (ctx: PlanContext, actionsMd: string): string => {
+export const renderActionsChat = (plan: PlanContext, actionsMd: string): string => {
+  const ctx: PlanContext = { ...plan, absoluteLinks: true };
   const maxWords = ctx.maxWords ?? CHAT_MAX_WORDS;
   const fit = (rows: number): string => {
     const text = chatOnce(ctx, actionsMd, rows);

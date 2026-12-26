@@ -20,6 +20,9 @@ const review = {
   description: '1. Ask the owners to confirm access.',
   findings: [{ producer: 'audit-tool', key: 'AT-8' }],
   grounding: { level: 'needs_research', reasoning: 'No guide found.' },
+  complexity: 'low',
+  complexity_confidence: 'low',
+  complexity_reasoning: 'Only an access review is asked for.',
 };
 
 const save = async (world: World, value: unknown, run = RUN): Promise<void> => {

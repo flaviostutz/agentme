@@ -13,6 +13,7 @@ import { buildStandardFile, CHAT_MAX_WORDS, isStandardFileError } from '../share
 import type { Action, ActionsFile } from '../shared/skill-commons';
 
 import { parseArgs, requireValue } from './args';
+import { dayOf, isIsoDate } from './dates';
 import { joinPath, readActionRecords, resolvePath } from './files';
 import { hintWarnings, loadHints } from './hints';
 import type { Hints } from './hints';
@@ -23,6 +24,7 @@ import {
   enrich,
   placeholderFor,
   placeholderParts,
+  requestErrors,
   teamErrors,
 } from './plan';
 import { groupOrder, linkActions, orderPlan } from './plan-links';
@@ -159,6 +161,7 @@ const assemble = async (
   all: readonly Action[],
   values: Record<string, string | undefined>,
   maxRows: number,
+  now: Date,
 ): Promise<{ file: ActionsFile; ctx: PlanContext }> => {
   const fallback = run.config.fallback_group;
   const linked = linkActions(
@@ -169,7 +172,7 @@ const assemble = async (
   const previous = previousPath === undefined ? undefined : await readPrevious(deps, previousPath);
   const view = viewOf(values.mode, previous);
   const stamp = {
-    date: deps.now().toISOString().slice(0, 10),
+    date: dayOf(now),
     run: nodePath.basename(run.dir),
   };
   const compared =
@@ -178,7 +181,7 @@ const assemble = async (
   const ordered = orderPlan(compared?.actions ?? linked, run.pending, groups, fallback);
   const resolved = compared?.resolved ?? [];
 
-  const file = planFile(run, hints, ordered, resolved, previous?.warning, deps.now().toISOString());
+  const file = planFile(run, hints, ordered, resolved, previous?.warning, now.toISOString());
   const ctx: PlanContext = {
     file,
     findings: run.pending,
@@ -193,8 +196,6 @@ const assemble = async (
     maxActions: maxRows,
     maxWords: CHAT_MAX_WORDS - CHAT_EXTRA_WORDS,
     groups: groupsFilter(values.group, groups),
-    caps: run.config.word_caps,
-    maxEffortDays: run.config.max_effort_days,
     sensitiveTypes: run.config.sensitive_types,
     ...(hints.file === undefined ? {} : { hints: hints.byRef }),
   };
@@ -203,10 +204,15 @@ const assemble = async (
 
 export const runBuild: Command = async (argv, deps) => {
   const args = parseArgs(argv, {
-    values: ['out-dir', 'previous', 'compare', 'max-rows', 'max-actions', 'mode', 'group'],
+    values: ['out-dir', 'previous', 'compare', 'max-rows', 'max-actions', 'mode', 'group', 'today'],
     flags: ['placeholders'],
   });
   const run = await loadRun(deps, requireValue(args, 'out-dir'));
+  const { today } = args.values;
+  if (today !== undefined && !isIsoDate(today)) throw usageError('--today must be YYYY-MM-DD');
+  // --today moves the day of the plan (the date of the changelog and of "Generated"), not its time.
+  const now =
+    today === undefined ? deps.now() : new Date(`${today}T${deps.now().toISOString().slice(11)}`);
   const hints = await loadHints(deps, run.dir, run.pending);
   const maxRows = maxRowsOf(
     args.values['max-actions'] ?? args.values['max-rows'],
@@ -227,6 +233,7 @@ export const runBuild: Command = async (argv, deps) => {
     ...coverageErrors(coverageOf(run.pending, all)),
     ...dependencyErrors(all),
     ...teamErrors(all, run.pending),
+    ...requestErrors(all),
   ];
   if (problems.length > 0) {
     throw usageError(
@@ -238,7 +245,7 @@ export const runBuild: Command = async (argv, deps) => {
     );
   }
 
-  const { file, ctx } = await assemble(deps, run, hints, all, args.values, maxRows);
+  const { file, ctx } = await assemble(deps, run, hints, all, args.values, maxRows, now);
   const report = renderActionsReport(ctx);
   const chat = renderActionsChat(ctx, report);
   await deps.store.writeStandard(joinPath(run.dir, ACTIONS_FILE), file);

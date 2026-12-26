@@ -9,8 +9,8 @@ description: >
   skill's scripts through deps-scripts.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-22
+  version: "1.8.0"
+  updated: 2026-12-26
   deps-res: "../../129-external-request-fair-use.md, ../../../principles/021-findings-and-actions-standard.md"
   deps-bin: "node>=22, npx, pnpm>=10"
 ---

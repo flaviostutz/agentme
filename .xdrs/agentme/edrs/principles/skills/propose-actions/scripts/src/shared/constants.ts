@@ -59,10 +59,17 @@ export const DEFAULT_WORD_CAPS = {
   root_cause: 40,
   grouping_reasoning: 40,
   can_team_do_it: 40,
+  complexity_reasoning: 40,
   doubts: 30,
   not_available: 60,
   grounding: 100,
+  context_map: 250,
+  team_request: 50,
 } as const;
+
+// Workspace documents and sources checked to double-check an action.
+export const MAX_VERIFIED_AGAINST = 10;
+export const NOT_FOUND_CONTACT = 'How to contact the team was not found.';
 
 export type WordCapName = keyof typeof DEFAULT_WORD_CAPS;
 

@@ -46,6 +46,8 @@ const records: Action[] = [
     details: 'Rotate and redeploy',
     effort_days: 2,
     effort_confidence: 'high',
+    complexity: 'high',
+    complexity_confidence: 'high',
     target: {
       date: '2026-05-01',
       days: 7,
@@ -60,6 +62,8 @@ const records: Action[] = [
     details: 'Listed only',
     effort_days: 1,
     effort_confidence: 'low',
+    complexity: 'medium',
+    complexity_confidence: 'low',
   }),
   action('a3', ['f6'], { title: 'Fix | pipe', support_group: 'Data', urgency: 'then' }),
 ];
@@ -91,10 +95,12 @@ describe('renderActionsChat', () => {
 
   it('renders one table per group with the findings as numbered links to the record', () => {
     expect(chat).toContain('## Platform\n\n2 actions · 🔴 1 · 🟡 1 · 🔵 2');
-    expect(chat).toContain('| # | Status | Action | Details | Est. | Target date | Findings |');
+    expect(chat).toContain(
+      '| # | Status | Action | Details | Est. | Complexity | Target date | Findings |',
+    );
     expect(chat).toContain('| 1 | 🔴 | **[Rotate keys](/run/actions.md#L');
     expect(chat).toContain('[🔴1](https://x.invalid/1)[🟡2](https://x.invalid/2)🔵3');
-    expect(chat).toContain('| 2d | 2026-05-01 (7d) [policy](https://p.invalid/policy) |');
+    expect(chat).toContain('| 2d | high | 2026-05-01 (7d) [policy](https://p.invalid/policy) |');
   });
 
   it('marks the group of a proposed team in the heading (confirmed example, acceptance)', () => {
@@ -115,11 +121,84 @@ describe('renderActionsChat', () => {
 
   it('shows an action that needs refining without link and with a mark', () => {
     expect(chat).toContain('| 2 | 🔵 | **[NEEDS REFINING] docs** | Listed only |');
-    expect(chat).toMatch(/\| Listed only \| 1d\? \| n\/a/);
+    expect(chat).toMatch(/\| Listed only \| 1d\? \| medium\? \| n\/a/);
+  });
+
+  it('puts the NOT REFINED YET notice first under the heading of a listed-only action', () => {
+    const lines = report.split('\n');
+    const heading = lines.findIndex((line) => line.startsWith('### ') && line.includes('docs'));
+    expect(lines[heading + 2]).toMatch(/^> \*\*NOT REFINED YET:\*\* misses information/u);
+    expect(report.match(/NOT REFINED YET/gu)).toHaveLength(1);
   });
 
   it('escapes the Markdown of the data', () => {
     expect(chat).toContain('Fix \\| pipe');
+  });
+
+  describe('plans with dependencies across teams', () => {
+    const fix = action('fix-kms', [], {
+      title: 'Change the key policy',
+      support_group: 'Platform',
+      kind: 'fix',
+      details: 'Change it',
+    });
+    const watch = action('watch-kms', ['f1'], {
+      title: 'Check the key policy',
+      support_group: 'Data',
+      kind: 'monitor',
+      depends_on: ['fix-kms'],
+      depends_reason: 'The change is theirs',
+      details: 'Confirm it',
+      team_request: [{ team: 'Platform', found: false, sources: [] }],
+    });
+    const linked = context({ file: actionsFile([fix, watch]), findings });
+    const linkedReport = renderActionsReport(linked);
+    const linkedChat = renderActionsChat(linked, linkedReport);
+
+    it('shows what each action waits for and the execution order in chat and actions.md', () => {
+      expect(linkedChat).toContain('Confirm it<br>_Waits for #1_');
+      expect(linkedReport).toContain('Confirm it<br>_Waits for #1_');
+      expect(linkedChat).toContain('**Execution order:** 1) #1 · 2) #2.');
+      expect(linkedReport).toContain('**Execution order:** 1) #1 · 2) #2.');
+      expect(chat).not.toContain('Execution order');
+    });
+
+    it('marks the fix of another team as requested by the monitor, and lists the findings once', () => {
+      const start = linkedReport.indexOf('### 🔵 1 - ');
+      const section = linkedReport.slice(start, linkedReport.indexOf('\n### ', start));
+      expect(section).toContain('- **Requested by:** [Check the key policy]');
+      expect(section).toContain('Closed together with [Check the key policy]');
+      expect(section).not.toContain('| Finding | Type |');
+      expect(linkedReport.split('| Finding | Type |')).toHaveLength(2);
+    });
+
+    it('puts the steps and the request before the context map', () => {
+      const text = renderActionsReport(
+        context({
+          file: actionsFile([
+            fix,
+            {
+              ...watch,
+              description: '1. Ask',
+              context_map: {
+                component: 'c',
+                architecture: 'a',
+                references: [],
+                processes: 'not_available',
+                teams: [],
+                work_split: [],
+                verified_against: [],
+              },
+            },
+          ]),
+        }),
+      );
+      const order = ['1. Ask', '#### Request to team', '#### Context map'].map((title) =>
+        text.indexOf(title),
+      );
+      expect(order.every((index) => index > 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
   });
 
   it('does not show a findings screen: no per-finding table', () => {
@@ -205,6 +284,9 @@ describe('renderActionsReport', () => {
     effort_days: 3,
     effort_confidence: 'high',
     effort_assumptions: 'No blockers',
+    complexity: 'high',
+    complexity_confidence: 'high',
+    complexity_reasoning: 'Touches the payments path',
     target: { date: '2026-06-01', days: 3 },
     depends_on: ['a2'],
     depends_reason: 'Needs access',
@@ -222,8 +304,6 @@ describe('renderActionsReport', () => {
       root: '/repo',
       dir: '/repo/.tmp/run',
       sensitiveTypes: ['secret'],
-      caps: { plan_summary: 79, description: 200, details: 40 },
-      maxEffortDays: 10,
     }),
   );
 
@@ -235,18 +315,17 @@ describe('renderActionsReport', () => {
 
   it('renders the bullets, summary and steps with nested code', () => {
     for (const part of [
-      '- **Target date:** 2026-06-01 (3d)',
-      '- **Estimate:** 3d (high confidence): No blockers',
-      '- **Depends on:** Other: Needs access',
-      '- **Findings closed:** 🔴 1 · 🟡 1 · 🔵 0',
-      '- **Unblocks:** Other',
-      '- **Status raised** because Other depends on this action.',
-      '- **Related actions:** Other',
-      '**Executive summary:** Summary',
+      '- **Estimate:** 3d — No blockers',
+      '- **Complexity:** high — Touches the payments path',
+      '- **Depends on:** [Other](#-2---other): Needs access',
+      '- **Unblocks:** [Other](#-2---other)',
+      '- **Status raised** because [Other](#-2---other) depends on this action.',
+      '- **Related actions:** [Other](#-2---other)',
       '1. First\n2) Second `x\\|y`\n   ```sh\n   ls\n   ```',
     ]) {
       expect(text).toContain(part);
     }
+    expect(text).toContain('### 🔴 1 - Full\n\n**Executive summary:** Summary');
   });
 
   it('renders the elements with linked findings, the guides relative to the file and the analysis', () => {
@@ -256,8 +335,8 @@ describe('renderActionsReport', () => {
       '**Grounding:** Partially grounded (some steps or values are inferred or unknown). Found a policy',
     );
     expect(text).toContain('- [https://example.invalid/r](https://example.invalid/r)');
-    expect(text).toContain('**Doubts:** Who owns it?');
-    expect(text).toContain('**Not available:** Logs');
+    expect(text).toContain('**Doubts**\n\n- Who owns it?');
+    expect(text).toContain('**Not available**\n\n- Logs');
   });
 
   it('lists the related findings and hides the text of a sensitive type', () => {
@@ -276,11 +355,13 @@ describe('renderActionsReport', () => {
     expect(text).not.toContain('d1 (r1)');
   });
 
-  it('ends with the template limits and the longest text of the plan', () => {
-    expect(text).toContain('## Template limits');
-    expect(text).toContain('| Plan | executive_summary (whole plan) | 79 | 3 |');
-    expect(text).toContain('| Description | description | 200 | 8 |');
-    expect(text).toContain('| Estimate | effort_days | 10 days | 3 days |');
+  it('leaves out what the table row already shows', () => {
+    expect(text).not.toContain('**Target date:**');
+    expect(text).not.toContain('**Findings closed:**');
+  });
+
+  it('does not end with a table of template limits', () => {
+    expect(text).not.toContain('## Template limits');
   });
 
   it('renders an owner action without findings', () => {

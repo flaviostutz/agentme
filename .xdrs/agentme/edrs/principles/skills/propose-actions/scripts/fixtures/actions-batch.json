@@ -8,6 +8,12 @@
       "kind": "fix",
       "executive_summary": "One configuration change closes the certificate, protocol and cipher findings of the payments API.",
       "description": "1. Set the minimum protocol to TLS 1.2 in the payments API gateway configuration.\n2. Replace the cipher list with the approved list of the platform guide.\n3. Renew the gateway certificate.",
+      "sources": [
+        { "on": "description.1", "links": ["https://docs.example.invalid/tls-baseline"] },
+        { "on": "description.2", "links": ["https://docs.example.invalid/tls-baseline"] },
+        { "on": "description.3", "links": ["docs/guide.md"] },
+        { "on": "how_to_test", "links": ["docs/guide.md"] }
+      ],
       "root_cause": "The gateway still uses the template configuration created before the security baseline.",
       "findings": [
         { "producer": "code-scanner", "key": "CS-1" },
@@ -30,9 +36,27 @@
         }
       ],
       "how_to_test": "Run the TLS scan against the payments API and expect no protocol or cipher finding.",
+      "context_map": {
+        "component": "payments-api gateway",
+        "architecture": "Public gateway that terminates TLS in front of the payments service.",
+        "references": [
+          {
+            "kind": "platform",
+            "label": "TLS baseline",
+            "url": "https://docs.example.invalid/tls-baseline",
+            "applies": "Defines the protocol and the cipher list."
+          }
+        ],
+        "teams": [{ "name": "Platform", "role": "owner", "source": "docs/guide.md" }],
+        "processes": "not_available",
+        "verified_against": ["docs/guide.md"]
+      },
       "grounding": { "level": "grounded", "reasoning": "The baseline guide lists the protocol and the ciphers." },
       "effort_days": 2,
-      "effort_confidence": "medium"
+      "effort_confidence": "medium",
+      "complexity": "medium",
+      "complexity_confidence": "high",
+      "complexity_reasoning": "One file of one team, but a wrong cipher list can break partner clients."
     },
     {
       "key": "clean-checkout-flag",
@@ -43,7 +67,10 @@
       "description": "1. Ask the Web team who owns the flag.\n2. Find the procedure to retire a flag.",
       "findings": [{ "producer": "code-scanner", "key": "CS-3" }],
       "grounding": { "level": "needs_research", "reasoning": "No guide for retiring feature flags was found in the policies." },
-      "not_available": ["Procedure to retire a feature flag"]
+      "not_available": ["Procedure to retire a feature flag"],
+      "complexity": "low",
+      "complexity_confidence": "low",
+      "complexity_reasoning": "Only questions to the Web team; the flag may still be read by clients."
     }
   ]
 }

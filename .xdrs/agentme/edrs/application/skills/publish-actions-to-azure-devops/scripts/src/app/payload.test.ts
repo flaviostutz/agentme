@@ -107,6 +107,68 @@ describe('buildPayload', () => {
     expect(payload?.description).not.toContain('](file:');
   });
 
+  it('publishes the context map and the team request, and omits them for a sensitive action', () => {
+    const { payload } = build((file) => {
+      file.records[0].team_request = [
+        {
+          team: 'Platform',
+          found: true,
+          how_to_ask: 'Open a ticket in the platform queue.',
+          channel: 'platform-queue',
+          sources: ['docs/gateway.md'],
+        },
+        { team: 'Security', found: false, sources: [] },
+      ];
+    });
+    expect(payload?.description).toContain('## Context map');
+    expect(payload?.description).toContain('- Platform (owner) [source: docs/gateway.md]');
+    expect(payload?.description).toContain('## Request to team');
+    expect(payload?.description).toContain('- Platform: Open a ticket in the platform queue.');
+    expect(payload?.description).toContain('- Security: How to contact the team was not found.');
+    expect(payload?.description).not.toContain('- context_map:');
+
+    const sensitive = build(undefined, 1).payload;
+    expect(sensitive?.description).not.toContain('token service');
+    expect(sensitive?.description).not.toContain('## Context map');
+  });
+
+  it('removes the context blocks from the report section of a sensitive action only', () => {
+    const section = [
+      '### 2. Rotate',
+      '',
+      '#### Context map',
+      '',
+      'Component: token service',
+      '',
+      '#### Request to team',
+      '',
+      '- Platform: ask.',
+      '',
+      '#### Analysis',
+      '',
+      'Kept.',
+      '',
+    ].join('\n');
+    const file = actionsFile();
+    const publish = (index: number) =>
+      buildPayload(
+        file,
+        file.records[index] as Action,
+        destination,
+        'Task',
+        '2026-05-01',
+        undefined,
+        [],
+        {
+          reportSection: section,
+        },
+      ).payload?.description;
+    expect(publish(1)).toContain('Kept.');
+    expect(publish(1)).not.toContain('token service');
+    expect(publish(1)).not.toContain('Request to team');
+    expect(publish(0)).toContain('token service');
+  });
+
   it('tags with the skill name and the marker only when a marker tag is given', () => {
     const file = actionsFile();
     const result = buildPayload(
@@ -134,7 +196,7 @@ describe('buildPayload', () => {
       [],
       { reportSection: 'Section of the report' },
     );
-    expect(result.payload?.description).toMatch(/^Section of the report\n\n/);
+    expect(result.payload?.description).toContain('Section of the report\n\n');
     expect(result.payload?.description).toContain('- Action key: A-1');
   });
 

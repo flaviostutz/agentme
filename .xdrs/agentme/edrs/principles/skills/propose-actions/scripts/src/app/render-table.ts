@@ -6,6 +6,7 @@ import type { Action } from '../shared/skill-commons';
 import {
   cell,
   changeOf,
+  complexityOf,
   countsText,
   detailsOf,
   disclaimerOf,
@@ -25,10 +26,35 @@ import {
   word,
 } from './render-common';
 import type { PlanContext } from './render-common';
+import { warningOf } from './render-context';
 import { groupOf } from './plan-links';
 import { URGENCY_ICON } from './standard-rules';
 
 const urgencyOf = (action: Action): string => URGENCY_ICON[action.urgency ?? 'later'];
+
+// The order of the work across teams: every wave can start when the previous ones are done. The records
+// come after the actions they depend on, so one pass gives each action its wave.
+const executionOrder = (ctx: PlanContext): string[] => {
+  const waves = ctx.file.records.reduce<Map<string, number>>(
+    (found, action) =>
+      new Map(found).set(
+        action.key,
+        Math.max(-1, ...(action.depends_on ?? []).map((key) => found.get(key) ?? -1)) + 1,
+      ),
+    new Map(),
+  );
+  const last = Math.max(0, ...waves.values());
+  if (last === 0) return [];
+  const steps = Array.from({ length: last + 1 }, (_, wave) =>
+    ctx.file.records.flatMap((action, index) =>
+      waves.get(action.key) === wave ? [`#${index + 1}`] : [],
+    ),
+  );
+  return [
+    '',
+    `**Execution order:** ${steps.map((numbers, wave) => `${wave + 1}) ${numbers.join(', ')}`).join(' · ')}. Actions of the same step can run in parallel.`,
+  ];
+};
 
 export const headerLines = (ctx: PlanContext): string[] => {
   const { file } = ctx;
@@ -49,6 +75,7 @@ export const headerLines = (ctx: PlanContext): string[] => {
     ...(ctx.summary === undefined || ctx.summary === ''
       ? []
       : ['', '## Executive summary', '', rich(ctx.summary)]),
+    ...executionOrder(ctx),
   ];
   return [...lines, '', '## Summary', '', ...summaryTable(ctx)];
 };
@@ -101,7 +128,26 @@ const findingLabels = (ctx: PlanContext, action: Action): string => {
   return `${labels.join('')}${more > 0 ? ` +${more}` : ''}` || '-';
 };
 
-export const TABLE_HEADER = ['#', 'Status', 'Action', 'Details', 'Est.', 'Target date', 'Findings'];
+export const TABLE_HEADER = [
+  '#',
+  'Status',
+  'Action',
+  'Details',
+  'Est.',
+  'Complexity',
+  'Target date',
+  'Findings',
+];
+
+// "Waits for #4, #11": what has to be done before this action can finish, by the number of the tables.
+const waitsFor = (ctx: PlanContext, action: Action): string | null => {
+  const numbers = positionsOf(ctx.file);
+  const waiting = (action.depends_on ?? []).flatMap((key) => {
+    const position = numbers.get(key);
+    return position === undefined ? [] : [`#${position}`];
+  });
+  return waiting.length === 0 ? null : `Waits for ${waiting.join(', ')}`;
+};
 
 // A row of the table of a group; `link` is null for an action that is not detailed yet.
 export const actionRow = (
@@ -113,12 +159,16 @@ export const actionRow = (
   const change = viewOf(ctx) === 'delta' ? changeOf(action) : null;
   const title = escapeMarkdown(action.title);
   const mark = needsRefining(action) ? '[NEEDS REFINING] ' : '';
+  const notes = [waitsFor(ctx, action), warningOf(action, ctx)].filter(
+    (note): note is string => note !== null,
+  );
   return [
     String(position),
     urgencyOf(action),
     `**${mark}${link === null ? title : mdLink(title, link)}**${change === null ? '' : `<br>_${change}_`}`,
-    rich(detailsOf(action)),
+    rich(detailsOf(action)) + notes.map((note) => `<br>_${note}_`).join(''),
     estimateOf(action),
+    complexityOf(action),
     targetOf(action),
     findingLabels(ctx, action),
   ];

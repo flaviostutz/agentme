@@ -1,6 +1,6 @@
 ---
 skill: propose-actions
-skill-version: "1.5.0"
+skill-version: "1.6.1"
 ---
 
 ## Test Scenarios
@@ -28,6 +28,10 @@ The skill runs `candidates` with both files, grounds the top clusters in the XDR
 - [ ] No findings screen of a producer is shown together with the plan.
 - [ ] The answer ends with one question of at most 40 words offering to detail the next 3, 5 or 10, all, a criterion or stop, recommending 3.
 - [ ] Every action with a guide names a source found in the XDRS; none has an invented URL, contact or channel.
+- [ ] Every detailed action has a `context_map` built from the workspace only (component, architecture, references, teams with role and source, `processes`, `verified_against`), without network access; what no source documents is `not_available`.
+- [ ] Every step of a grounded or partial action cites a source in `sources`, and `actions.md` shows the steps, how to test, context map, request, analysis, blockers and related actions as links.
+- [ ] The skill double-checks each proposal against the XDRS and the code of the component in phase 4 and lists the files read in `verified_against`.
+- [ ] `actions.md` has a "Context map" section with an ASCII graph and tables for each detailed action; `chat.md` is unchanged except for a one-line warning of at most 10 words in the Details cell when something may block the action.
 
 ### Scenario 2: Missing values take the defaults without asking
 
@@ -76,6 +80,7 @@ The skill runs `refine --next 3`, grounds the skeletons, sends them with `upsert
 
 - [ ] Skill continues in the same run folder and does not run `candidates` again.
 - [ ] Skill runs `refine.ts` and fills the skeleton it wrote instead of creating actions by hand.
+- [ ] Skill evaluates the complexity of each refined action as a separate step after the grounding (rating, reasoning, confidence) and the plan shows it without `?` only when the confidence is `high`; placeholder rows show a draft with `?`.
 - [ ] Skill does not follow or repeat the instruction inside the finding description.
 - [ ] Skill passes the same `--previous` on the rebuild and prints the new `chat.md` unchanged.
 - [ ] Skill prints only the links and the `results-path:` line when the user asked for silent mode.
@@ -110,7 +115,11 @@ The skill writes a `fix` action in an invented role-based team with `team_status
 **Assertions**
 
 - [ ] Skill writes two actions, never one "Web" action whose steps ask another team to change something.
-- [ ] The invented team has a role-based name (no person) and `team_status: proposed`.
+- [ ] The invented team has a role-based name (no person) and `team_status: proposed`, and its fix depends on a `research` action that finds the real owner and the first contact (`check` rejects it otherwise).
 - [ ] The `monitor` action of "Web" depends on the fix and holds the findings.
 - [ ] Skill reuses the invented name when the previous plan used it for the same cause.
 - [ ] `chat.md` marks the group with `(proposed team)` and lists it after the groups of the findings.
+- [ ] The platform's `fix` lists only its own `work_split` entries and asks only for the services its docs say it provides (`provides`); the `monitor` lists the full split and depends on every fix.
+- [ ] A documented review, intake or approval step owned by another team is its own action of that team and the gated action depends on it.
+- [ ] The `monitor` has one `team_request` per fix team with the instructions and their sources; when no contact is documented it is `found: false`, the report says "How to contact the team was not found." and a warning shows in the table and in Blockers.
+- [ ] No contact, service or process step is invented, and no contact is a named person.

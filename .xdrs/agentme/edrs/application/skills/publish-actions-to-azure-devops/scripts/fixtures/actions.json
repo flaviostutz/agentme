@@ -19,6 +19,8 @@
     "affected_elements[].source": { "meaning": "Where the element value was read", "sensitive": true },
     "how_to_guides": { "meaning": "Guides that help to do the action", "sensitive": false },
     "how_to_test": { "meaning": "How to check that the action worked", "sensitive": false },
+    "context_map": { "meaning": "Researched context of the action", "sensitive": false },
+    "team_request": { "meaning": "How to ask another team", "sensitive": false },
     "target": { "meaning": "Target date with days and source", "sensitive": false },
     "sensitive": { "meaning": "True when a covered finding is of a sensitive type", "sensitive": false },
     "clues": { "meaning": "Private investigation hints for the producer", "sensitive": true },
@@ -46,6 +48,14 @@
         { "label": "Certificate guide", "url": "https://docs.example.invalid/certs", "use": "renewal steps" }
       ],
       "how_to_test": "Open the gateway and check the new expiry date.",
+      "context_map": {
+        "component": "payments-gateway",
+        "architecture": "Edge gateway in front of the payments service.",
+        "references": [],
+        "teams": [{ "name": "Platform", "role": "owner", "source": "docs/gateway.md" }],
+        "processes": "not_available",
+        "verified_against": ["docs/gateway.md"]
+      },
       "target": { "date": "2026-05-10" },
       "clues": "private-hint-do-not-publish-1234",
       "notes": "private-note-do-not-publish-5678"
@@ -62,6 +72,14 @@
       "urgency": "now",
       "sensitive": true,
       "description": "1. Revoke the token\n2. Issue a new one",
+      "context_map": {
+        "component": "token service",
+        "architecture": "Issues the tokens of the payments API.",
+        "references": [],
+        "teams": [{ "name": "Platform", "role": "owner", "source": "docs/tokens.md" }],
+        "processes": "not_available",
+        "verified_against": ["docs/tokens.md"]
+      },
       "clues": "token-found-in-a-private-channel-9999"
     },
     {

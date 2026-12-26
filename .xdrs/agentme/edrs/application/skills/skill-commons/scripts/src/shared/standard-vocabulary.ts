@@ -6,6 +6,7 @@ export const FILE_KINDS: readonly FileKind[] = ['findings', 'actions', 'publishe
 export const FIXED_ATTRIBUTES: readonly string[] = ['key', 'title'];
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
+export const COMPLEXITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const FINDING_STATUSES = ['open', 'in_progress', 'resolved', 'closed'] as const;
 export const URGENCIES = ['now', 'then', 'later'] as const;
 export const PUBLISH_RESULTS = [
@@ -80,6 +81,15 @@ const actions: Record<string, VocabularyEntry> = {
   affected_elements: entry('Elements changed, with where, change and source', 'objects'),
   how_to_guides: entry('Guides to follow, with label, url and use', 'objects'),
   how_to_test: entry('How to check that the action worked', 'string'),
+  sources: entry('Links behind each statement of the action, by where it is stated', 'objects'),
+  context_map: entry(
+    'Researched context: component, architecture, references, teams, work split and sources checked',
+    'object',
+  ),
+  team_request: entry(
+    'How to ask another team for its fix, with the sources of the instructions',
+    'objects',
+  ),
   grounding: entry('Level and reasoning of the sources behind the fix', 'object'),
   resources: entry('Resources the action touches', 'strings'),
   root_cause: entry('Common root cause of the findings', 'string'),
@@ -90,6 +100,13 @@ const actions: Record<string, VocabularyEntry> = {
   effort_days: entry('Estimated effort in days', 'number'),
   effort_assumptions: entry('Assumptions behind the effort estimate', 'string'),
   effort_confidence: entry('Confidence of the effort estimate', {
+    enum: ['low', 'medium', 'high'],
+  }),
+  complexity: entry('How hard it is and how bad a mistake would be: low to critical', {
+    enum: COMPLEXITIES,
+  }),
+  complexity_reasoning: entry('Why the complexity was rated so', 'string'),
+  complexity_confidence: entry('Confidence of the complexity rating', {
     enum: ['low', 'medium', 'high'],
   }),
   depends_on: entry('Keys of the actions that must be done first', 'strings'),

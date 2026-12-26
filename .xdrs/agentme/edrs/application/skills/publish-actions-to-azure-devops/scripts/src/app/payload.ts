@@ -57,6 +57,69 @@ const guideLine = (item: Json): string => {
   return `- ${target}${item.use === undefined ? '' : ` - ${scalar(item.use)}`}`;
 };
 
+const NOT_FOUND_CONTACT = 'How to contact the team was not found.';
+const CONTEXT_ATTRIBUTES = new Set(['context_map', 'team_request']);
+
+const sourced = (text: string, source: unknown): string =>
+  source === undefined ? text : `${text} [source: ${scalar(source)}]`;
+
+const listOf = (value: unknown, line: (item: Json) => string): string[] =>
+  items(value).map((item) => line(item));
+
+const contextLines = (value: unknown): string[] => {
+  if (!isObject(value)) return [];
+  const processes = Array.isArray(value.processes)
+    ? listOf(value.processes, (item) =>
+        sourced(
+          `- ${scalar(item.team)}, ${scalar(item.kind)} before ${scalar(item.before)}: ${scalar(item.step)}`,
+          item.source,
+        ),
+      )
+    : ['- not available: no review, intake or approval process documented'];
+  return [
+    `Component: ${scalar(value.component ?? '-')}`,
+    `Architecture: ${scalar(value.architecture ?? '-')}`,
+    '',
+    'Teams:',
+    ...listOf(value.teams, (item) =>
+      sourced(`- ${scalar(item.name)} (${scalar(item.role)})`, item.source),
+    ),
+    '',
+    'Process steps:',
+    ...processes,
+    ...(items(value.work_split).length === 0
+      ? []
+      : [
+          '',
+          'Work split:',
+          ...listOf(value.work_split, (item) =>
+            sourced(
+              `- ${scalar(item.team)} (${scalar(item.impact)}): ${scalar(item.work)}`,
+              item.based_on,
+            ),
+          ),
+        ]),
+    ...(Array.isArray(value.verified_against)
+      ? ['', `Verified against: ${scalar(value.verified_against)}`]
+      : []),
+  ];
+};
+
+const requestLines = (value: unknown): string[] =>
+  listOf(value, (item) => {
+    if (item.found !== true) return `- ${scalar(item.team)}: ${NOT_FOUND_CONTACT}`;
+    const channel = item.channel === undefined ? '' : ` Channel: ${scalar(item.channel)}.`;
+    const needs = item.required_info === undefined ? '' : ` Needs: ${scalar(item.required_info)}.`;
+    return `- ${scalar(item.team)}: ${scalar(item.how_to_ask ?? '-')}${channel}${needs} Sources: ${scalar(item.sources ?? [])}`;
+  });
+
+// The report section of an action without the blocks of the context map and of the team request.
+const withoutContext = (section: string): string =>
+  section
+    .split(/(?=^#### )/mu)
+    .filter((block) => !/^#### (Context map|Request to team)\b/u.test(block))
+    .join('');
+
 const HANDLED = new Set([
   'key',
   'title',
@@ -71,6 +134,7 @@ const HANDLED = new Set([
   'affected_elements',
   'how_to_guides',
   'how_to_test',
+  ...CONTEXT_ATTRIBUTES,
   'severity',
   'urgency',
   'target',
@@ -166,14 +230,24 @@ const structuredBody = (
       items(attributes.how_to_guides).map((item) => guideLine(item)),
     ),
     ...section('How to test', text(attributes.how_to_test)),
+    ...section('Context map', contextLines(attributes.context_map)),
+    ...section('Request to team', requestLines(attributes.team_request)),
     ...requestSections(requests),
     ...section('Details', detailLines(attributes)),
     ...footerLines(attributes, generator, planDate),
     '',
   ].join('\n');
 
-// With a report section (the text of the action in actions.md) the section is the body; the requests
-// to unpublished teams and the footer still follow it.
+const summaryLines = (attributes: Json): string[] => {
+  const summary = text(attributes.executive_summary);
+  const hasDetails = typeof attributes.details === 'string' && attributes.details.trim() !== '';
+  // actions.md shows the summary itself when the action has its own details text.
+  return hasDetails || summary.length === 0 ? [] : [...summary, ''];
+};
+
+// With a report section (the text of the action in actions.md) the section is the body, after the
+// summary and the dates that the section does not repeat; the requests to unpublished teams and the
+// footer follow it.
 export const bodyOf = (
   attributes: Json,
   generator: string,
@@ -184,6 +258,8 @@ export const bodyOf = (
   reportSection === undefined
     ? structuredBody(attributes, generator, planDate, requests)
     : [
+        ...summaryLines(attributes),
+        ...whenLines(attributes),
         reportSection,
         '',
         ...requestSections(requests),
@@ -249,12 +325,21 @@ export const buildPayload = (
   requests: readonly Request[] = [],
   options: { reportSection?: string; tagging?: Tagging | undefined } = {},
 ): PayloadResult => {
-  const { attributes, omitted } = redactRecord(file, action);
+  const { attributes: redacted, omitted } = redactRecord(file, action);
+  // The context map and the team request are not published for a sensitive action (rule 08).
+  const sensitive = action.sensitive === true;
+  const attributes = Object.fromEntries(
+    Object.entries(redacted).filter(([name]) => !sensitive || !CONTEXT_ATTRIBUTES.has(name)),
+  );
   const unsafe = findUnsafeAttributes(file, attributes);
   if (unsafe.length > 0) {
     return { blocked: `unsafe attributes in the payload: ${unsafe.join(', ')}`, warnings: [] };
   }
-  const description = bodyOf(attributes, file.generator, planDate, requests, options.reportSection);
+  const reportSection =
+    sensitive && options.reportSection !== undefined
+      ? withoutContext(options.reportSection)
+      : options.reportSection;
+  const description = bodyOf(attributes, file.generator, planDate, requests, reportSection);
   const rawTitle = oneLine(action.title);
   const leak = leakedPath(action, omitted, `${rawTitle}\n${description}`);
   if (leak !== undefined) {

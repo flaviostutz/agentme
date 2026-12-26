@@ -136,7 +136,18 @@ export const runRefine: Command = async (argv, deps) => {
         title: '',
         kind: '',
         findings: action.findings,
+        complexity: '',
+        complexity_confidence: '',
+        complexity_reasoning: '',
         grounding: { level: 'needs_research', reasoning: '' },
+        context_map: {
+          component: '',
+          architecture: '',
+          references: [],
+          teams: [],
+          processes: [],
+          verified_against: [],
+        },
         executive_summary: '',
         description: '',
       });

@@ -8,8 +8,8 @@ description: >
   findings and actions standard) must become work items in a team backlog.
 metadata:
   author: flaviostutz
-  version: "1.4.0"
-  updated: 2026-12-22
+  version: "1.5.1"
+  updated: 2026-12-26
   deps-skills: "../change-azure-devops-contents/SKILL.md, ../get-azure-devops-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
   deps-res: "../../../principles/003-hitl-question-content.md, ../../../principles/020-skill-chat-and-report-output.md, ../../../principles/021-findings-and-actions-standard.md, ../../127-external-system-adapter-skills.md, ../../129-external-request-fair-use.md"
@@ -122,8 +122,8 @@ and write the files of the [findings and actions standard](../../../principles/0
 
 Every payload is built only from the attributes that are not sensitive nor deny-listed by the
 standard (`clues` and sensitive attributes never leave the file) and carries a footer with the action
-key, the finding keys and the plan date; tags are the action key and the generator, or, when the config has a `marker_tag`, only the name of the publishing skill (`--skill-name`, default `publish-actions-to-azure-devops`; an orchestrating skill passes its own name) and the `marker_tag`. With `--report <actions.md>` the body is instead the section of the action in that file (estimate, steps, affected elements, analysis, prepared data, related findings with their links), cut by the position and the title of its heading; web links stay links, local paths and anchors become plain text, and an action missing from the file gets the body built from `actions.json` with a warning. The requests to unpublished teams and the footer still follow that section. The leak check applies to this text too. The plan checks
-the payload for sensitive text and refuses to publish an action that would leak it.
+key, the finding keys and the plan date; tags are the action key and the generator, or, when the config has a `marker_tag`, only the name of the publishing skill (`--skill-name`, default `publish-actions-to-azure-devops`; an orchestrating skill passes its own name) and the `marker_tag`. With `--report <actions.md>` the body is instead the section of the action in that file, after the executive summary (when the section does not show it) and the severity, urgency and target date lines (estimate basis, steps, affected elements, analysis, prepared data, related findings with their links), cut by the position and the title of its heading; web links stay links, local paths and anchors become plain text, and an action missing from the file gets the body built from `actions.json` with a warning. The requests to unpublished teams and the footer still follow that section. The leak check applies to this text too. The plan checks
+the payload for sensitive text and refuses to publish an action that would leak it. The `context_map` and `team_request` attributes are published as "Context map" and "Request to team" sections (or as the same blocks of the report section); for a `sensitive` action both are left out.
 
 ### Teams without a work item
 

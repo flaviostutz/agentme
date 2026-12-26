@@ -35,6 +35,7 @@ const TRACKED: { name: string; read: (action: Action) => string }[] = [
   { name: 'severity', read: (action) => action.severity ?? '-' },
   { name: 'urgency', read: (action) => action.urgency ?? '-' },
   { name: 'effort_days', read: (action) => String(action.effort_days ?? '-') },
+  { name: 'complexity', read: (action) => action.complexity ?? '-' },
   { name: 'target date', read: (action) => action.target?.date ?? '-' },
   { name: 'description', read: (action) => action.description ?? '-' },
   {

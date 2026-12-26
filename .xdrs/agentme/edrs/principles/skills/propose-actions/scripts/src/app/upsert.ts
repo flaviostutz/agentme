@@ -7,6 +7,7 @@ import { joinPath, readJson, resolvePath, writeJson } from './files';
 import type { Command } from './ports';
 import { loadRun } from './run';
 import { validateAction, wordsIn } from './validate-action';
+import { citedPaths } from './validate-sources';
 
 type Batch = { executive_summary?: unknown; actions: unknown[] };
 
@@ -38,6 +39,22 @@ export const runUpsert: Command = async (argv, deps) => {
   const duplicated = keys.filter(
     (key, index) => typeof key === 'string' && keys.indexOf(key) !== index,
   );
+  const cited = [
+    ...new Set(
+      batch.actions.flatMap((action) =>
+        typeof action === 'object' && action !== null
+          ? citedPaths(action as Record<string, unknown>)
+          : [],
+      ),
+    ),
+  ];
+  const checked = await Promise.all(
+    cited.map(async (path) => ({
+      path,
+      found: await deps.store.exists(resolvePath(deps.cwd, path)),
+    })),
+  );
+  const existing = new Set(checked.filter((item) => item.found).map((item) => item.path));
   const errors = [
     ...duplicated.map((key) => `${String(key)}: the key appears twice in the batch`),
     ...batch.actions.flatMap((action, index) => {
@@ -46,6 +63,7 @@ export const runUpsert: Command = async (argv, deps) => {
         config: run.config,
         pending: run.pending,
         others: [...others, ...own.filter((other) => typeof other?.key === 'string')],
+        existing,
       });
     }),
     ...(typeof batch.executive_summary === 'string' &&

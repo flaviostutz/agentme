@@ -4,6 +4,8 @@ import { buildStandardFile, validateStandardFile, wordCount } from '../shared/sk
 import type { Action } from '../shared/skill-commons';
 import type { CandidateFinding, Config } from '../shared/types';
 
+import { contextIssues } from './validate-context';
+import { sourceIssues } from './validate-sources';
 import { refId } from './files';
 
 export type ActionContext = {
@@ -12,6 +14,8 @@ export type ActionContext = {
   pending: ReadonlyMap<string, CandidateFinding>;
   // The actions of the plan that are not part of the batch being validated.
   others: readonly Action[];
+  // Relative paths cited by the batch that exist in the workspace; without it existence is not checked.
+  existing?: ReadonlySet<string>;
 };
 
 const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -39,6 +43,7 @@ const CAPPED: { attribute: string; cap: WordCapName }[] = [
   { attribute: 'root_cause', cap: 'root_cause' },
   { attribute: 'grouping_reasoning', cap: 'grouping_reasoning' },
   { attribute: 'can_team_do_it', cap: 'can_team_do_it' },
+  { attribute: 'complexity_reasoning', cap: 'complexity_reasoning' },
   { attribute: 'doubts', cap: 'doubts' },
   { attribute: 'not_available', cap: 'not_available' },
   { attribute: 'grounding', cap: 'grounding' },
@@ -135,6 +140,24 @@ const dependencyIssues = (action: Record<string, unknown>, key: string): string[
     ? ['depends_on: an action cannot depend on itself']
     : [];
 
+const isDetailed = (action: Record<string, unknown>): boolean =>
+  isObject(action.grounding) && ['grounded', 'partial'].includes(String(action.grounding.level));
+
+const contextChecks = (action: Record<string, unknown>, ctx: ActionContext): string[] =>
+  contextIssues(action, {
+    required: isDetailed(action),
+    mapCap: ctx.config.word_caps.context_map,
+    requestCap: ctx.config.word_caps.team_request,
+    existing: ctx.existing,
+  });
+
+// Every action written by the agent carries the evaluated complexity and why; only the draft of a
+// listed-only action, built by the script, is left unevaluated.
+const complexityIssues = (action: Record<string, unknown>): string[] => [
+  ...(action.complexity === undefined ? ['complexity: required'] : []),
+  ...(hasText(action.complexity_reasoning) ? [] : ['complexity_reasoning: required']),
+];
+
 // Errors of one action of the analysis, each as "<key>: <attribute>: <message>". The LLM writes the
 // action, so every rule of the standard and the caps are checked here, not left to the model.
 export const validateAction = (raw: unknown, index: number, ctx: ActionContext): string[] => {
@@ -157,6 +180,9 @@ export const validateAction = (raw: unknown, index: number, ctx: ActionContext):
     ...findingIssues(raw, ctx),
     ...capIssues(raw, ctx.config),
     ...dependencyIssues(raw, key),
+    ...contextChecks(raw, ctx),
+    ...complexityIssues(raw),
+    ...sourceIssues(raw, { required: isDetailed(raw), existing: ctx.existing }),
     ...(typeof raw.effort_days === 'number' &&
     ctx.config.max_effort_days !== null &&
     raw.effort_days > ctx.config.max_effort_days

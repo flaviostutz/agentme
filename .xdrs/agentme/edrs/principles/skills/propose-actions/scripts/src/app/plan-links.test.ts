@@ -104,9 +104,11 @@ describe('dependencyErrors', () => {
 
 describe('teamErrors', () => {
   const pending = pendingOf([candidate('f1', { support_group: 'Web' })]);
+  const research = action('find-owner', ['f1'], { kind: 'research', support_group: 'Web' });
   const owner = action('owner', [], {
     support_group: 'Platform KMS Team',
     team_status: 'proposed',
+    depends_on: ['find-owner'],
   });
   const check = action('check', ['f1'], {
     kind: 'monitor',
@@ -114,8 +116,15 @@ describe('teamErrors', () => {
     support_group: 'Web',
   });
 
-  it('accepts a proposed owner team with a monitor that depends on it (happy flow)', () => {
-    expect(teamErrors([owner, check], pending)).toEqual([]);
+  it('accepts a proposed owner team with a research and a monitor (happy flow)', () => {
+    expect(teamErrors([research, owner, check], pending)).toEqual([]);
+  });
+
+  it('rejects a proposed action that does not depend on a research action (policy / contract compliance)', () => {
+    const bare = { ...owner, depends_on: [] };
+    expect(teamErrors([research, bare, check], pending).join(' ')).toContain(
+      'must depend on a research action',
+    );
   });
 
   it('rejects a proposed action that no monitor depends on (policy / contract compliance)', () => {
@@ -123,14 +132,14 @@ describe('teamErrors', () => {
       depends_on: ['owner'],
       support_group: 'Web',
     });
-    expect(teamErrors([owner, other], pending).join(' ')).toContain(
+    expect(teamErrors([research, owner, other], pending).join(' ')).toContain(
       'no monitor action depends on it',
     );
   });
 
   it('rejects a team that is both known and proposed (edge case)', () => {
     const known = action('known', [], { support_group: 'Platform KMS Team' });
-    expect(teamErrors([owner, check, known], pending).join(' ')).toContain(
+    expect(teamErrors([research, owner, check, known], pending).join(' ')).toContain(
       'both known and proposed',
     );
   });
@@ -173,4 +182,22 @@ describe('placeholders', () => {
     expect(sensitive.key).toBe('placeholder-sec-p2');
     expect(sensitive.executive_summary).not.toContain('overdue');
   });
+
+  it.each([
+    ['medium', 1, 'medium'],
+    ['critical', 1, 'high'],
+    ['info', 1, 'low'],
+    ['low', 6, 'medium'],
+    ['medium', 6, 'high'],
+  ])(
+    'drafts the complexity of a placeholder: %s severity, %i findings, %s',
+    (severity, count, rating) => {
+      const members = Array.from({ length: count }, (_, index) =>
+        candidate(`k${index}`, { severity: severity as CandidateFinding['severity'] }),
+      );
+      const placeholder = placeholderFor('c', 'Label', members);
+      expect(placeholder.complexity).toBe(rating);
+      expect(placeholder.complexity_confidence).toBe('low');
+    },
+  );
 });

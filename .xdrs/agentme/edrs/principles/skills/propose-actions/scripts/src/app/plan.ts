@@ -97,6 +97,9 @@ export const teamErrors = (
       .filter((action) => action.kind === 'monitor')
       .flatMap((action) => action.depends_on ?? []),
   );
+  const researches = new Set(
+    actions.filter((action) => action.kind === 'research').map((action) => action.key),
+  );
   return [
     ...[...statuses.entries()]
       .filter(([, seen]) => seen.size > 1)
@@ -118,10 +121,62 @@ export const teamErrors = (
         (action) =>
           `${action.key}: team ${action.support_group ?? '(none)'} is proposed but no monitor action depends on it`,
       ),
+    ...actions
+      .filter(
+        (action) =>
+          action.team_status === 'proposed' &&
+          !(action.depends_on ?? []).some((key) => researches.has(key)),
+      )
+      .map(
+        (action) =>
+          `${action.key}: team ${action.support_group ?? '(none)'} is proposed, so the action must depend on a research action that finds its real owner and the first contact`,
+      ),
   ];
 };
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
+
+const same = (a: string | undefined, b: string | undefined): boolean =>
+  a !== undefined && b !== undefined && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// Asking other teams (rule 09 of agentme-edr-021): a monitor with a context map has a team_request for
+// the team of each fix it depends on, and a review, intake or approval step of another team is an
+// action of that team that the fix depends on.
+export const requestErrors = (actions: readonly Action[]): string[] => {
+  const byKey = new Map(actions.map((action) => [action.key, action]));
+  const monitors = actions
+    .filter((action) => action.kind === 'monitor' && action.context_map !== undefined)
+    .flatMap((monitor) =>
+      (monitor.depends_on ?? [])
+        .map((key) => byKey.get(key))
+        .filter((fix): fix is Action => fix?.kind === 'fix' && fix.support_group !== undefined)
+        .filter((fix) => !same(fix.support_group, monitor.support_group))
+        .filter(
+          (fix) => !(monitor.team_request ?? []).some((item) => same(item.team, fix.support_group)),
+        )
+        .map(
+          (fix) =>
+            `${monitor.key}: no team_request for team ${fix.support_group ?? ''} (fix ${fix.key})`,
+        ),
+    );
+  const gates = actions
+    .filter((action) => action.kind !== 'monitor' && action.kind !== 'research')
+    .flatMap((action) =>
+      (Array.isArray(action.context_map?.processes) ? action.context_map.processes : [])
+        .filter((step) => step.kind !== 'policy' && !same(step.team, action.support_group))
+        .filter(
+          (step) =>
+            !(action.depends_on ?? []).some((key) =>
+              same(byKey.get(key)?.support_group, step.team),
+            ),
+        )
+        .map(
+          (step) =>
+            `${action.key}: the ${step.kind} step of team ${step.team} needs an action of that team that this action depends on`,
+        ),
+    );
+  return [...monitors, ...gates];
+};
 
 // The attributes that `build` computes from the findings of an action.
 export const enrich = (
@@ -220,6 +275,26 @@ const plain = (text: string, words: number): string =>
     .slice(0, words)
     .join(' ');
 
+// The complexity of a listed-only action is a draft from the severity and the number of findings.
+const DRAFT_COMPLEXITY: Readonly<Record<string, NonNullable<Action['complexity']>>> = {
+  critical: 'high',
+  high: 'high',
+  medium: 'medium',
+  low: 'low',
+  info: 'low',
+};
+
+// The draft goes one level up for many findings.
+const MANY_FINDINGS = 5;
+export const draftComplexity = (
+  members: readonly CandidateFinding[],
+): NonNullable<Action['complexity']> => {
+  const base =
+    DRAFT_COMPLEXITY[highestSeverity(members.map((member) => member.severity))] ?? 'medium';
+  if (members.length <= MANY_FINDINGS) return base;
+  return base === 'low' ? 'medium' : 'high';
+};
+
 // A placeholder is a short `needs_research` action built from the findings only: it is listed,
 // not investigated, and `refine` details it later. A sensitive type shows no text of its record.
 export const placeholderFor = (
@@ -243,8 +318,8 @@ export const placeholderFor = (
       producer: member.producer,
       key: member.key,
     })),
-    details: `Listed only, ${NOT_DETAILED}. Detail it to get the fix and the risk. Needs: nothing. Done when: ${numbersText(members)} close.`,
-    executive_summary: `${count} (${numbersText(members)})${text === '' ? '' : `: ${plain(text, SUMMARY_TEXT_WORDS)}`}. Not investigated yet, so no fix or risk is proposed; detail the action to get them.`,
+    details: `NOT REFINED YET: misses information and in-depth analysis. Refine it to get the fix and the risk.`,
+    executive_summary: `${count} (${numbersText(members)})${text === '' ? '' : `: ${plain(text, SUMMARY_TEXT_WORDS)}`}.`,
     description:
       '1. Detail this action (refine) so that its findings, records and scopes are investigated.',
     grounding: {
@@ -254,6 +329,9 @@ export const placeholderFor = (
     effort_days: 1,
     effort_confidence: 'low',
     effort_assumptions: `Not estimated: ${NOT_DETAILED}.`,
+    complexity: draftComplexity(members),
+    complexity_confidence: 'low',
+    complexity_reasoning: `Draft from the highest severity and the number of findings; not evaluated: ${NOT_DETAILED}.`,
     doubts: [NOT_DETAILED],
   };
 };
