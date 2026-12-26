@@ -138,11 +138,19 @@ export const requestOf = (file: ActionsFile, owner: Action): Request | undefined
       };
 };
 
-export const bodyOf = (
+const requestSections = (requests: readonly Request[]): string[] =>
+  requests.flatMap((request) =>
+    section(
+      `Request to ${escapeMarkdown(request.team)} (${request.proposed ? 'proposed team, ' : ''}no work item)`,
+      request.lines,
+    ),
+  );
+
+const structuredBody = (
   attributes: Json,
   generator: string,
   planDate: string,
-  requests: readonly Request[] = [],
+  requests: readonly Request[],
 ): string =>
   [
     ...text(attributes.executive_summary),
@@ -158,16 +166,30 @@ export const bodyOf = (
       items(attributes.how_to_guides).map((item) => guideLine(item)),
     ),
     ...section('How to test', text(attributes.how_to_test)),
-    ...requests.flatMap((request) =>
-      section(
-        `Request to ${escapeMarkdown(request.team)} (${request.proposed ? 'proposed team, ' : ''}no work item)`,
-        request.lines,
-      ),
-    ),
+    ...requestSections(requests),
     ...section('Details', detailLines(attributes)),
     ...footerLines(attributes, generator, planDate),
     '',
   ].join('\n');
+
+// With a report section (the text of the action in actions.md) the section is the body; the requests
+// to unpublished teams and the footer still follow it.
+export const bodyOf = (
+  attributes: Json,
+  generator: string,
+  planDate: string,
+  requests: readonly Request[] = [],
+  reportSection?: string,
+): string =>
+  reportSection === undefined
+    ? structuredBody(attributes, generator, planDate, requests)
+    : [
+        reportSection,
+        '',
+        ...requestSections(requests),
+        ...footerLines(attributes, generator, planDate),
+        '',
+      ].join('\n');
 
 // Values found at an attribute path such as `affected_elements[].source`.
 const valuesAt = (value: unknown, path: string): unknown[] => {
@@ -196,8 +218,16 @@ const leakedPath = (record: Action, omitted: string[], published: string): strin
 
 const tagOf = (text: string): string => text.replaceAll(/[;,]/g, '-').trim();
 
-const tagsOf = (key: string, generator: string): string[] => {
-  const tags = [tagOf(key), tagOf(generator)].filter((tag) => tag !== '');
+// Tags of a work item: the action key and the generator, or, when the config has a `marker_tag`, only
+// the name of the publishing skill and the marker (the action key is then read from the footer).
+export type Tagging = { skillName: string; markerTag: string };
+
+const tagsOf = (key: string, generator: string, tagging?: Tagging): string[] => {
+  const tags = (
+    tagging === undefined
+      ? [tagOf(key), tagOf(generator)]
+      : [tagOf(tagging.skillName), tagOf(tagging.markerTag)]
+  ).filter((tag) => tag !== '');
   return tags.filter(
     (tag, index) => tags.findIndex((other) => other.toLowerCase() === tag.toLowerCase()) === index,
   );
@@ -217,13 +247,14 @@ export const buildPayload = (
   planDate: string,
   priority?: number,
   requests: readonly Request[] = [],
+  options: { reportSection?: string; tagging?: Tagging | undefined } = {},
 ): PayloadResult => {
   const { attributes, omitted } = redactRecord(file, action);
   const unsafe = findUnsafeAttributes(file, attributes);
   if (unsafe.length > 0) {
     return { blocked: `unsafe attributes in the payload: ${unsafe.join(', ')}`, warnings: [] };
   }
-  const description = bodyOf(attributes, file.generator, planDate, requests);
+  const description = bodyOf(attributes, file.generator, planDate, requests, options.reportSection);
   const rawTitle = oneLine(action.title);
   const leak = leakedPath(action, omitted, `${rawTitle}\n${description}`);
   if (leak !== undefined) {
@@ -236,7 +267,7 @@ export const buildPayload = (
   const base = {
     title: truncated ? `${rawTitle.slice(0, MAX_TITLE_CHARS - 1)}…` : rawTitle,
     description,
-    tags: tagsOf(action.key, file.generator),
+    tags: tagsOf(action.key, file.generator, options.tagging),
     ...(destination.areaPath === undefined ? {} : { areaPath: destination.areaPath }),
     ...(destination.iterationPath === undefined
       ? {}

@@ -1,6 +1,7 @@
 // `resync`: when published.json is lost, matches the actions that would be created to the work
 // items listed by work-items-list. A work item with the action key and the generator as tags is a
-// match; a title-only match is a proposal that needs a per-item yes (--accept <key>=<id>).
+// match (with a `marker_tag` in the plan: the marker as tag and the action key in the description
+// footer); a title-only match is a proposal that needs a per-item yes (--accept <key>=<id>).
 import nodePath from 'node:path';
 
 import { DEFAULT_SINCE_DAYS, SKILL_NAME } from '../shared/constants';
@@ -23,6 +24,8 @@ export type ListedWorkItem = {
   title: string;
   tags: string[];
   url: string;
+  // HTML of the description, where the footer names the action key.
+  description?: string;
 };
 
 export type WorkItemsList = {
@@ -86,6 +89,18 @@ const inBacklog = (item: ListedWorkItem, backlogUrl: string): boolean =>
 const hasTag = (item: ListedWorkItem, tag: string): boolean =>
   item.tags.some((candidate) => comparable(candidate.trim()) === comparable(tag));
 
+const textOf = (html: string): string =>
+  `${html
+    .replaceAll(/<[^>]+>/g, ' ')
+    .replaceAll('\\', '')
+    .replaceAll(/\s+/g, ' ')
+    .toLowerCase()} `;
+
+// Carries the marker tag and its footer names this action key.
+const isMarkedFor = (item: ListedWorkItem, key: string, markerTag: string): boolean =>
+  hasTag(item, markerTag) &&
+  textOf(item.description ?? '').includes(`action key: ${key.toLowerCase()} `);
+
 export const candidatesOf = (plan: PlanFile): Candidate[] =>
   plan.items.flatMap((item: PlanItem) =>
     item.operation === 'create' && item.backlog_url !== undefined
@@ -124,8 +139,10 @@ export const matchCandidates = (
   if (unknown.length > 0) throw usageError(`--accept: nothing to resync for ${unknown.join(', ')}`);
   const resolved = candidates.map((candidate) => {
     const local = workItems.filter((item) => inBacklog(item, candidate.backlogUrl));
-    const tagged = local.filter(
-      (item) => hasTag(item, candidate.key) && hasTag(item, plan.generator),
+    const tagged = local.filter((item) =>
+      plan.marker_tag === undefined
+        ? hasTag(item, candidate.key) && hasTag(item, plan.generator)
+        : isMarkedFor(item, candidate.key, plan.marker_tag),
     );
     const titled = local.filter((item) => item.title.trim() === candidate.title.trim());
     const options = tagged.length > 0 ? tagged : titled;

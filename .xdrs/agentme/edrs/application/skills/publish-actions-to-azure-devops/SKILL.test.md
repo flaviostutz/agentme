@@ -91,3 +91,27 @@ of `CHK-1` has a `## Request to <team>` section with the non-sensitive content o
 - [ ] Skill never creates a work item for `OWN-1`, even with `--backlog-url`.
 - [ ] The `CHK-1` payload shown at stage 2 contains the request section.
 - [ ] When `OWN-1` is sensitive, the section is absent and the plan warns that the request is not delivered.
+
+### Scenario 5: A report and a marker tag shape the body and the tags, and resync finds the work item by the footer
+
+**Trigger / Input**
+
+A `--config` with `marker_tag: "automated"`, the `actions.md` of the plan, and an orchestrating
+skill `my-skill`. Run `plan --report <actions.md> --skill-name my-skill`. `A-2` has no section in the
+report. Later `published.json` is lost and the skill resyncs: the backlog has one work item tagged
+`my-skill` and `automated` whose description footer says `Action key: A-1`.
+
+**Expected Behaviour**
+
+The body of `A-1` is its section of `actions.md` followed by the footer; the body of `A-2` is built
+from `actions.json` and the plan warns `A-2: not found in the report`. Every work item has exactly the
+tags `my-skill` and `automated`. Resync reads the backlog with `--tag "automated"`
+and matches `A-1` by the marker and the footer.
+
+**Assertions**
+
+- [ ] Skill passes `--report` and `--skill-name` to `plan` and shows the warning for `A-2`.
+- [ ] The tags shown at stage 2 are exactly `my-skill` and `automated`, with no action-key tag.
+- [ ] A report section that copies an omitted attribute blocks its action.
+- [ ] Skill reads the backlog with `work-items-list --tag <marker_tag>` and treats `A-1` as matched without a question.
+- [ ] Skill exits 2 when `--skill-name` is given and the config has no `marker_tag`.

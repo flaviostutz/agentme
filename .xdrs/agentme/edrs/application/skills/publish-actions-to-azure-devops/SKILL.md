@@ -8,7 +8,7 @@ description: >
   findings and actions standard) must become work items in a team backlog.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
+  version: "1.4.0"
   updated: 2026-12-22
   deps-skills: "../change-azure-devops-contents/SKILL.md, ../get-azure-devops-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
@@ -37,6 +37,8 @@ and the work item payloads, the human confirms, and the writes go through
 - Path to the `published.json` of the previous run (makes the run idempotent and enables updates and resolved comments)
 - `--area-path` and `--iteration-path`, `--type` (work item type, default `Task`)
 - Action keys to exclude
+- Path to the `actions.md` of the plan (`--report`): each body is then the whole action section of that file
+- Name of the calling skill (`--skill-name`), used as a tag next to the `marker_tag` of the config
 
 ### Outputs
 
@@ -111,7 +113,7 @@ standard file: show the message, fix the input and halt otherwise.
 Never compute the table, a payload, a hash or `published.json` in chat; the scripts do it. They read
 and write the files of the [findings and actions standard](../../../principles/021-findings-and-actions-standard.md).
 
-- `plan --actions <actions.json> --out-dir <run-folder> [--previous <published.json>] [--config <file>] [--backlog-url <url>] [--area-path <path>] [--iteration-path <path>] [--type <type>] [--approve-sensitive <key,...>] [--exclude <key,...>] [--expected-rev <key>=<rev>,...]`
+- `plan --actions <actions.json> --out-dir <run-folder> [--previous <published.json>] [--config <file>] [--backlog-url <url>] [--area-path <path>] [--iteration-path <path>] [--type <type>] [--approve-sensitive <key,...>] [--exclude <key,...>] [--expected-rev <key>=<rev>,...] [--report <actions.md>] [--skill-name <skill>]`
   validates the files and writes `.work/plan.json`, `.work/items.json` (the batch for `work-item-upsert`), `.work/comments.json` (the batch for `work-item-comment-create`), `dry-run-chat.md` and `dry-run.md`. Its summary lists `screen`, `report`, `counts`, `needsItemYes`, `lostPrevious` and `warnings`.
 - `record --plan <plan.json> --out-dir <run-folder> [--results <upsert-output.json>] [--comment-results <comment-output.json>] [--generated-at <ISO>]`
   merges the results into the plan and writes `published.json`, `chat.md` and `report.md`.
@@ -120,7 +122,7 @@ and write the files of the [findings and actions standard](../../../principles/0
 
 Every payload is built only from the attributes that are not sensitive nor deny-listed by the
 standard (`clues` and sensitive attributes never leave the file) and carries a footer with the action
-key, the finding keys and the plan date; tags are the action key and the generator. The plan checks
+key, the finding keys and the plan date; tags are the action key and the generator, or, when the config has a `marker_tag`, only the name of the publishing skill (`--skill-name`, default `publish-actions-to-azure-devops`; an orchestrating skill passes its own name) and the `marker_tag`. With `--report <actions.md>` the body is instead the section of the action in that file (estimate, steps, affected elements, analysis, prepared data, related findings with their links), cut by the position and the title of its heading; web links stay links, local paths and anchors become plain text, and an action missing from the file gets the body built from `actions.json` with a warning. The requests to unpublished teams and the footer still follow that section. The leak check applies to this text too. The plan checks
 the payload for sensitive text and refuses to publish an action that would leak it.
 
 ### Teams without a work item
@@ -135,6 +137,7 @@ value or a non-https URL exits 2.
 ```json
 {
   "work_item_type": "Task",
+  "marker_tag": "automated",
   "priority_by_severity": { "critical": 1, "high": 2, "medium": 3, "low": 4, "info": 4 },
   "routing": [
     {
@@ -156,6 +159,8 @@ Without `parent_id` no parent is set. There is no flag for it. The flags `--back
 `--iteration-path` win over the row columns, and `--backlog-url` is the destination of every action
 whose group has no row. An action with no destination is skipped with a reason. Without a config,
 ask the human for the backlog URL (and the paths) before running `plan`.
+
+`marker_tag` (optional, no `;` or `,`) replaces the tagging by action key: every work item gets exactly two tags, the publishing skill name and the marker, so that a backlog can be filtered by one stable tag. The action key is then found only in the footer (`Action key: <key>`), and `resync` recognises a work item by the marker tag plus that footer. `--skill-name` is valid only with a `marker_tag` (exit 2 otherwise).
 
 `priority_by_severity` (optional) maps the `severity` of an action to the integer Priority of the
 work item (1 is the most urgent); the values above are the defaults and the keys given replace them
@@ -197,9 +202,9 @@ When the previous `published.json` is missing but the actions were proposed befo
 
 1. Warn the human, in the question, that **duplicates may be created** when work items are not matched, and ask for the window in days (`--since-days`, 1-365, default 30) and the backlog URL.
 2. Run `plan` without `--previous`, then read the backlog with
-   `npx -y tsx@4.23.15 <get-skill-dir>/scripts/src/adapters/cli/work-items-list.ts --project-url <backlog-url> --since-days <n> [--tag <action-key>] [--limit <n>]`
+   `npx -y tsx@4.23.15 <get-skill-dir>/scripts/src/adapters/cli/work-items-list.ts --project-url <backlog-url> --since-days <n> [--tag <action-key or marker_tag>] [--limit <n>]`
    and keep its output in `<run>/.work/work-items.json` (`<get-skill-dir>` is `../get-azure-devops-contents`; run it once per backlog in the routing and pass every output file as a `--work-items`). Tell the human the window and the count read, and that a `truncated` list may hide matches.
-3. Run `resync --plan <run>/.work/plan.json --work-items <run>/.work/work-items.json --out-dir <run>`. Print `resync-chat.md` unchanged. A work item carrying both the action-key tag and the generator tag is matched automatically (`resynced`). An exact title match without the tag, or several tagged work items, is only a proposal: ask one per-item yes each and pass the accepted ones as `--accept <key>=<id>`.
+3. Run `resync --plan <run>/.work/plan.json --work-items <run>/.work/work-items.json --out-dir <run>`. Print `resync-chat.md` unchanged. A work item carrying both the action-key tag and the generator tag (with a `marker_tag`: the marker tag and a description footer that names `Action key: <key>`) is matched automatically (`resynced`). An exact title match without them, or several matching work items, is only a proposal: ask one per-item yes each and pass the accepted ones as `--accept <key>=<id>`.
 4. Continue with `plan --previous <run>/resynced.json` (matched actions become updates with the rev read from the list) and the normal stage 1 and stage 2. Unmatched actions are created.
 
 ### Output

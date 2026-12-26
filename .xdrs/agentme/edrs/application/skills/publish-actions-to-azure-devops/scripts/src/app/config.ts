@@ -18,6 +18,9 @@ export type PriorityMap = Partial<Record<Severity, number>>;
 
 export type Config = {
   work_item_type?: string;
+  // When set, work items carry exactly two tags (the publishing skill and this marker) instead of
+  // the action key and the generator, and resync recognises them by the marker and the footer.
+  marker_tag?: string;
   routing: Route[];
   priority_by_severity?: PriorityMap;
 };
@@ -31,7 +34,7 @@ export type Destination = {
   parentId?: number;
 };
 
-const TOP_KEYS = ['work_item_type', 'routing', 'priority_by_severity'];
+const TOP_KEYS = ['work_item_type', 'marker_tag', 'routing', 'priority_by_severity'];
 
 // Work item Priority per action severity; 1 is the most urgent.
 export const DEFAULT_PRIORITY_BY_SEVERITY: Record<Severity, number> = {
@@ -139,9 +142,14 @@ export const parseConfig = (source: string, file: string): Config => {
   if (repeated !== undefined)
     throw usageError(`${file}: support_group ${repeated} appears twice in routing`);
   const type = text(parsed.work_item_type, `${file}: work_item_type`, false);
+  const marker = text(parsed.marker_tag, `${file}: marker_tag`, false);
+  if (marker !== undefined && /[;,]/.test(marker)) {
+    throw usageError(`${file}: marker_tag must not contain ; or ,`);
+  }
   return {
     routing: rows,
     ...(type === undefined ? {} : { work_item_type: type }),
+    ...(marker === undefined ? {} : { marker_tag: marker }),
     ...(parsed.priority_by_severity === undefined
       ? {}
       : { priority_by_severity: priorityMapOf(parsed.priority_by_severity, file) }),

@@ -20,6 +20,7 @@ const FIELDS = [
   'System.Title',
   'System.State',
   'System.Tags',
+  'System.Description',
   'System.CreatedDate',
   'System.ChangedDate',
 ];
@@ -110,6 +111,7 @@ export const runWorkItemsList = async (argv: readonly string[], deps: Deps): Pro
       title: text(item.fields, 'System.Title'),
       state: text(item.fields, 'System.State'),
       tags: splitTags(text(item.fields, 'System.Tags')),
+      description: text(item.fields, 'System.Description'),
       url: `${ref.webBase}/_workitems/edit/${item.id}`,
       createdDate: text(item.fields, 'System.CreatedDate'),
       changedDate: text(item.fields, 'System.ChangedDate'),

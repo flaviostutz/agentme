@@ -12,7 +12,7 @@ import type { Deps } from './ports';
 import { cell, renderScreen } from './render';
 
 export const PLAN_USAGE =
-  'plan.ts --actions <actions.json> --out-dir <run-folder> [--previous <published.json>] [--config <file>] [--backlog-url <url>] [--area-path <path>] [--iteration-path <path>] [--type <work item type>] [--approve-sensitive <key,...>] [--exclude <key,...>] [--expected-rev <key>=<rev>,...]';
+  'plan.ts --actions <actions.json> --out-dir <run-folder> [--previous <published.json>] [--config <file>] [--backlog-url <url>] [--area-path <path>] [--iteration-path <path>] [--type <work item type>] [--approve-sensitive <key,...>] [--exclude <key,...>] [--expected-rev <key>=<rev>,...] [--report <actions.md>] [--skill-name <skill>]';
 
 const projectOf = (url: string | undefined): string =>
   url === undefined ? '-' : decodeURIComponent(url.split('/').findLast(Boolean) ?? '-');
@@ -93,6 +93,8 @@ export const runPlan = async (argv: readonly string[], deps: Deps): Promise<numb
       'approve-sensitive': 'list',
       exclude: 'list',
       'expected-rev': 'list',
+      report: 'value',
+      'skill-name': 'value',
     },
     PLAN_USAGE,
   );
@@ -111,6 +113,12 @@ export const runPlan = async (argv: readonly string[], deps: Deps): Promise<numb
     previousPath === undefined
       ? undefined
       : ((await deps.files.readStandard(previousPath, 'published')) as PublishedFile);
+  const skillName = args.value('skill-name');
+  if (skillName !== undefined && config.marker_tag === undefined) {
+    throw usageError(`--skill-name needs a marker_tag in the --config file\nUsage: ${PLAN_USAGE}`);
+  }
+  const reportPath = args.value('report');
+  const report = reportPath === undefined ? undefined : await deps.files.readText(reportPath);
   const expectedRevs = revsOf(actions, args.list('expected-rev'));
   const { plan, items, comments } = buildPlan({
     actions,
@@ -131,6 +139,8 @@ export const runPlan = async (argv: readonly string[], deps: Deps): Promise<numb
     approveSensitive: keysOf(actions, args.list('approve-sensitive'), 'approve-sensitive'),
     exclude: keysOf(actions, args.list('exclude'), 'exclude'),
     expectedRevs,
+    ...(report === undefined ? {} : { report }),
+    ...(skillName === undefined ? {} : { skillName }),
   });
   const notUpdates = [...expectedRevs.keys()].filter(
     (key) => plan.items.find((item) => item.key === key)?.operation !== 'update',

@@ -155,6 +155,47 @@ describe('plan', () => {
     expect(planOf(w).warnings.join('\n')).toContain('A-1: blocked');
   });
 
+  it('uses the section of actions.md as the body and warns when an action is missing from it', async () => {
+    const report = [
+      '### 🔴 1 - Renew the payments certificate',
+      '',
+      '**Estimate:** 2d. [AVIT1](https://snow.example.invalid/a) [local](../x.md)',
+      '',
+    ].join('\n');
+    const w = world({ '/report.md': report });
+    await run(w, '--config', '/c.json', '--report', '/report.md');
+    const [first] = jsonAt<{ description: string }[]>(w, '/r/.work/items.json');
+    expect(first?.description).toContain(
+      '**Estimate:** 2d. [AVIT1](https://snow.example.invalid/a) local',
+    );
+    expect(first?.description).toContain('- Action key: A-1');
+    expect(planOf(w).warnings.join('\n')).toContain('A-2: not found in the report');
+  });
+
+  it('blocks a report section that copies an omitted attribute', async () => {
+    const report =
+      '### 🔴 1 - Renew the payments certificate\n\nDo private-hint-do-not-publish-1234 now\n';
+    const w = world({ '/report.md': report });
+    await run(w, '--config', '/c.json', '--report', '/report.md');
+    expect(byKey(planOf(w), 'A-1').reason).toContain('blocked');
+  });
+
+  it('tags with the skill name and the marker of the config, and keeps the marker in the plan', async () => {
+    const config = { ...(JSON.parse(fixture('config.json')) as Json), marker_tag: 'my marker' };
+    const w = world({ '/c2.json': JSON.stringify(config) });
+    await run(w, '--config', '/c2.json', '--skill-name', 'my-skill');
+    const [first] = jsonAt<{ tags: string[] }[]>(w, '/r/.work/items.json');
+    expect(first?.tags).toEqual(['my-skill', 'my marker']);
+    expect(jsonAt<Json>(w, '/r/.work/plan.json').marker_tag).toBe('my marker');
+  });
+
+  it('exits 2 for --skill-name without a marker_tag in the config', async () => {
+    const w = world();
+    await expect(run(w, '--config', '/c.json', '--skill-name', 'my-skill')).rejects.toMatchObject({
+      code: 2,
+    });
+  });
+
   it('creates again when the work item was commented as resolved or the backlog changed', async () => {
     const w = world({
       '/p.json': published([

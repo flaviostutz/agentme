@@ -75,8 +75,17 @@ describe('config', () => {
     [JSON.stringify({ routing: [{ ...row, parent_id: 0 }] })],
     [JSON.stringify({ routing: [{ ...row, parent_id: '12' }] })],
     [JSON.stringify({ routing: [{ ...row, parent_id: 1.5 }] })],
+    [JSON.stringify({ routing: [], marker_tag: 3 })],
+    [JSON.stringify({ routing: [], marker_tag: 'a;b' })],
   ])('exits 2 for %s', (text) => {
     expect(usage(() => parseConfig(text, 'c.json'))).toBe(2);
+  });
+
+  it('reads the optional marker_tag', () => {
+    expect(parseConfig(JSON.stringify({ routing: [], marker_tag: 'my marker' }), 'c.json')).toEqual(
+      { routing: [], marker_tag: 'my marker' },
+    );
+    expect(parseConfig(JSON.stringify({ routing: [] }), 'c.json')).not.toHaveProperty('marker_tag');
   });
 
   it('routes with the optional parent_id of the row and leaves it out without one', () => {

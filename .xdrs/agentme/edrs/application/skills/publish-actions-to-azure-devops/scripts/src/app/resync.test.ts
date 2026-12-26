@@ -6,7 +6,14 @@ import type { World } from './world_mock';
 const BACKLOG = 'https://dev.example.invalid/example-org/Platform%20Backlog';
 const OTHER = 'https://dev.example.invalid/example-org/Other';
 
-type Listed = { id: number; rev?: number; title?: string; tags?: string[]; url?: string };
+type Listed = {
+  id: number;
+  rev?: number;
+  title?: string;
+  tags?: string[];
+  url?: string;
+  description?: string;
+};
 type Out = {
   matched: { key: string; id: number; how: string }[];
   proposals: { key: string; reason: string; ids: number[] }[];
@@ -70,6 +77,52 @@ const resync = async (w: World, lists: string[], ...flags: string[]): Promise<nu
 };
 
 const out = (w: World): Out => JSON.parse(w.stdout.join('')) as Out;
+
+describe('resync with a marker tag', () => {
+  const markedSetup = async (): Promise<World> => {
+    const config = { ...(JSON.parse(fixture('config.json')) as object), marker_tag: 'my marker' };
+    const w = createWorld({
+      '/a.json': fixture('actions.json'),
+      '/c.json': JSON.stringify(config),
+    });
+    await runPlan(
+      [
+        '--actions',
+        '/a.json',
+        '--config',
+        '/c.json',
+        '--out-dir',
+        '/r',
+        '--approve-sensitive',
+        'A-2',
+      ],
+      w.deps,
+    );
+    w.stdout.length = 0;
+    return w;
+  };
+
+  const marked = (key: string, id: number, extra: Partial<Listed> = {}): Listed => ({
+    id,
+    tags: ['My-Skill', 'My Marker'],
+    description: `<ul><li>Action key: ${key}</li><li>Findings: x</li></ul>`,
+    ...extra,
+  });
+
+  it('maps by the marker tag and the footer action key, and ignores the action key tags', async () => {
+    const w = await markedSetup();
+    const code = await resync(w, [
+      list([
+        marked('A-1', 7, { title: 'x' }),
+        marked('A-1', 9, { tags: ['a-1', 'propose-actions'] }),
+        marked('A-2', 10, { description: '<p>Action key: A-22</p>' }),
+      ]),
+    ]);
+    expect(code).toBe(0);
+    expect(out(w).matched).toEqual([{ key: 'A-1', id: 7, how: 'tag' }]);
+    expect(out(w).notFound).toEqual(['A-2']);
+  });
+});
 
 describe('resync', () => {
   it('maps by action key and generator tags, case-insensitively, and reports what is not found', async () => {

@@ -107,6 +107,37 @@ describe('buildPayload', () => {
     expect(payload?.description).not.toContain('](file:');
   });
 
+  it('tags with the skill name and the marker only when a marker tag is given', () => {
+    const file = actionsFile();
+    const result = buildPayload(
+      file,
+      file.records[0] as Action,
+      destination,
+      'Task',
+      '2026-05-01',
+      undefined,
+      [],
+      { tagging: { skillName: 'my-skill', markerTag: 'my marker' } },
+    );
+    expect(result.payload?.tags).toEqual(['my-skill', 'my marker']);
+  });
+
+  it('uses the report section as the body, followed by the footer', () => {
+    const file = actionsFile();
+    const result = buildPayload(
+      file,
+      file.records[0] as Action,
+      destination,
+      'Task',
+      '2026-05-01',
+      undefined,
+      [],
+      { reportSection: 'Section of the report' },
+    );
+    expect(result.payload?.description).toMatch(/^Section of the report\n\n/);
+    expect(result.payload?.description).toContain('- Action key: A-1');
+  });
+
   it('cuts a long title with a warning and sanitizes tags', () => {
     const result = build((file) => {
       file.records[0].title = `${'t'.repeat(300)}`;

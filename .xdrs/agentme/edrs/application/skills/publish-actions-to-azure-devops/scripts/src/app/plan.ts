@@ -10,7 +10,8 @@ import {
   type Destination,
   type RouteFlags,
 } from './config';
-import { buildPayload, requestOf, type Payload, type Request } from './payload';
+import { buildPayload, requestOf, type Payload, type Request, type Tagging } from './payload';
+import { sectionOf } from './report-body';
 
 export type Operation = 'create' | 'update' | 'skip' | 'resolved-comment';
 
@@ -46,6 +47,8 @@ export type PlanFile = {
   previous_file?: string;
   lost_previous: boolean;
   work_item_type: string;
+  // The `marker_tag` of the config, so that resync can recognise the work items of this skill.
+  marker_tag?: string;
   warnings: string[];
   items: PlanItem[];
 };
@@ -78,6 +81,11 @@ export type PlanInput = {
   exclude: ReadonlySet<string>;
   // Rev read again after a stale conflict and confirmed by the human, by action key.
   expectedRevs: ReadonlyMap<string, number>;
+  // Text of actions.md: when set, the body of each work item is the section of its action.
+  report?: string;
+  // Name of the skill that runs the publish, written as the first tag when the config has a
+  // `marker_tag`; default: this skill.
+  skillName?: string;
 };
 
 export type PlanOutput = { plan: PlanFile; items: UpsertItem[]; comments: CommentItem[] };
@@ -171,6 +179,27 @@ const commonOf = (
   ...(recorded === undefined ? {} : { previous: recorded }),
 });
 
+const reportOf = (
+  input: PlanInput,
+  action: Action,
+): { reportSection?: string; reportWarnings: string[] } => {
+  if (input.report === undefined) return { reportWarnings: [] };
+  const position = input.actions.records.indexOf(action) + 1;
+  const reportSection = sectionOf(input.report, position, action);
+  return reportSection === undefined
+    ? {
+        reportWarnings: [
+          `${action.key}: not found in the report; the body is built from actions.json`,
+        ],
+      }
+    : { reportSection, reportWarnings: [] };
+};
+
+const taggingOf = (input: PlanInput): Tagging | undefined =>
+  input.config.marker_tag === undefined
+    ? undefined
+    : { skillName: input.skillName ?? SKILL_NAME, markerTag: input.config.marker_tag };
+
 const planAction = (
   input: PlanInput,
   action: ActionsFile['records'][number],
@@ -197,6 +226,7 @@ const planAction = (
     );
   }
   if (input.exclude.has(action.key)) return skip('excluded by the user');
+  const { reportSection, reportWarnings } = reportOf(input, action);
   const built = buildPayload(
     input.actions,
     action,
@@ -205,13 +235,14 @@ const planAction = (
     date,
     priorityOf(input.config, action.severity),
     requests,
+    { ...(reportSection === undefined ? {} : { reportSection }), tagging: taggingOf(input) },
   );
   if (built.payload === undefined) {
     return skip(`blocked: ${built.blocked}`, [`${action.key}: blocked: ${built.blocked}`]);
   }
   const { payload } = built;
   const decision = decideWrite(action.key, destination, payload, previous);
-  const warnings = [...built.warnings, ...decision.warnings];
+  const warnings = [...built.warnings, ...reportWarnings, ...decision.warnings];
   if (decision.operation === 'skip') return skip(decision.reason ?? 'unchanged', warnings);
   const given = input.approveSensitive.has(action.key);
   if (sensitive && !given) {
@@ -395,6 +426,7 @@ export const buildPlan = (input: PlanInput): PlanOutput => {
       ...(input.previousPath === undefined ? {} : { previous_file: input.previousPath }),
       lost_previous: lost,
       work_item_type: input.type,
+      ...(input.config.marker_tag === undefined ? {} : { marker_tag: input.config.marker_tag }),
       warnings,
       items,
     },

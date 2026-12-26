@@ -66,6 +66,7 @@ describe('runWorkItemsList', () => {
       title: 'T1',
       state: '',
       tags: ['generated', 'plan-1'],
+      description: '',
       url: 'https://dev.azure.com/contoso/My%20Proj/_workitems/edit/1',
       createdDate: '',
       changedDate: '2026-05-01T00:00:00Z',
