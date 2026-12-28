@@ -8,13 +8,14 @@ import { makeCleanCopy, removeCleanCopy } from './clean-copy';
 const tmp = async (): Promise<string> => fs.mkdtemp(path.join(os.tmpdir(), 'csq-test-'));
 
 describe('makeCleanCopy', () => {
-  it('copies the skill without dependency folders, caches and links (side-effect / isolation)', async () => {
+  it('copies the skill without dependency folders, caches, links and SKILL.test.md (side-effect / isolation)', async () => {
     const root = await tmp();
     const skill = path.join(root, 'demo');
     await fs.mkdir(path.join(skill, 'scripts', 'node_modules', 'x'), { recursive: true });
     await fs.mkdir(path.join(skill, 'scripts', 'src'), { recursive: true });
     await fs.mkdir(path.join(skill, '.cache'));
     await fs.writeFile(path.join(skill, 'SKILL.md'), 'x');
+    await fs.writeFile(path.join(skill, 'SKILL.test.md'), 't');
     await fs.writeFile(path.join(skill, 'scripts', 'src', 'a.ts'), 'a');
     await fs.writeFile(path.join(skill, 'scripts', 'node_modules', 'x', 'big.js'), 'b');
     await fs.writeFile(path.join(root, 'outside.txt'), 'outside');

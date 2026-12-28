@@ -4,7 +4,7 @@ description: >
   Scans skill folders with a pinned NVIDIA SkillSpector static scan (no LLM), applies the baseline hygiene rules, and writes chat.md, report.md and a standard findings.json. Activate when asked to check, scan, audit or gate the security and quality of a skill, or to run SkillSpector.
 metadata:
   author: flaviostutz
-  version: "1.4.0"
+  version: "1.4.1"
   updated: 2026-12-28
   deps-res: "../../022-skill-security-and-quality-standard.md, ../../020-skill-chat-and-report-output.md, ../../021-findings-and-actions-standard.md"
   deps-bin: "uv>=0.12, node>=22, npx, pnpm>=10"
@@ -104,7 +104,7 @@ The script renders both files from the scan results; the order and headings belo
 - A baseline that suppresses everything gives score 0 and SAFE; the table still shows the suppressed counts and any suppressed critical or high finding is listed.
 - A skill whose scan fails does not stop the run; it appears as FAILED with a high finding and the exit code is 1.
 - Partial coverage is shown as UNVERIFIED and is never SAFE, whatever the score.
-- Symlinks and folders such as `node_modules` are not copied into the scanned copy.
+- Symlinks, folders such as `node_modules` and `SKILL.test.md` are not copied into the scanned copy.
 - Skills that declare no `permissions` list get a LP3 medium finding; see rule 04 of policy 022.
 
 ## Anti-Patterns

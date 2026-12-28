@@ -18,6 +18,9 @@ export const EXCLUDED_NAMES: readonly string[] = [
   '.tmp',
 ];
 
+// Test specs describe behaviour for people and are not loaded by agents; their command examples only make the scan partial.
+export const EXCLUDED_FILES: readonly string[] = ['SKILL.test.md'];
+
 export const OSV_DB_ENV = 'SKILLSPECTOR_OSV_DB_PATH';
 
 // Longest `Fix` text shown in chat.md and report.md, for the scanner advice and the contextual fixes.

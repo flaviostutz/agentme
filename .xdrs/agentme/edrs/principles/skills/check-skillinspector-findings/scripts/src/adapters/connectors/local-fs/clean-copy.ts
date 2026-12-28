@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { EXCLUDED_NAMES } from '../../../shared/constants';
+import { EXCLUDED_FILES, EXCLUDED_NAMES } from '../../../shared/constants';
 
 export type CleanCopy = {
   readonly dir: string;
@@ -23,7 +23,7 @@ const copyTree = async (from: string, to: string, root: string, links: string[])
           links.push(path.relative(root, source));
         } else if (entry.isDirectory()) {
           await copyTree(source, path.join(to, entry.name), root, links);
-        } else if (entry.isFile()) {
+        } else if (entry.isFile() && !EXCLUDED_FILES.includes(entry.name)) {
           await fs.copyFile(source, path.join(to, entry.name));
         }
       }),
