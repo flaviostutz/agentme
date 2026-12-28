@@ -1,5 +1,10 @@
 // Maps the outcomes of the scans to the standard findings file (agentme-edr-policy-021).
-import { type FindingsFile, buildStandardFile } from '../shared/skill-commons';
+import {
+  FINDING_DESCRIPTION_MAX_WORDS,
+  type FindingsFile,
+  buildStandardFile,
+  wordCount,
+} from '../shared/skill-commons';
 import { FIX_MAX_WORDS, GENERATOR, SKILLSPECTOR_VERSION } from '../shared/constants';
 
 import type { Hygiene } from './baseline';
@@ -68,6 +73,81 @@ export const shortFix = (text: string): string => {
 const place = (skill: string, file: string, line: number | null): string =>
   `${skill}/${file === '' ? 'SKILL.md' : file}${line === null ? '' : `:${line}`}`;
 
+const oneLine = (value: string): string => value.replaceAll(/\s+/g, ' ').trim();
+
+// A fence longer than any backtick run in the text, so that the text cannot close it.
+export const fenceFor = (text: string): string =>
+  '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((run) => run[0].length + 1)));
+
+// Keeps the first `max` words of a text with its line breaks and marks the cut with `…`.
+const cutWords = (text: string, max: number): string => {
+  const out: string[] = [];
+  let left = max;
+  for (const line of text.split('\n')) {
+    const count = wordCount(line);
+    if (count <= left) {
+      out.push(line);
+      left -= count;
+    } else {
+      const kept = line.trim().split(/\s+/).slice(0, left).join(' ');
+      if (kept === '' && out.length > 0) out[out.length - 1] += '…';
+      else out.push(`${kept}…`);
+      break;
+    }
+  }
+  return out.join('\n');
+};
+
+// The first paragraphs that fit in `max` words; the one that crosses the limit is cut.
+const fitParagraphs = (paragraphs: readonly string[], max: number): string[] => {
+  const out: string[] = [];
+  let left = max;
+  for (const paragraph of paragraphs) {
+    const count = wordCount(paragraph);
+    if (count > left) {
+      if (left > 0) out.push(cutWords(paragraph, left));
+      break;
+    }
+    out.push(paragraph);
+    left -= count;
+  }
+  return out;
+};
+
+// The label and the two fences of the code block count as words.
+const CODE_BLOCK_WORDS = 3;
+
+// The description keeps the explanation and every raw hint of the scanner, one paragraph each, up to
+// FINDING_DESCRIPTION_MAX_WORDS words (agentme-edr-policy-021 rule 04). The code snippet comes last,
+// fenced, so that the report can show it as code; it is the first part to be cut.
+export const bodyOf = (issue: ScanIssue): string => {
+  const details = [
+    issue.confidence === null ? '' : `confidence ${issue.confidence}`,
+    issue.surface === '' ? '' : `surface ${oneLine(issue.surface)}`,
+  ].filter((part) => part !== '');
+  const matched = [
+    issue.matched === '' && details.length === 0 ? '' : `Matched: ${oneLine(issue.matched) || '-'}`,
+    details.length === 0 ? '' : `(${details.join(', ')})`,
+  ]
+    .filter((part) => part !== '')
+    .join(' ');
+  const head = fitParagraphs(
+    [
+      oneLine(issue.explanation),
+      matched,
+      oneLine(issue.remediation) === '' ? '' : `Scanner advice: ${oneLine(issue.remediation)}`,
+    ].filter((part) => part !== ''),
+    FINDING_DESCRIPTION_MAX_WORDS,
+  );
+  const room = FINDING_DESCRIPTION_MAX_WORDS - wordCount(head.join(' ')) - CODE_BLOCK_WORDS;
+  const snippet = cutWords(issue.snippet.replaceAll(/\s+$/g, ''), Math.max(room, 0));
+  const fence = fenceFor(snippet);
+  return [
+    ...head,
+    ...(room < 1 || snippet === '' ? [] : [`Code:\n${fence}\n${snippet}\n${fence}`]),
+  ].join('\n\n');
+};
+
 const fromIssue = (skill: string, issue: ScanIssue): Draft => ({
   keyParts: [skill, issue.id, issue.file, String(issue.line ?? 0)],
   title: `${issue.id}: ${issue.pattern.slice(0, 120)}`,
@@ -76,7 +156,7 @@ const fromIssue = (skill: string, issue: ScanIssue): Draft => ({
   rule: issue.id,
   skill,
   resource: place(skill, issue.file, issue.line),
-  description: issue.explanation.slice(0, 400),
+  description: bodyOf(issue),
   remediation: shortFix(issue.remediation),
 });
 

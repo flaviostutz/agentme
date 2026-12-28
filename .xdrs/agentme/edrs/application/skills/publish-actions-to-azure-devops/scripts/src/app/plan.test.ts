@@ -103,6 +103,18 @@ describe('plan', () => {
     expect(chat).toContain('update \\#101 (parent unchanged)');
   });
 
+  it('numbers the items and links each title to the line of its heading in the report (acceptance, rules 08 and 09 of policy 020)', async () => {
+    const w = world();
+    await run(w, '--config', '/c.json');
+    const chat = w.files.get('/r/dry-run-chat.md') ?? '';
+    const reportLines = (w.files.get('/r/dry-run.md') ?? '').split('\n');
+    const rows = [...chat.matchAll(/^\| (\d+) \| .*?\| \[[^\]]+\]\(\/r\/dry-run\.md:(\d+)\) \|/gm)];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [, number, line] of rows) {
+      expect(reportLines[Number(line) - 1]).toMatch(new RegExp(`^### ${number}\\. `));
+    }
+  });
+
   it('sends no parentId without a parent_id in the routing (regression)', async () => {
     const w = world();
     await run(w, '--config', '/c.json');

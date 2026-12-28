@@ -247,7 +247,7 @@ export const runBuild: Command = async (argv, deps) => {
 
   const { file, ctx } = await assemble(deps, run, hints, all, args.values, maxRows, now);
   const report = renderActionsReport(ctx);
-  const chat = renderActionsChat(ctx, report);
+  const chat = renderActionsChat(ctx);
   await deps.store.writeStandard(joinPath(run.dir, ACTIONS_FILE), file);
   await deps.store.writeText(joinPath(run.dir, CHAT_FILE), chat);
   await deps.store.writeText(joinPath(run.dir, REPORT_FILE), report);

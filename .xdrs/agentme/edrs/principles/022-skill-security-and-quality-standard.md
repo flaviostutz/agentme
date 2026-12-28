@@ -65,7 +65,7 @@ The SkillSpector score alone MUST NOT be used as the verdict. A scan with partia
 
 #### 11-how-to-run
 
-Skills MUST be scanned with the skill `check-skillinspector-findings`, which pins the SkillSpector version and runs it statically with `--no-llm` on a clean copy, applies rules 08 to 10 and writes `chat.md`, `report.md` and `findings.json` per [agentme-edr-policy-020-skill-chat-and-report-output](020-skill-chat-and-report-output.md) and [agentme-edr-policy-021-findings-and-actions-standard](021-findings-and-actions-standard.md). A change to a skill SHOULD be scanned before merge with `--fail-on-findings`, and a gate on active high or critical findings MAY be added to CI. Raising the pinned SkillSpector version MUST come with fixtures recorded from the new version.
+Skills MUST be scanned with the skill `check-skillinspector-findings`, which pins the SkillSpector version and runs it statically with `--no-llm` on a clean copy that leaves out symlinks, dependency folders and test files (`SKILL.test.md` and any `*.test.*`: they are not shipped to agents and only add false positives from their fixtures), applies rules 08 to 10 and writes `chat.md`, `report.md` and `findings.json` per [agentme-edr-policy-020-skill-chat-and-report-output](020-skill-chat-and-report-output.md) and [agentme-edr-policy-021-findings-and-actions-standard](021-findings-and-actions-standard.md). A change to a skill SHOULD be scanned before merge with `--fail-on-findings`, and a gate on active high or critical findings MAY be added to CI. Raising the pinned SkillSpector version MUST come with fixtures recorded from the new version.
 
 #### 12-llm-checks-are-optional
 

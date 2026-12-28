@@ -1,6 +1,6 @@
 ---
 skill: propose-actions
-skill-version: "1.10.0"
+skill-version: "1.12.1"
 ---
 
 ## Test Scenarios
@@ -25,7 +25,8 @@ The skill runs `candidates` with both files, grounds the top clusters in the XDR
 - [ ] Asked to detail a specific group, colour or number, the skill details those instead of the first cluster, without asking first.
 - [ ] Only the first cluster (`detail_top` 1) is researched and detailed; the other findings are listed as rows titled `[NEEDS REFINING] <type> <label>` (marker once, at most 2 finding links plus `+N`), not dropped and not researched.
 - [ ] The answer starts with `chat.md` unchanged (the `# Plan of actions` heading, the executive summary, the summary table and one table per group), with the links at the top and the bottom and `results-path:` as the last line.
-- [ ] In the tables each action name links to its section in `actions.md` and the Findings column holds only colour-and-number links such as `[🔴1](url)`.
+- [ ] In the tables each action name, including a `[NEEDS REFINING]` row, has the number `<N>` of its heading in `actions.md` and links to `actions.md:<line>`, where that line is the heading `### ... <N> - <title>`, and the Findings column holds only colour-and-number links such as `[🔴1](url)`.
+- [ ] The tables follow the list layout of [agentme-edr-020](../../020-skill-chat-and-report-output.md) rule 10: `#` first, then the status, then the linked title; the screen has the summary table before the group tables, then the `**Warnings**` or `> Warning:` lines, and the closing link line.
 - [ ] No findings screen of a producer is shown together with the plan.
 - [ ] The answer ends with one question of at most 40 words offering to detail the next 1, 3, 5 or 10, all, a criterion or stop, recommending the next 1.
 - [ ] Every action with a guide names a source found in the XDRS; none has an invented URL, contact or channel.

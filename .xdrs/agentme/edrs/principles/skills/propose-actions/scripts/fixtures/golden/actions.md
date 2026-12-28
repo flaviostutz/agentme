@@ -27,9 +27,9 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 🔴 | **[Disable TLS 1.0 and weak ciphers on the payments API](#-1---disable-tls-10-and-weak-ciphers-on-the-payments-api)** | One configuration change closes the certificate, protocol and cipher findings of the payments API. | 2d? | medium | 2026-05-04 (0d) | 🔴1🔴2🔵3 |
+| 1 | 🔴 | **[Disable TLS 1.0 and weak ciphers on the payments API](#action-1)** | One configuration change closes the certificate, protocol and cipher findings of the payments API. | 2d? | medium | 2026-05-04 (0d) | 🔴1🔴2🔵3 |
 
-### 🔴 1 - Disable TLS 1.0 and weak ciphers on the payments API
+### <a id="action-1"></a>🔴 1 - Disable TLS 1.0 and weak ciphers on the payments API
 
 **Executive summary:** One configuration change closes the certificate, protocol and cipher findings of the payments API.
 
@@ -95,9 +95,9 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 🔵 | **[Find the owner of the unused checkout flag](#-2---find-the-owner-of-the-unused-checkout-flag)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | low? | n/a | 🔵1 |
+| 2 | 🔵 | **[Find the owner of the unused checkout flag](#action-2)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | low? | n/a | 🔵1 |
 
-### 🔵 2 - Find the owner of the unused checkout flag
+### <a id="action-2"></a>🔵 2 - Find the owner of the unused checkout flag
 
 **Executive summary:** Nobody documented how flags are retired, so the owner and the procedure must be found first.
 
@@ -128,9 +128,9 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 3 | 🔵 | **[NEEDS REFINING] [Security / compliance / access-control](#-3---security--compliance--access-control)** | NOT REFINED YET: misses information and in-depth analysis. Refine it to get the fix and the risk. | 1d? | medium? | n/a | 🔵1 |
+| 3 | 🔵 | **[NEEDS REFINING] [Security / compliance / access-control](#action-3)** | NOT REFINED YET: misses information and in-depth analysis. Refine it to get the fix and the risk. | 1d? | medium? | n/a | 🔵1 |
 
-### 🔵 3 - Security / compliance / access-control
+### <a id="action-3"></a>🔵 3 - Security / compliance / access-control
 
 > **NOT REFINED YET:** misses information and in-depth analysis. Refine it before doing the work.
 

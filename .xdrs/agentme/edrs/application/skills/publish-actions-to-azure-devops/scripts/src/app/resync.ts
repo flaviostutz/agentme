@@ -284,6 +284,8 @@ export const runResync = async (argv: readonly string[], deps: Deps): Promise<nu
     warnings,
     header: ['Action', 'Title', 'Match', 'Work item', 'Note'],
     rows: screenRows(result),
+    statusColumn: 2,
+    titleColumn: 1,
     chatPath: paths.chat,
     reportPath: paths.report,
     dataPath: paths.summary,

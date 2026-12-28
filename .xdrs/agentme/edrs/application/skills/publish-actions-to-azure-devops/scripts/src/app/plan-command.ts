@@ -159,9 +159,10 @@ export const runPlan = async (argv: readonly string[], deps: Deps): Promise<numb
     heading: 'Dry run: nothing was published',
     summary: planSummary(plan),
     warnings: plan.warnings,
-    header: ['#', 'Action', 'Title', 'Backlog', 'Urgency', 'Operation', 'Per-item yes'],
-    rows: plan.items.map((item, position) => [
-      String(position + 1),
+    header: ['Action', 'Title', 'Backlog', 'Urgency', 'Operation', 'Per-item yes'],
+    statusColumn: 4,
+    titleColumn: 1,
+    rows: plan.items.map((item) => [
       cell(item.key),
       cell(item.title),
       cell(projectOf(item.backlog_url ?? item.previous?.backlog_url)),

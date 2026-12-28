@@ -247,6 +247,8 @@ const finalScreen = (
     warnings: file.warnings,
     header: ['Action', 'Title', 'Result', 'Work item', 'Note'],
     rows,
+    statusColumn: 2,
+    titleColumn: 1,
     chatPath: paths.chat,
     reportPath: paths.report,
     dataPath: paths.data,

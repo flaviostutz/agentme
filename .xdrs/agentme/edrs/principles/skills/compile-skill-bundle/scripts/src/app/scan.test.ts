@@ -174,6 +174,10 @@ describe('report', () => {
     expect(chat).not.toContain('row 39');
     expect(full).toContain('row 39');
     expect(full).toContain('(uncapped: full detail)');
+    expect(full.split('\n')[0]).toBe('# T \\<x> (uncapped: full detail)');
+    expect(chat).toContain('| # | a | b |');
+    expect(chat).toMatch(/\| 1 \| /);
+    expect(full).toMatch(/\| 39 \| /);
     expect(chat.startsWith('# T \\<x>')).toBe(true);
     expect(chat.trim().endsWith('[report.json](/r/report.json)')).toBe(true);
   });

@@ -9,7 +9,7 @@ Layered per [agentme-edr-126](../../../../application/126-pragmatic-hexagonal-ar
 - `src/adapters/cli/check-skillinspector-findings.ts` - process entry point
 - `src/adapters/cli/cli.ts` - flags, run folder, gates and exit codes
 - `src/adapters/connectors/uvx/skillspector.ts` - the `uvx` command line and process runner
-- `src/adapters/connectors/local-fs/` - skill discovery, clean copy (no symlinks, no `node_modules`, no `SKILL.test.md`) and file access
+- `src/adapters/connectors/local-fs/` - skill discovery, clean copy (no symlinks, no `node_modules`, no `*.test.*` files) and file access
 - `src/app/scan-result.ts`, `baseline.ts`, `scan-skill.ts` - JSON contract check, baseline hygiene, one skill scan
 - `src/app/findings.ts`, `gate.ts`, `report.ts` - findings records, gate reasons, `chat.md` and `report.md`
 - `src/shared/skill-commons.ts` - the single re-export of the `skill-commons` library

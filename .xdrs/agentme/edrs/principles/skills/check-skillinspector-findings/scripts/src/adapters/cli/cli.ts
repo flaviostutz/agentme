@@ -186,7 +186,7 @@ const execute = async (
   };
   await writeStandardFile(paths.findings, file);
   await writeText(paths.report, renderReport(outcomes, file, flags.osvDb));
-  const chat = renderChat(outcomes, file, { ...paths, runDir }, flags.osvDb);
+  const chat = renderChat(outcomes, file, paths, flags.osvDb);
   await writeText(paths.chat, chat);
   io.out(`${chat}\nresults-path: ${runDir}\n`);
   const reasons = gateReasons(outcomes, flags);

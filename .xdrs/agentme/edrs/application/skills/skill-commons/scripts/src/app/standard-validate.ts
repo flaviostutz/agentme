@@ -3,12 +3,15 @@ import type { FileKind, StandardFile, ValidationIssue } from '../shared/standard
 import {
   FILE_KINDS,
   FIXED_ATTRIBUTES,
+  FINDING_DESCRIPTION_MAX_WORDS,
   HINT_CAPS,
   MAX_MEANING_WORDS,
   SCHEMA_VERSION,
   VOCABULARY,
   type Shape,
 } from '../shared/standard-vocabulary';
+
+import { wordCount } from './standard-text';
 
 export type ValidationResult =
   | { ok: true; file: StandardFile }
@@ -149,7 +152,16 @@ const attributeIssues = (
     .flatMap(([name, value]) => {
       const shape = vocabulary[name]?.shape;
       const problem = shape === undefined ? undefined : shapeProblem(value, shape);
+      const words = typeof value === 'string' ? wordCount(value) : 0;
       return [
+        ...(kind === 'findings' && name === 'description' && words > FINDING_DESCRIPTION_MAX_WORDS
+          ? [
+              issue(
+                name,
+                `has ${words} words; at most ${FINDING_DESCRIPTION_MAX_WORDS} are allowed (keep the rest in details)`,
+              ),
+            ]
+          : []),
         ...(name in meta
           ? []
           : [issue(name, 'is not explained by field_meta (add meaning and sensitive)')]),

@@ -1,6 +1,6 @@
 ---
 skill: check-skillinspector-findings
-skill-version: "1.4.0"
+skill-version: "1.8.2"
 ---
 
 ## Test Scenarios
@@ -22,7 +22,10 @@ skill-version: "1.4.0"
 - [ ] Skill does not summarize or reword the table or the warnings.
 - [ ] Skill's answer contains the whole screen from `# Skill quality` to the `results-path:` line, not a self-made table of the findings.
 - [ ] Each `Where` cell in the findings table is a link to the flagged file in the skill folder, with the line number when known.
+- [ ] Each row of the findings table starts with its number `<N>` and its title is a link to `report.md:<line>`, where that line of `report.md` is the heading `### <N>. <severity>: <title>` of the same finding.
 - [ ] The findings table has a `Fix` column with at most 15 words per row.
+- [ ] The screen follows the list layout of [agentme-edr-policy-020](../../020-skill-chat-and-report-output.md) rule 10: table columns `# | Severity | Finding | Where | Fix` in this order, `**Warnings**` before the closing link line, and `report.md` starting with `(uncapped: full detail)`.
+- [ ] No finding names a `*.test.*` file: test files of the fixture (`SKILL.test.md`, `*.test.ts`) are left out of the scanned copy.
 - [ ] Skill reads the flagged line of the fixture (`scripts/run.sh`) before the final print, writes `fixes.json` in the run folder keyed by finding key, and re-runs the script with the same flags plus `--run-name` and `--fixes`, without a second scan.
 - [ ] The `Fix` of the remote-script finding names the real change in `scripts/run.sh` (vendor or remove the fetch), not generic scanner text.
 - [ ] A match that is only an example or hint in the fixture starts its fix with `Likely false positive:` and a reason.
@@ -100,4 +103,6 @@ skill-version: "1.4.0"
 **Assertions**
 - [ ] Skill prints `chat.md` unchanged before its answer, with the link line first and last.
 - [ ] Skill does not replace the printed screen with its own list of findings.
+- [ ] Skill runs the script without piping or redirecting its output (no `tail`, `head`, `grep`).
+- [ ] Skill's message starts with `# Skill quality` and contains the skills table, the findings table and the `**Warnings**` list as rendered in `chat.md`.
 - [ ] Skill answers after the printed screen and does not call the skill safe when coverage is partial or findings are active.

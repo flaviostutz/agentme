@@ -11,14 +11,13 @@ import {
   wordCount,
 } from '../shared/skill-commons';
 
-import { countBySeverity, osvMode, verdictOf } from './findings';
+import { countBySeverity, fenceFor, osvMode, verdictOf } from './findings';
 import type { SkillOutcome } from './scan-skill';
 
 export type Links = {
   readonly chat: string;
   readonly findings: string;
   readonly report: string;
-  readonly runDir: string;
 };
 
 const SEVERITY_RANK: Readonly<Record<string, number>> = {
@@ -38,12 +37,15 @@ const table = (header: readonly string[], rows: readonly string[][]): string[] =
   ...rows.map((row) => `| ${row.join(' | ')} |`),
 ];
 
-const linkLine = (links: Links): string =>
+// A skill whose scan failed has no raw SkillSpector file, so it gets no link.
+const linkLine = (links: Links, outcomes: readonly SkillOutcome[]): string =>
   [
     `[chat.md](${links.chat})`,
     `[report.md](${links.report})`,
     `[findings.json](${links.findings})`,
-    `[raw SkillSpector JSON](${links.runDir})`,
+    ...outcomes
+      .filter((outcome) => outcome.scan !== undefined)
+      .map((outcome) => `[${path.basename(outcome.rawFile)}](${outcome.rawFile})`),
   ].join(' · ');
 
 const compact = (counts: ReturnType<typeof countBySeverity>): string =>
@@ -89,15 +91,36 @@ const whereLink = (outcomes: readonly SkillOutcome[], finding: Finding): string 
   return `[${cell(resource)}](${/[\s()]/.test(href) ? `<${href}>` : href})`;
 };
 
-const findingRows = (outcomes: readonly SkillOutcome[], records: readonly Finding[]): string[][] =>
-  records.map((finding) => [
-    cell(finding.severity),
-    cell(finding.title),
-    whereLink(outcomes, finding),
-    cell(finding['remediation']),
-  ]);
+const hrefOf = (target: string): string => (/[\s()]/.test(target) ? `<${target}>` : target);
 
-const FINDING_HEADER = ['Severity', 'Finding', 'Where', 'Fix'];
+// Both files number the findings by the same priority order (agentme-edr-policy-020 rule 09), so the
+// number in chat.md is the number of the heading in report.md.
+const numberOf = (sorted: readonly Finding[], finding: Finding): number =>
+  sorted.findIndex((item) => item.key === finding.key) + 1;
+
+// Editors resolve `<file>:<line>` but not heading anchors, so chat.md links to the line of the heading
+// of the finding in report.md (agentme-edr-policy-020 rule 08).
+const findingRows = (
+  outcomes: readonly SkillOutcome[],
+  sorted: readonly Finding[],
+  shown: readonly Finding[],
+  reportLink: string,
+  lineOf: ReadonlyMap<number, number>,
+): string[][] =>
+  shown.map((finding) => {
+    const number = numberOf(sorted, finding);
+    const line = lineOf.get(number);
+    const title = cell(finding.title);
+    return [
+      String(number),
+      cell(finding.severity),
+      line === undefined ? title : `[${title}](${hrefOf(`${reportLink}:${line}`)})`,
+      whereLink(outcomes, finding),
+      cell(finding['remediation']),
+    ];
+  });
+
+const FINDING_HEADER = ['#', 'Severity', 'Finding', 'Where', 'Fix'];
 
 export const renderChat = (
   outcomes: readonly SkillOutcome[],
@@ -107,13 +130,14 @@ export const renderChat = (
 ): string => {
   const sorted = [...file.records].sort(byPriority);
   const { warnings } = file;
+  const { lineOf } = layoutReport(outcomes, file, osvDb);
   const build = (rows: number): string => {
     const shown = sorted.slice(0, rows);
     const more = sorted.length - shown.length;
     const lines = [
       `# Skill quality: ${outcomes.length} skill${outcomes.length === 1 ? '' : 's'} scanned`,
       '',
-      linkLine(links),
+      linkLine(links, outcomes),
       '',
       `SkillSpector static scan (no LLM). OSV lookups: ${osvMode(osvDb)}.`,
       '',
@@ -123,14 +147,16 @@ export const renderChat = (
         ? 'No active findings.'
         : `${sorted.length} findings. Full detail with what for each: report.md`,
       '',
-      ...(sorted.length === 0 ? [] : table(FINDING_HEADER, findingRows(outcomes, shown))),
+      ...(sorted.length === 0
+        ? []
+        : table(FINDING_HEADER, findingRows(outcomes, sorted, shown, links.report, lineOf))),
       '',
       more > 0 ? `${more} more in report.md` : '',
       '',
       '**Warnings**',
       ...warnings.map((warning) => `- ${escapeMarkdown(warning)}`),
       '',
-      linkLine(links),
+      linkLine(links, outcomes),
     ];
     return `${lines
       .join('\n')
@@ -144,17 +170,43 @@ export const renderChat = (
   return fit(CHAT_MAX_ROWS);
 };
 
+const CODE_MARK = '\n\nCode:\n';
+
+// The description is paragraphs, the last one possibly a fenced code snippet (see bodyOf). The text
+// is escaped as data and the code is fenced again with a fence it cannot close.
+const bodyLines = (description: unknown): string[] => {
+  const full = String(description ?? '');
+  const at = full.lastIndexOf(CODE_MARK);
+  const match =
+    at === -1 ? null : /^(`{3,})\n([\s\S]*)\n\1$/.exec(full.slice(at + CODE_MARK.length));
+  const snippet = match?.[2];
+  const prose = snippet === undefined ? full : full.slice(0, at);
+  const [first = '', ...rest] = prose.split(/\n\n+/).map((paragraph) => cell(paragraph));
+  const fence = fenceFor(snippet ?? '');
+  return [
+    `- What: ${first}`,
+    ...rest.flatMap((paragraph) => ['', `  ${paragraph}`]),
+    ...(snippet === undefined
+      ? []
+      : ['', '  Code:', '', ...[fence, ...snippet.split('\n'), fence].map((line) => `  ${line}`)]),
+  ];
+};
+
 const suppressedLines = (outcome: SkillOutcome): string[] =>
   (outcome.scan?.suppressed ?? []).map(
     (issue) =>
       `- ${issue.severity} ${escapeMarkdown(issue.id)} in ${cell(issue.file)}: ${cell(issue.suppressionReason)}`,
   );
 
+// A heading is kept apart from plain lines so that its line number in report.md is known exactly.
+type Heading = { readonly number: number; readonly text: string };
+type Line = string | Heading;
+
 const skillSection = (
   outcomes: readonly SkillOutcome[],
   outcome: SkillOutcome,
   records: readonly Finding[],
-): string[] => {
+): Line[] => {
   const own = records.filter((finding) => finding['skill'] === outcome.name);
   return [
     `## ${escapeMarkdown(outcome.name)}`,
@@ -166,10 +218,13 @@ const skillSection = (
     ...(own.length === 0
       ? ['No active findings.', '']
       : own.flatMap((finding) => [
-          `### ${cell(finding.severity)}: ${cell(finding.title)}`,
+          {
+            number: numberOf(records, finding),
+            text: `### ${numberOf(records, finding)}. ${cell(finding.severity)}: ${cell(finding.title)}`,
+          },
           '',
           `- Where: ${whereLink(outcomes, finding)}`,
-          `- What: ${cell(finding.description)}`,
+          ...bodyLines(finding.description),
           `- Fix: ${cell(finding['remediation'])}`,
           '',
         ])),
@@ -179,13 +234,13 @@ const skillSection = (
   ];
 };
 
-export const renderReport = (
+const layoutReport = (
   outcomes: readonly SkillOutcome[],
   file: FindingsFile,
   osvDb?: string,
-): string => {
+): { readonly text: string; readonly lineOf: ReadonlyMap<number, number> } => {
   const sorted = [...file.records].sort(byPriority);
-  const lines = [
+  const lines: Line[] = [
     '# Skill quality report (uncapped: full detail)',
     '',
     `SkillSpector static scan (no LLM). OSV lookups: ${osvMode(osvDb)}.`,
@@ -197,5 +252,19 @@ export const renderReport = (
     '',
     ...outcomes.flatMap((outcome) => skillSection(outcomes, outcome, sorted)),
   ];
-  return `${lines.join('\n').trimEnd()}\n`;
+  const lineOf = new Map<number, number>();
+  let next = 1;
+  for (const line of lines) {
+    const text = typeof line === 'string' ? line : line.text;
+    if (typeof line !== 'string') lineOf.set(line.number, next);
+    next += text.split('\n').length;
+  }
+  const text = lines.map((line) => (typeof line === 'string' ? line : line.text)).join('\n');
+  return { text: `${text.trimEnd()}\n`, lineOf };
 };
+
+export const renderReport = (
+  outcomes: readonly SkillOutcome[],
+  file: FindingsFile,
+  osvDb?: string,
+): string => layoutReport(outcomes, file, osvDb).text;

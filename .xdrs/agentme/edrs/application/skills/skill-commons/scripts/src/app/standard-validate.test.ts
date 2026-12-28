@@ -25,6 +25,22 @@ describe('validateStandardFile', () => {
     );
   });
 
+  it('rejects a finding description of more than 200 words and accepts exactly 200', () => {
+    const run = (words: number): string => {
+      const result = validateStandardFile(
+        findingsFile([
+          { ...finding('f1'), description: Array.from({ length: words }, () => 'word').join(' ') },
+        ]),
+        'f.json',
+      );
+      return result.ok ? '' : result.issues.map((issue) => formatIssue(issue)).join('\n');
+    };
+    expect(run(200)).toBe('');
+    expect(run(201)).toContain(
+      'record f1: attribute description: has 201 words; at most 200 are allowed',
+    );
+  });
+
   it('halts on another schema_version and names the version', () => {
     const result = validateStandardFile({ ...findingsFile(), schema_version: 2 }, 'f.json');
     expect(result).toMatchObject({ ok: false, halt: true });

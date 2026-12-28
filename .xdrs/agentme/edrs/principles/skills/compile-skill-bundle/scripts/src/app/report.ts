@@ -39,9 +39,12 @@ const table = (
 ): readonly string[] => {
   if (rows.length === 0) return ['_none_'];
   const shown = rows.slice(0, cap);
-  const header = `| ${columns.map((column) => plain(column)).join(' | ')} |`;
-  const divider = `| ${columns.map(() => '---').join(' | ')} |`;
-  const body = shown.map((row) => `| ${row.map((cell) => plain(cell)).join(' | ')} |`);
+  // Rows are numbered from 1 in the same order in chat.md and report.md (agentme-edr-020 rule 09).
+  const header = `| ${['#', ...columns.map((column) => plain(column))].join(' | ')} |`;
+  const divider = `| ${['#', ...columns].map(() => '---').join(' | ')} |`;
+  const body = shown.map(
+    (row, index) => `| ${[String(index + 1), ...row.map((cell) => plain(cell))].join(' | ')} |`,
+  );
   const more =
     rows.length > shown.length ? ['', `${rows.length - shown.length} more in report.md`] : [];
   return cap === 0 ? [`${rows.length} rows in report.md`] : [header, divider, ...body, ...more];
@@ -66,7 +69,7 @@ const renderSection = (section: ReportSection, cap: number): readonly string[] =
 
 const render = (report: Report, links: string, cap: number, mark: string): string =>
   [
-    `# ${plain(report.title)}`,
+    `# ${plain(report.title)}${mark}`,
     '',
     links,
     '',
@@ -75,7 +78,6 @@ const render = (report: Report, links: string, cap: number, mark: string): strin
     ...report.summary.map((line) => `- ${plain(line)}`),
     '',
     ...report.sections.flatMap((section) => renderSection(section, cap)),
-    ...(mark === '' ? [] : [mark, '']),
     links,
     '',
   ].join('\n');
@@ -94,7 +96,7 @@ export const renderReport = (
     ROW_CAPS.map((cap) => render(report, links, cap, '')).find(
       (text) => wordCount(text) < CHAT_WORD_CAP,
     ) ?? render(report, links, 0, '');
-  const full = render(report, links, Number.MAX_SAFE_INTEGER, '(uncapped: full detail)');
+  const full = render(report, links, Number.MAX_SAFE_INTEGER, ' (uncapped: full detail)');
   return { chat, full };
 };
 

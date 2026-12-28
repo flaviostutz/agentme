@@ -78,7 +78,7 @@ const context = (extra: Partial<PlanContext> = {}): PlanContext => ({
 
 describe('renderActionsChat', () => {
   const report = renderActionsReport(context());
-  const chat = renderActionsChat(context(), report);
+  const chat = renderActionsChat(context());
 
   it('starts and ends with the links, then the header, executive summary and summary table', () => {
     const lines = chat.trimEnd().split('\n');
@@ -98,7 +98,7 @@ describe('renderActionsChat', () => {
     expect(chat).toContain(
       '| # | Status | Action | Details | Est. | Complexity | Target date | Findings |',
     );
-    expect(chat).toContain('| 1 | 🔴 | **[Rotate keys](/run/actions.md#L');
+    expect(chat).toMatch(/\| 1 \| 🔴 \| \*\*\[Rotate keys\]\(\/run\/actions\.md:\d+\)\*\* \|/u);
     expect(chat).toContain('[🔴1](https://x.invalid/1)[🟡2](https://x.invalid/2)🔵3');
     expect(chat).toContain('| 2d | high | 2026-05-01 (7d) [policy](https://p.invalid/policy) |');
   });
@@ -109,18 +109,30 @@ describe('renderActionsChat', () => {
       support_group: 'Platform KMS Team',
       team_status: 'proposed',
     });
-    const text = renderActionsChat(context({ file: actionsFile([...records, proposed]) }), report);
+    const text = renderActionsChat(context({ file: actionsFile([...records, proposed]) }));
     expect(text).toContain('## Platform KMS Team (proposed team)');
     expect(text).toContain('## Platform\n\n');
   });
 
-  it('links the action to its heading line in actions.md', () => {
-    const line = report.split('\n').indexOf('### 🔴 1 - Rotate keys') + 1;
-    expect(chat).toContain(`[Rotate keys](/run/actions.md#L${line})`);
+  it('links every listed action to the line of its heading in actions.md, also one that needs refining (rule 08 of policy 020)', () => {
+    const rows = [
+      ...chat.matchAll(
+        /^\| (\d+) \| \S+ \| \*\*(?:\[NEEDS REFINING\] )?\[[^\]]+\]\(\/run\/actions\.md:(\d+)\)/gmu,
+      ),
+    ];
+    expect(rows.map((row) => row[1])).toEqual(['1', '2', '3']);
+    const reportLines = report.split('\n');
+    for (const [, number, line] of rows) {
+      expect(reportLines[Number(line) - 1]).toMatch(
+        new RegExp(`^### <a id="action-${number}"></a>\\S+ ${number} - `, 'u'),
+      );
+    }
   });
 
-  it('shows an action that needs refining without link and with a mark', () => {
-    expect(chat).toContain('| 2 | 🔵 | **[NEEDS REFINING] docs** | Listed only |');
+  it('shows an action that needs refining with a link and a mark', () => {
+    expect(chat).toMatch(
+      /\| 2 \| 🔵 \| \*\*\[NEEDS REFINING\] \[docs\]\(\/run\/actions\.md:\d+\)\*\* \| Listed only \|/u,
+    );
     expect(chat).toMatch(/\| Listed only \| 1d\? \| medium\? \| n\/a/);
   });
 
@@ -153,7 +165,7 @@ describe('renderActionsChat', () => {
     });
     const linked = context({ file: actionsFile([fix, watch]), findings });
     const linkedReport = renderActionsReport(linked);
-    const linkedChat = renderActionsChat(linked, linkedReport);
+    const linkedChat = renderActionsChat(linked);
 
     it('shows what each action waits for and the execution order in chat and actions.md', () => {
       expect(linkedChat).toContain('Confirm it<br>_Waits for #1_');
@@ -164,7 +176,7 @@ describe('renderActionsChat', () => {
     });
 
     it('marks the fix of another team as requested by the monitor, and lists the findings once', () => {
-      const start = linkedReport.indexOf('### 🔵 1 - ');
+      const start = linkedReport.indexOf('"></a>🔵 1 - ');
       const section = linkedReport.slice(start, linkedReport.indexOf('\n### ', start));
       expect(section).toContain('- **Requested by:** [Check the key policy]');
       expect(section).toContain('Closed together with [Check the key policy]');
@@ -206,12 +218,12 @@ describe('renderActionsChat', () => {
   });
 
   it('degrades to the finding keys without the findings', () => {
-    const plain = renderActionsChat(context({ findings: undefined }), report);
+    const plain = renderActionsChat(context({ findings: undefined }));
     expect(plain).toContain('| f1, f2, f3 |');
   });
 
   it('lists only the first actions and counts the rest per colour and group', () => {
-    const text = renderActionsChat(context({ maxActions: 1 }), report);
+    const text = renderActionsChat(context({ maxActions: 1 }));
     expect(text).toContain('## Not shown (chat.md lists the first 1 actions)');
     expect(text).toContain('2 more actions · 🟡 1 · 🔵 1');
     expect(text).toContain('- Data: 1 action · 🟡 1');
@@ -229,7 +241,7 @@ describe('renderActionsChat', () => {
       maxActions: 40,
       maxWords: 400,
     });
-    const text = renderActionsChat(ctx, renderActionsReport(ctx));
+    const text = renderActionsChat(ctx);
     expect(wordCount(text)).toBeLessThanOrEqual(400);
     expect(text).toMatch(/## Not shown/);
   });
@@ -248,7 +260,7 @@ describe('delta view', () => {
     resolved: [action('old', ['f9'], { title: 'Old one', support_group: 'Data' })],
   });
   const report = renderActionsReport(ctx);
-  const chat = renderActionsChat(ctx, report);
+  const chat = renderActionsChat(ctx);
 
   it('lists only the new and changed actions, keeping their position', () => {
     expect(chat).toContain('Compared with: run-1. Only new and changed actions are shown.');
@@ -308,21 +320,23 @@ describe('renderActionsReport', () => {
   );
 
   it('renders the header, the group table with anchors and the heading of every action', () => {
-    expect(text).toContain('[Full](#-1---full)'.replace('#-1---full', '#-1---full'));
-    expect(text).toContain('### 🔴 1 - Full');
-    expect(text).toContain('### 🔵 2 - Other');
+    expect(text).toContain('[Full](#action-1)');
+    expect(text).toContain('### <a id="action-1"></a>🔴 1 - Full');
+    expect(text).toContain('### <a id="action-2"></a>🔵 2 - Other');
   });
 
   it('renders the bullets, summary and steps with nested code', () => {
     for (const part of [
       '- **Estimate:** 3d — No blockers',
       '- **Complexity:** high — Touches the payments path',
-      '- **Depends on:** [Other](#-2---other): Needs access · **Unblocks:** [Other](#-2---other) · **Status raised** because [Other](#-2---other) depends on this action · **Related actions:** [Other](#-2---other)',
+      '- **Depends on:** [Other](#action-2): Needs access · **Unblocks:** [Other](#action-2) · **Status raised** because [Other](#action-2) depends on this action · **Related actions:** [Other](#action-2)',
       '1. First\n2) Second `x\\|y`\n   ```sh\n   ls\n   ```',
     ]) {
       expect(text).toContain(part);
     }
-    expect(text).toContain('### 🔴 1 - Full\n\n**Executive summary:** Summary');
+    expect(text).toContain(
+      '### <a id="action-1"></a>🔴 1 - Full\n\n**Executive summary:** Summary',
+    );
   });
 
   it('renders the elements with linked findings, the guides relative to the file and the analysis', () => {
@@ -338,7 +352,7 @@ describe('renderActionsReport', () => {
   });
 
   it('orders the action as summary, description, elements, test, doubts and the rest', () => {
-    const start = text.indexOf('### 🔴 1 - Full');
+    const start = text.indexOf('<a id="action-1"></a>🔴 1 - Full');
     const section = text.slice(start, text.indexOf('\n### ', start + 1));
     const order = [
       '**Executive summary:**',

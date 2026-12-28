@@ -13,6 +13,11 @@ export type ScanIssue = {
   readonly line: number | null;
   readonly explanation: string;
   readonly remediation: string;
+  // Raw scanner hints: the text that matched, how sure the scanner is, where it looked and the code around it.
+  readonly matched: string;
+  readonly confidence: number | null;
+  readonly surface: string;
+  readonly snippet: string;
   // Only on suppressed issues: the reason recorded in the baseline.
   readonly suppressionReason: string;
 };
@@ -61,6 +66,10 @@ const parseIssue = (value: unknown, index: number): ScanIssue => {
     line: typeof line === 'number' ? line : null,
     explanation: text(issue['explanation']),
     remediation: text(issue['remediation']),
+    matched: text(issue['finding']),
+    confidence: typeof issue['confidence'] === 'number' ? issue['confidence'] : null,
+    surface: text(issue['surface']),
+    snippet: text(issue['code_snippet']),
     suppressionReason: text(issue['suppression_reason']),
   };
 };

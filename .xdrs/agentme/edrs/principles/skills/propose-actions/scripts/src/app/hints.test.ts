@@ -163,7 +163,7 @@ describe('action-hints in the renderers', () => {
   it('caps the findings of a placeholder row at 2 plus a count and keeps all in Related Findings', () => {
     const ctx = context();
     const report = renderActionsReport(ctx);
-    const chat = renderActionsChat(ctx, report);
+    const chat = renderActionsChat(ctx);
     expect(chat).toContain('| 🔵1🔵2 +3 |');
     expect(report).toContain('| 🔵1🔵2 +3 |');
     const related = report.split('#### Related Findings')[1];
@@ -171,10 +171,7 @@ describe('action-hints in the renderers', () => {
   });
 
   it('keeps 5 findings in the row of a detailed action', () => {
-    const chat = renderActionsChat(
-      context({ file: actionsFile([detailed]) }),
-      renderActionsReport(context({ file: actionsFile([detailed]) })),
-    );
+    const chat = renderActionsChat(context({ file: actionsFile([detailed]) }));
     expect(chat).toContain('🔵1🔵2🔵3🔵4🔵5');
   });
 

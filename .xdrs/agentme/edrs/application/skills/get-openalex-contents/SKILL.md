@@ -7,10 +7,16 @@ description: >
   business decisions. Integration approach: public REST API over https, with an optional API key
   from the OS keychain. Activate when an agent or skill needs paper metadata, citation counts,
   normalized citation impact, references or citing works.
+permissions:
+  - shell
+  - network
+  - file_read
+  - file_write
+  - env
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-22
+  version: "1.3.1"
+  updated: 2026-12-28
   deps-scripts: "../skill-commons/scripts/src/index.ts"
   deps-res: "../../../principles/003-hitl-question-content.md, ../../129-external-request-fair-use.md"
   deps-bin: "node>=22, npx, pnpm>=10, make, mise"

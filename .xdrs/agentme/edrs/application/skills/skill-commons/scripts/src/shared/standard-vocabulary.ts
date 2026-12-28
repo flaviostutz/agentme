@@ -23,6 +23,8 @@ export const HINT_STATUSES = ['fetched', 'pending', 'failed', 'skipped'] as cons
 export const HINT_CAPS = { facts: 10, tips: 5, links: 10, files: 10, text: 200 } as const;
 
 export const MAX_MEANING_WORDS = 19;
+// Longest description of a finding (rule 04 of the standard).
+export const FINDING_DESCRIPTION_MAX_WORDS = 200;
 
 export type Shape =
   | 'string'

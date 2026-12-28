@@ -1,6 +1,6 @@
 ---
 skill: publish-actions-to-azure-devops
-skill-version: "1.3.0"
+skill-version: "1.6.0"
 ---
 
 ## Test Scenarios
@@ -24,6 +24,7 @@ prints `chat.md`.
 **Assertions**
 
 - [ ] Skill runs the `plan` and `record` scripts and never computes the table, a payload or `published.json` in chat.
+- [ ] In `dry-run-chat.md` and `chat.md` each row starts with its number, then the status, then the title as a link to `<report>:<line>`, and that line of the report is the heading `### <N>. <status>: <title>`; `**Warnings**` follow the table (rules 08 to 10 of [agentme-edr-020](../../../principles/020-skill-chat-and-report-output.md)).
 - [ ] Skill prints `dry-run-chat.md` and `chat.md` unchanged, with the links at the top and at the bottom, and ends with a `results-path:` line.
 - [ ] Skill asks stage 1 before writing and stage 2 with the exact payload and command before running `work-item-upsert`.
 - [ ] Skill asks a separate per-item yes for `A-2` and passes only that key to `--approve-sensitive`; without the yes `A-2` stays skipped.

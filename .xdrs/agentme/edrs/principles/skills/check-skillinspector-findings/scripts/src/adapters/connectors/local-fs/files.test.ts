@@ -8,7 +8,7 @@ import { makeCleanCopy, removeCleanCopy } from './clean-copy';
 const tmp = async (): Promise<string> => fs.mkdtemp(path.join(os.tmpdir(), 'csq-test-'));
 
 describe('makeCleanCopy', () => {
-  it('copies the skill without dependency folders, caches, links and SKILL.test.md (side-effect / isolation)', async () => {
+  it('copies the skill without dependency folders, caches, links and *.test.* files (side-effect / isolation)', async () => {
     const root = await tmp();
     const skill = path.join(root, 'demo');
     await fs.mkdir(path.join(skill, 'scripts', 'node_modules', 'x'), { recursive: true });
@@ -17,12 +17,16 @@ describe('makeCleanCopy', () => {
     await fs.writeFile(path.join(skill, 'SKILL.md'), 'x');
     await fs.writeFile(path.join(skill, 'SKILL.test.md'), 't');
     await fs.writeFile(path.join(skill, 'scripts', 'src', 'a.ts'), 'a');
+    await fs.writeFile(path.join(skill, 'scripts', 'src', 'a.test.ts'), '169.254.169.254');
+    await fs.writeFile(path.join(skill, 'scripts', 'src', 'contest.ts'), 'kept');
     await fs.writeFile(path.join(skill, 'scripts', 'node_modules', 'x', 'big.js'), 'b');
     await fs.writeFile(path.join(root, 'outside.txt'), 'outside');
     await fs.symlink(path.join(root, 'outside.txt'), path.join(skill, 'link.txt'));
     const copy = await makeCleanCopy(skill);
     expect(await fs.readdir(copy.dir)).toEqual(['SKILL.md', 'scripts']);
     expect(await fs.readdir(path.join(copy.dir, 'scripts'))).toEqual(['src']);
+    const sources = await fs.readdir(path.join(copy.dir, 'scripts', 'src'));
+    expect(sources.sort()).toEqual(['a.ts', 'contest.ts']);
     expect(copy.links).toEqual(['link.txt']);
     await removeCleanCopy(copy);
     await expect(fs.stat(copy.dir)).rejects.toThrow();

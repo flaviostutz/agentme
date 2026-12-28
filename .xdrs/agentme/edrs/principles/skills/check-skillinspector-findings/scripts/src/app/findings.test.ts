@@ -1,4 +1,4 @@
-import { validateStandardFile } from '../shared/skill-commons';
+import { validateStandardFile, wordCount } from '../shared/skill-commons';
 
 import { buildFindings, osvMode, shortFix, verdictOf } from './findings';
 import { gateReasons } from './gate';
@@ -12,10 +12,14 @@ const links = {
   chat: '/run/chat.md',
   findings: '/run/findings.json',
   report: '/run/report.md',
-  runDir: '/run',
 };
-const LINK_LINE =
-  '[chat.md](/run/chat.md) · [report.md](/run/report.md) · [findings.json](/run/findings.json) · [raw SkillSpector JSON](/run)';
+const linkLineOf = (...skills: string[]): string =>
+  [
+    '[chat.md](/run/chat.md)',
+    '[report.md](/run/report.md)',
+    '[findings.json](/run/findings.json)',
+    ...skills.map((name) => `[${name}.skillspector.json](/run/${name}.skillspector.json)`),
+  ].join(' · ');
 
 const outcomeOf = async (name: string, raw: string, baseline?: string): Promise<SkillOutcome> =>
   scanSkill(
@@ -140,8 +144,8 @@ describe('renderChat and renderReport', () => {
     const chat = renderChat([outcome], file, links);
     const lines = chat.trimEnd().split('\n');
     expect(lines[0]).toBe('# Skill quality: 1 skill scanned');
-    expect(lines[2]).toBe(LINK_LINE);
-    expect(lines.at(-1)).toBe(LINK_LINE);
+    expect(lines[2]).toBe(linkLineOf('demo'));
+    expect(lines.at(-1)).toBe(linkLineOf('demo'));
     expect(chat).toContain('| demo | DO_NOT_INSTALL | 59 | 100% | 0/2/1/0 | 0/0/0/0 |');
     expect(chat).toContain('OSV lookups: network lookups to osv.dev');
     expect(chat).toContain('**Warnings**\n- OSV lookups: network lookups to osv.dev.');
@@ -153,6 +157,30 @@ describe('renderChat and renderReport', () => {
     const link = '[demo/scripts/run.sh:2](/skills/demo/scripts/run.sh:2)';
     expect(renderChat([outcome], file, links)).toContain(`| ${link} |`);
     expect(renderReport([outcome], file)).toContain(`- Where: ${link}`);
+  });
+
+  it('numbers the findings and links each title to the line of its heading in report.md (acceptance)', async () => {
+    const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const chat = renderChat([outcome], file, links);
+    const reportLines = renderReport([outcome], file).split('\n');
+    const rows = [
+      ...chat.matchAll(/^\| (\d+) \| \w+ \| \[([^\]]+)\]\(\/run\/report\.md:(\d+)\) \|/gm),
+    ];
+    expect(rows).toHaveLength(file.records.length);
+    expect(rows.map((row) => row[1])).toEqual(rows.map((_, index) => String(index + 1)));
+    for (const [, number, title, line] of rows) {
+      const heading = reportLines[Number(line) - 1];
+      expect(heading).toMatch(new RegExp(`^### ${number}\\. \\w+: `));
+      expect(heading?.endsWith(`: ${title}`)).toBe(true);
+    }
+  });
+
+  it('wraps the report link with spaces and keeps the line (edge case)', async () => {
+    const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const chat = renderChat([outcome], file, { ...links, report: '/my run/report.md' });
+    expect(chat).toMatch(/\(<\/my run\/report\.md:\d+>\)/);
   });
 
   it('wraps a Where target with spaces and links a failed scan to the skill folder (edge case)', async () => {
@@ -214,6 +242,80 @@ describe('renderChat and renderReport', () => {
     expect(renderReport([outcome], file)).toContain(`- Fix: ${cut}`);
     expect(file.records.map((record) => record['remediation'])).toContain(cut);
     expect(shortFix('')).toBe('');
+  });
+
+  it('keeps the explanation and the raw hints in the description and shows them in report.md (acceptance)', async () => {
+    const base = JSON.parse(await fixture('scan-active.json')) as {
+      issues: Record<string, unknown>[];
+    };
+    base.issues[0] = {
+      ...base.issues[0],
+      finding: 'KEYCHAIN',
+      confidence: 0.7,
+      surface: 'code',
+      explanation: 'Code accesses credential files.',
+      remediation: 'Remove references to credential paths. Never load .env files.',
+      code_snippet: 'line one\n```\n[x](http://evil)\n',
+    };
+    const outcome = await outcomeOf('demo', JSON.stringify(base));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const description = String(file.records[0]?.['description']);
+    expect(description).toBe(
+      [
+        'Code accesses credential files.',
+        'Matched: KEYCHAIN (confidence 0.7, surface code)',
+        'Scanner advice: Remove references to credential paths. Never load .env files.',
+        'Code:\n````\nline one\n```\n[x](http://evil)\n````',
+      ].join('\n\n'),
+    );
+    const report = renderReport([outcome], file);
+    expect(report).toContain('- What: Code accesses credential files.\n\n  Matched: KEYCHAIN');
+    expect(report).toContain('  Scanner advice: Remove references');
+    expect(report).toContain('  Code:\n\n  ````\n  line one\n  ```\n  [x](http://evil)\n  ````\n');
+    expect(renderChat([outcome], file, links)).not.toContain('Scanner advice');
+  });
+
+  it('keeps the description within 200 words and cuts the code snippet first (edge case)', async () => {
+    const words = (count: number): string => Array.from({ length: count }, () => 'w').join(' ');
+    const run = async (explanation: string, snippet: string): Promise<string> => {
+      const base = JSON.parse(await fixture('scan-active.json')) as {
+        issues: Record<string, unknown>[];
+      };
+      base.issues[0] = {
+        ...base.issues[0],
+        finding: 'x',
+        explanation,
+        remediation: 'Advice.',
+        code_snippet: snippet,
+      };
+      const outcome = await outcomeOf('demo', JSON.stringify(base));
+      return String(buildFindings([outcome], { runId: 'r', now: NOW }).records[0]?.['description']);
+    };
+    const cutSnippet = await run('Explanation.', `${words(300)}\nnext line`);
+    expect(wordCount(cutSnippet)).toBeLessThanOrEqual(200);
+    expect(cutSnippet).toContain('Scanner advice: Advice.');
+    expect(cutSnippet).toMatch(/w…\n```$/);
+    const cutText = await run(words(250), 'code');
+    expect(wordCount(cutText)).toBeLessThanOrEqual(200);
+    expect(cutText).toMatch(/^w( w)*…$/);
+    expect(cutText).not.toContain('Code:');
+  });
+
+  it('omits the hints the scanner did not give (edge case)', async () => {
+    const base = JSON.parse(await fixture('scan-active.json')) as {
+      issues: Record<string, unknown>[];
+    };
+    base.issues[0] = {
+      id: 'LP4',
+      severity: 'LOW',
+      location: { file: 'SKILL.md' },
+      explanation: 'Only an explanation.',
+    };
+    const outcome = await outcomeOf('demo', JSON.stringify(base));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const low = file.records.find((record) => record['rule'] === 'LP4');
+    expect(low?.['description']).toBe('Only an explanation.');
+    expect(renderReport([outcome], file)).toContain('- What: Only an explanation.\n- Fix: -');
   });
 
   it('caps the rows and points to report.md (stress)', async () => {
@@ -278,6 +380,8 @@ describe('renderChat and renderReport', () => {
     const chat = renderChat([failed, ok], file, links);
     expect(chat).toContain('| bad | FAILED |');
     expect(chat).toContain('| demo | DO_NOT_INSTALL |');
+    expect(chat).toContain(linkLineOf('demo'));
+    expect(chat).not.toContain('bad.skillspector.json');
   });
 
   it('has no findings and still links report.md for a clean skill (happy flow)', async () => {
@@ -287,6 +391,6 @@ describe('renderChat and renderReport', () => {
     const chat = renderChat([outcome], buildFindings([outcome], { runId: 'r', now: NOW }), links);
     expect(chat).toContain('No active findings.');
     expect(chat).not.toContain('more in report.md');
-    expect(chat.split(LINK_LINE)).toHaveLength(3);
+    expect(chat.split(linkLineOf('clean'))).toHaveLength(3);
   });
 });

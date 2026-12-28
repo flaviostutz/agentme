@@ -29,7 +29,7 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 🔴 | **[Disable TLS 1.0 and weak ciphers on the payments API](<RUN>/actions.md#L32)** | One configuration change closes the certificate, protocol and cipher findings of the payments API. | 2d? | medium | 2026-05-04 (0d) | 🔴1🔴2🔵3 |
+| 1 | 🔴 | **[Disable TLS 1.0 and weak ciphers on the payments API](<RUN>/actions.md:32)** | One configuration change closes the certificate, protocol and cipher findings of the payments API. | 2d? | medium | 2026-05-04 (0d) | 🔴1🔴2🔵3 |
 
 ## Web
 
@@ -37,7 +37,7 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 🔵 | **[Find the owner of the unused checkout flag](<RUN>/actions.md#L100)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | low? | n/a | 🔵1 |
+| 2 | 🔵 | **[Find the owner of the unused checkout flag](<RUN>/actions.md:100)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | low? | n/a | 🔵1 |
 
 ## Security
 
@@ -45,6 +45,6 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 3 | 🔵 | **[NEEDS REFINING] Security / compliance / access-control** | NOT REFINED YET: misses information and in-depth analysis. Refine it to get the fix and the risk. | 1d? | medium? | n/a | 🔵1 |
+| 3 | 🔵 | **[NEEDS REFINING] [Security / compliance / access-control](<RUN>/actions.md:133)** | NOT REFINED YET: misses information and in-depth analysis. Refine it to get the fix and the risk. | 1d? | medium? | n/a | 🔵1 |
 
 Full results: [chat.md](<RUN>/chat.md) · [actions.md](<RUN>/actions.md) · [actions.json](<RUN>/actions.json)

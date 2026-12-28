@@ -12,7 +12,7 @@ import {
   cell,
   changeOf,
   groupsOf,
-  headingOf,
+  headingLineOf,
   complexityOf,
   estimateOf,
   listedOf,
@@ -296,7 +296,7 @@ export const renderAction = (ctx: PlanContext, source: Action, position: number)
             .map((entry) => `- ${rich(entry)}`),
         ],
   ].filter((block) => block.length > 0);
-  return [`### ${headingOf(action, position)}`, ...blocks.flatMap((block) => ['', ...block])];
+  return [headingLineOf(action, position), ...blocks.flatMap((block) => ['', ...block])];
 };
 
 export const renderActionsReport = (ctx: PlanContext): string => {
@@ -312,7 +312,7 @@ export const renderActionsReport = (ctx: PlanContext): string => {
           TABLE_HEADER,
           shown.map((action) => {
             const position = numbers.get(action.key) ?? 0;
-            return actionRow(ctx, action, position, anchorOf(headingOf(action, position)));
+            return actionRow(ctx, action, position, anchorOf(position));
           }),
         ),
       );

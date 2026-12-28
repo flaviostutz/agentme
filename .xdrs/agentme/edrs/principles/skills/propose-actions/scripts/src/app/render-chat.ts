@@ -5,16 +5,7 @@ import nodePath from 'node:path';
 import { CHAT_MAX_ROWS, CHAT_MAX_WORDS, wordCount } from '../shared/skill-commons';
 import type { Action } from '../shared/skill-commons';
 
-import {
-  cell,
-  filesLine,
-  groupsOf,
-  headingOf,
-  listedOf,
-  needsRefining,
-  table,
-  word,
-} from './render-common';
+import { cell, filesLine, groupsOf, listedOf, table, word } from './render-common';
 import type { PlanContext } from './render-common';
 import {
   actionRow,
@@ -25,22 +16,8 @@ import {
   positionOf,
   TABLE_HEADER,
 } from './render-table';
+import { renderActionsReport } from './render-report';
 import { URGENCY_ICON } from './standard-rules';
-
-// The line of each action heading in actions.md; line links open the file there in editors and chats.
-const headingLines = (ctx: PlanContext, actionsMd: string): Map<string, number> => {
-  const lines = actionsMd.split('\n');
-  const numbers = positionOf(ctx);
-  const found = new Map<string, number>();
-  let from = 0;
-  for (const action of ctx.file.records) {
-    const index = lines.indexOf(`### ${headingOf(action, numbers.get(action.key) ?? 0)}`, from);
-    if (index === -1) continue;
-    found.set(action.key, index + 1);
-    from = index + 1;
-  }
-  return found;
-};
 
 const colourCounts = (actions: readonly Action[]): string =>
   (['now', 'then', 'later'] as const)
@@ -69,14 +46,22 @@ const notShownLines = (hidden: { group: string; actions: Action[] }[], max: numb
   ];
 };
 
-// Without the heading line the link opens the file at the top.
-const linkOf = (path: string, line: number | undefined): string =>
-  line === undefined ? path : `${path}#L${line}`;
+// The line of the heading of each action in actions.md. Editors open `<file>:<line>` but do not resolve
+// heading anchors, so chat.md links to the line (agentme-edr-policy-020 rule 08).
+const headingLines = (report: string): Map<number, number> => {
+  const lines = new Map<number, number>();
+  for (const [index, line] of report.split('\n').entries()) {
+    const found = /^### <a id="action-(\d+)"><\/a>/.exec(line);
+    if (found?.[1] !== undefined) lines.set(Number(found[1]), index + 1);
+  }
+  return lines;
+};
 
-const chatOnce = (ctx: PlanContext, actionsMd: string, maxActions: number): string => {
+// The title of every listed action links to the heading of its section in actions.md, also an action
+// that still needs refining, because actions.md has a section for it.
+const chatOnce = (ctx: PlanContext, maxActions: number, lineOf: Map<number, number>): string => {
   const dir = ctx.dir ?? '.';
   const actionsPath = nodePath.join(dir, 'actions.md');
-  const headings = headingLines(ctx, actionsMd);
   const numbers = positionOf(ctx);
   const files = filesLine(dir);
   const lines = [files, '', ...headerLines(ctx)];
@@ -94,9 +79,14 @@ const chatOnce = (ctx: PlanContext, actionsMd: string, maxActions: number): stri
         ...table(
           TABLE_HEADER,
           shown.map((action) => {
-            const line = headings.get(action.key);
-            const link = needsRefining(action) ? null : linkOf(actionsPath, line);
-            return actionRow(ctx, action, numbers.get(action.key) ?? 0, link);
+            const position = numbers.get(action.key) ?? 0;
+            const line = lineOf.get(position);
+            return actionRow(
+              ctx,
+              action,
+              position,
+              line === undefined ? null : `${actionsPath}:${line}`,
+            );
           }),
         ),
       );
@@ -111,11 +101,12 @@ const chatOnce = (ctx: PlanContext, actionsMd: string, maxActions: number): stri
 
 // chat.md of a plan: the first `maxActions` actions, fewer when the word cap of the screen would
 // be exceeded (agentme-edr-policy-020 rule 04); the rest is counted in the "Not shown" section.
-export const renderActionsChat = (plan: PlanContext, actionsMd: string): string => {
+export const renderActionsChat = (plan: PlanContext): string => {
   const ctx: PlanContext = { ...plan, absoluteLinks: true };
   const maxWords = ctx.maxWords ?? CHAT_MAX_WORDS;
+  const lineOf = headingLines(renderActionsReport(plan));
   const fit = (rows: number): string => {
-    const text = chatOnce(ctx, actionsMd, rows);
+    const text = chatOnce(ctx, rows, lineOf);
     return wordCount(text) <= maxWords || rows <= 1 ? text : fit(Math.floor(rows * 0.8));
   };
   return fit(ctx.maxActions ?? CHAT_MAX_ROWS);

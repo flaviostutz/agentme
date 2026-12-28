@@ -116,7 +116,7 @@ export const actionLink = (ctx: PlanContext, key: string): string => {
   if (action === undefined) return escapeMarkdown(key);
   const title = escapeMarkdown(action.title);
   const shown = viewOf(ctx) === 'full' || action.change === 'new' || action.change === 'changed';
-  return `${markOf(action)}${shown ? mdLink(title, anchorOf(headingOf(action, index + 1))) : title}`;
+  return `${markOf(action)}${shown ? mdLink(title, anchorOf(index + 1)) : title}`;
 };
 
 // Details of the table: the cap-limited text of the action, or the start of its summary.
@@ -161,15 +161,16 @@ export const UPDATED_MARK = '[UPDATED] ';
 
 export const markOf = (action: Action): string => (action.change === 'changed' ? UPDATED_MARK : '');
 
+// The explicit HTML anchor of the heading of an action in actions.md (agentme-edr-policy-020 rule 08):
+// chat.md and the tables of actions.md link to it, so no link depends on the slug that a viewer derives.
+export const anchorOf = (position: number): string => `#action-${position}`;
+
 export const headingOf = (action: Action, position: number): string =>
   `${URGENCY_ICON[action.urgency ?? 'later']} ${position} - ${markOf(action)}${escapeMarkdown(action.title)}`;
 
-// The anchor that editors and GitHub give to a heading: lower case, symbols and emoji dropped, spaces as hyphens.
-export const anchorOf = (heading: string): string =>
-  `#${heading
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}\p{M}_ -]/gu, '')
-    .replaceAll(' ', '-')}`;
+// The heading line of an action section in actions.md, with its anchor inside the heading.
+export const headingLineOf = (action: Action, position: number): string =>
+  `### <a id="${anchorOf(position).slice(1)}"></a>${headingOf(action, position)}`;
 
 // A repository-relative link becomes relative to the file that shows it.
 export const rebase = (url: string, ctx: PlanContext): string => {

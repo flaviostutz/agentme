@@ -18,8 +18,9 @@ export const EXCLUDED_NAMES: readonly string[] = [
   '.tmp',
 ];
 
-// Test specs describe behaviour for people and are not loaded by agents; their command examples only make the scan partial.
-export const EXCLUDED_FILES: readonly string[] = ['SKILL.test.md'];
+// Test files (`SKILL.test.md`, `*.test.ts`, `*.test.py`...) are not shipped to agents. Their fixtures and command
+// examples (private IPs, `/etc/passwd`, `curl | bash` samples) only add false positives and make the scan partial.
+export const EXCLUDED_FILE_PATTERN = /\.test\./u;
 
 export const OSV_DB_ENV = 'SKILLSPECTOR_OSV_DB_PATH';
 
