@@ -107,7 +107,7 @@ describe('the rendering of sources', () => {
     const report = world.text(`${RUN}/actions.md`);
     expect(report).toContain('3. [Renew the gateway certificate.](../../../docs/guide.md)');
     expect(report).toContain(
-      '**Doubts**\n\n- Is the gateway shared? ([link](../../../docs/guide.md), [link](https://example.invalid/x))',
+      '#### Doubts, not available and blockers\n\n- Doubt: Is the gateway shared? ([link](../../../docs/guide.md), [link](https://example.invalid/x))',
     );
   });
 });

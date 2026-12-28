@@ -1,6 +1,6 @@
 # Phase 2: Ground
 
-Goal: for each cluster to detail, find in the XDRS how the problem is solved, so every action names its source. Never invent a value, contact, channel, URL or guide. Ground only the clusters in scope of the detail (phase 3, step 3: the top `detail_top`, or what the user asked for); never the listed-only ones.
+Goal: for each cluster to detail, find in the XDRS how the problem is solved, so every action names its source. Never invent a value, contact, channel, URL or guide. Ground only the clusters in scope of the detail (phase 3, step 4: the first `detail_top`, 1 by default, or what the user asked for; after `match`, only the clusters of new findings); never the listed-only ones.
 
 ## Sources, in order
 
@@ -20,6 +20,22 @@ Goal: for each cluster to detail, find in the XDRS how the problem is solved, so
    - `needs_research`: no source; make the action `kind: research`, with steps that find the owner and the procedure, and list what is missing in `not_available`.
 5. Keep `grounding.reasoning` short (<100 words) and name what was searched.
 6. Cite the sources: write `sources` (see [analysis-schema.md](analysis-schema.md#sources)) with the documents behind every step of the description (mandatory when `grounded` or `partial`) and, freely, behind the how-to-test, the root cause, the grounding, the doubts and the missing items. Link generously: the more statements are linked, the easier the reader checks them.
+
+## Scope the research
+
+Each item of the next section costs tokens. Before researching a cluster, read its line in `.work/match.json` `research` (after `match`) or its findings in `.work/candidates.json` and mark each item **run** or **skip** from the facts; the script does not decide, you do. Write every skip in `grounding.reasoning` with its reason, so the reader sees what was not studied.
+
+| Item | Run when | Skip when |
+| --- | --- | --- |
+| Component and architecture | The resource is new to the plan, or `reusable_context` is null | A carried action already has the `context_map` of the same support group, type and resource: reuse its component and architecture |
+| Related sources | The findings name standards, regulations or platform guides | The XDRS guides already found are the whole story |
+| Teams | More than one support group or a `fix` by another team is likely | One support group; the single owner team is the support group |
+| Platform services | A platform team is involved | No platform team: `provides` is omitted |
+| Work split | Two or more teams | One team |
+| Process | A review, intake or approval step may gate the change | Nothing points to one: `processes: not_available` |
+| Findings records, code, attachments | The hints are missing or `pending` and the type is not sensitive | Hints are `fetched`, or the type is sensitive |
+
+A skip still satisfies `check`: a single owner team and `processes: not_available` are valid.
 
 ## Research the context
 

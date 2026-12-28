@@ -28,6 +28,7 @@ Foundational standards, principles, and guidelines.
 - [agentme-edr-019](principles/019-policies-as-automated-checks-and-agent-context.md) - **Policies as automated checks and agent context** - Structured rule blocks, loading the whole extends chain, running reviews at phase gates and skills for evidence
 - [agentme-edr-020](principles/020-skill-chat-and-report-output.md) - **Skill chat and report output** - Skills with a central output over 400 words or tables over 10 records render `chat.md`, `report.md` and `report.json` mechanically, print `chat.md` unchanged with links at top and bottom, cap it at `<3000 words`, and test it
 - [agentme-edr-021](principles/021-findings-and-actions-standard.md) - **Findings and actions standard** - `findings.json`, `actions.json`, `action-hints.json` and `published.json` share one envelope, `field_meta`, vocabulary and fixed values, assumed and sensitive attributes, halt rules and per-skill `--config`, validated by `skill-commons`, so producers, propose and publish skills chain freely
+- [agentme-edr-022](principles/022-skill-security-and-quality-standard.md) - **Skill security and quality standard** - Rules for skills mapped to SkillSpector static pattern IDs: exact pins, no remote code execution, declared `permissions`, safe script code, honest instructions, baseline hygiene, OSV egress and labelled coverage; scanned by the skill `check-skillinspector-findings` *(includes skill: [check-skillinspector-findings](principles/skills/check-skillinspector-findings/SKILL.md))*
 
 ## Articles
 

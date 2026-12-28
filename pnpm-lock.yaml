@@ -11,6 +11,7 @@ importers:
       filedist:
         specifier: ^0.42.2
         version: 0.42.2
+    devDependencies:
       xdrs-core:
         specifier: ^0.62.0
         version: 0.62.0
@@ -24,24 +25,24 @@ packages:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
 
-  brace-expansion@5.0.5:
-    resolution: {integrity: sha512-VZznLgtwhn+Mact9tfiwx64fA9erHH/MCXEUfB/0bX/6Fz6ny5EGTXYltMocqg4xFAQZtnO3DHWWXi8RiuN7cQ==}
-    engines: {node: 18 || 20 || >=22}
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
+    engines: {node: 20 || >=22}
 
   filedist@0.42.2:
     resolution: {integrity: sha512-sMsL7EPOJMOVTh1ofqjpxt6tILmM1FhBxUjB9c9ezJ1jAtzGNmjhpL8MleGlZz0MMLHQgsOFHK2EzhltBuLHpw==}
     hasBin: true
 
-  ignore@7.0.5:
-    resolution: {integrity: sha512-Hs59xBNfUIunMFgWAbGX5cq6893IbWg4KnrjbYwX3tx0ztorVgTDA6B2sxf8ejHJ4wz8BqGUMYlnzNBer5NvGg==}
+  ignore@7.0.18:
+    resolution: {integrity: sha512-bI/oTzsM5+A0ZoAToYlhqkGAsbmxf8P2umUxhZXW12h2OzBYmy5BqRITFzd7FIzbS7fK15X4t6JmyzXgzdel+g==}
     engines: {node: '>= 4'}
 
   js-yaml@4.1.1:
     resolution: {integrity: sha512-qQKT4zQxXl8lLwBtHMWwaTcGfFOZviOJet3Oy/xmGk2gZH677CJM9EvtfdSkgWcATZhj/55JZ0rmy3myCT5lsA==}
     hasBin: true
 
-  minimatch@10.2.5:
-    resolution: {integrity: sha512-MULkVLfKGYDFYejP07QOurDLLQpcjk7Fw+7jXS2R2czRQzR56yHRveU5NDJEOviH+hETZKSkIk5c+T23GjFUMg==}
+  minimatch@10.2.6:
+    resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
   mypkg@1.0.0:
@@ -65,28 +66,28 @@ snapshots:
 
   balanced-match@4.0.4: {}
 
-  brace-expansion@5.0.5:
+  brace-expansion@5.1.6:
     dependencies:
       balanced-match: 4.0.4
 
   filedist@0.42.2:
     dependencies:
-      ignore: 7.0.5
+      ignore: 7.0.18
       js-yaml: 4.1.1
-      minimatch: 10.2.5
+      minimatch: 10.2.6
       mypkg: 1.0.0
       package-manager-detector: 1.6.0
       semver: 7.8.1
 
-  ignore@7.0.5: {}
+  ignore@7.0.18: {}
 
   js-yaml@4.1.1:
     dependencies:
       argparse: 2.0.1
 
-  minimatch@10.2.5:
+  minimatch@10.2.6:
     dependencies:
-      brace-expansion: 5.0.5
+      brace-expansion: 5.1.6
 
   mypkg@1.0.0: {}
 
@@ -97,5 +98,5 @@ snapshots:
   xdrs-core@0.62.0:
     dependencies:
       filedist: 0.42.2
-      ignore: 7.0.5
-      minimatch: 10.2.5
+      ignore: 7.0.18
+      minimatch: 10.2.6

@@ -29,7 +29,7 @@ describe('config', () => {
     expect(defaultConfig()).toMatchObject({
       cluster_by: ['support_group', 'type', 'resource'],
       urgency_days: null,
-      detail_top: 3,
+      detail_top: 1,
       max_effort_days: null,
     });
   });

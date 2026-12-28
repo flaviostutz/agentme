@@ -4,6 +4,7 @@ import type { Action } from '../shared/skill-commons';
 
 import { parseArgs, requireValue } from './args';
 import { joinPath, readJson, resolvePath, writeJson } from './files';
+import { markPatched } from './match';
 import type { Command } from './ports';
 import { loadRun } from './run';
 import { validateAction, wordsIn } from './validate-action';
@@ -93,6 +94,11 @@ export const runUpsert: Command = async (argv, deps) => {
       : {}),
     actions: merged,
   });
+  await markPatched(
+    deps,
+    run.dir,
+    incoming.map((item) => item.key),
+  );
   const covered = new Set(
     merged.flatMap((action) => action.findings.map((ref) => `${ref.producer}:${ref.key}`)),
   );

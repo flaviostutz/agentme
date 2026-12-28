@@ -4,6 +4,7 @@ export const RUN_ROOT = '.tmp/propose-actions';
 export const CANDIDATES_FILE = '.work/candidates.json';
 export const CONFIG_FILE = '.work/config.json';
 export const ANALYSIS_FILE = '.work/analysis.json';
+export const MATCH_FILE = '.work/match.json';
 export const ACTIONS_FILE = 'actions.json';
 export const CHAT_FILE = 'chat.md';
 export const REPORT_FILE = 'actions.md';
@@ -74,7 +75,7 @@ export const NOT_FOUND_CONTACT = 'How to contact the team was not found.';
 export type WordCapName = keyof typeof DEFAULT_WORD_CAPS;
 
 export const DEFAULT_CLUSTER_BY: readonly string[] = ['support_group', 'type', 'resource'];
-export const DEFAULT_DETAIL_TOP = 3;
+export const DEFAULT_DETAIL_TOP = 1;
 export const DEFAULT_MAX_ROWS = 30;
 
 // Words kept free in chat.md for the summary, the listed-only line and the links (cap 2900 words).

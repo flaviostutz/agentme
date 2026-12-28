@@ -4,8 +4,8 @@ import { escapeMarkdown, redactRecord } from '../shared/skill-commons';
 import type { Action } from '../shared/skill-commons';
 import type { CandidateFinding } from '../shared/types';
 
-import { hintsSection } from './render-hints';
-import { blockersSection, contextSection, requestSection } from './render-context';
+import { blockersOf, contextSection, requestSection } from './render-context';
+import { hintCells } from './render-hints';
 import {
   actionLink,
   anchorOf,
@@ -15,14 +15,12 @@ import {
   headingOf,
   complexityOf,
   estimateOf,
-  isLinkable,
   listedOf,
   mdLink,
   needsRefining,
   rebase,
   relatedOf,
   rich,
-  sourceLink,
   sourcesOn,
   table,
   urlOf,
@@ -60,17 +58,16 @@ export const stepsOf = (action: Action, ctx: PlanContext): string[] =>
 const linkLine = (label: string, url: string, use: string | undefined, ctx: PlanContext): string =>
   `- ${mdLink(escapeMarkdown(label), rebase(url, ctx))}${use === undefined || use === '' ? '' : `: ${rich(use)}`}`;
 
-const URL_LIKE = /^(https?:\/\/\S+|[\w./-]+\.\w+(#\S*)?)$/u;
-
-const resourceLine = (value: string, ctx: PlanContext): string =>
-  URL_LIKE.test(value) ? linkLine(value, value, undefined, ctx) : `- ${rich(value)}`;
-
 const titleOf = (ctx: PlanContext, key: string): string => actionLink(ctx, key);
 
 const numberLink = (number: string, url: string | undefined): string =>
   url === undefined ? `${cell(number)} (link unavailable)` : `[${cell(number)}](${urlOf(url)})`;
 
-const findingRow = (finding: CandidateFinding, ctx: PlanContext): string[] => {
+const findingRow = (
+  finding: CandidateFinding,
+  ctx: PlanContext,
+  hint: string | undefined,
+): string[] => {
   const hidden = finding.type !== undefined && (ctx.sensitiveTypes ?? []).includes(finding.type);
   const label = String(finding.number ?? finding.key);
   return [
@@ -82,19 +79,14 @@ const findingRow = (finding: CandidateFinding, ctx: PlanContext): string[] => {
     cell(finding.target_date?.slice(0, 10)),
     hidden ? '-' : cell(finding.resource),
     hidden ? '-' : rich(finding.description),
+    ...(hint === undefined ? [] : [hint]),
   ];
 };
 
-const memberRows = (finding: CandidateFinding): string[][] =>
+const memberRows = (finding: CandidateFinding, columns: number): string[][] =>
   (finding.members ?? []).map((member) => [
     `${cell(member.key)} (member of ${cell(finding.number ?? finding.key)})`,
-    '-',
-    '-',
-    '-',
-    '-',
-    '-',
-    '-',
-    '-',
+    ...Array.from({ length: columns - 1 }, () => '-'),
   ]);
 
 // A fix of another team has no findings of its own: they are closed together with the monitor that asks for it.
@@ -117,44 +109,34 @@ const relatedTable = (ctx: PlanContext, action: Action): string[] => {
       `Closed together with ${monitors.map((monitor) => titleOf(ctx, monitor.key)).join('; ')}, which lists them in full: ${links.join(', ')}.`,
     ];
   }
+  const hints = hintCells(ctx, related);
+  const header = [
+    'Finding',
+    'Type',
+    'System',
+    'Severity',
+    'State',
+    'Target',
+    'Resource',
+    'Description',
+  ];
   return table(
-    ['Finding', 'Type', 'System', 'Severity', 'State', 'Target', 'Resource', 'Description'],
-    related.flatMap((finding) => [findingRow(finding, ctx), ...memberRows(finding)]),
+    hints === null ? header : [...header, 'Hints'],
+    related.flatMap((finding, index) => [
+      findingRow(finding, ctx, hints?.[index]),
+      ...memberRows(finding, header.length + (hints === null ? 0 : 1)),
+    ]),
   );
 };
 
-// A finding number of an element becomes a link when the action lists that finding.
-const elementFindings = (ctx: PlanContext, action: Action, numbers: readonly string[]): string => {
-  if (numbers.length === 0) return '-';
-  const urls = new Map(
-    relatedOf(ctx, action).flatMap((finding) =>
-      finding.url === undefined
-        ? []
-        : [
-            [String(finding.number ?? finding.key), finding.url] as const,
-            [finding.key, finding.url] as const,
-          ],
-    ),
-  );
-  return numbers
-    .map((number) => {
-      const url = urls.get(number);
-      return url === undefined ? cell(number) : `[${cell(number)}](${urlOf(url)})`;
-    })
-    .join(', ');
-};
-
-const elementsTable = (ctx: PlanContext, action: Action): string[] =>
+const elementsTable = (action: Action): string[] =>
   table(
-    ['Element', 'Where', 'Findings', 'Proposed change', 'Source'],
+    ['Element', 'Where', 'Findings', 'Proposed change'],
     (action.affected_elements ?? []).map((item) => [
       rich(item.element),
       rich(item.where),
-      elementFindings(ctx, action, item.findings ?? []),
+      (item.findings ?? []).map((number) => cell(number)).join(', ') || '-',
       rich(item.change),
-      item.source !== undefined && isLinkable(item.source)
-        ? sourceLink(item.source, ctx)
-        : rich(item.source),
     ]),
   );
 
@@ -169,8 +151,8 @@ const askingOf = (ctx: PlanContext, action: Action): string[] =>
     )
     .map((monitor) => monitor.key);
 
-// Who asked for the action and what it unblocks; a monitor that asks the team is named once.
-const askedBullets = (ctx: PlanContext, action: Action): string[] => {
+// Who asked for the action, what it unblocks and what it relates to: one line of links.
+const relationParts = (ctx: PlanContext, action: Action): string[] => {
   const titles = (keys: readonly string[]): string =>
     keys.map((key) => titleOf(ctx, key)).join('; ');
   const asking = askingOf(ctx, action);
@@ -178,22 +160,29 @@ const askedBullets = (ctx: PlanContext, action: Action): string[] => {
   const raised = action.raised_from;
   const raisedBy = raised !== undefined && asking.includes(raised);
   return [
+    ...((action.depends_on ?? []).length === 0
+      ? []
+      : [
+          `**Depends on:** ${titles(action.depends_on ?? [])}: ${withSources(rich(action.depends_reason), sourcesOn(action, 'depends_reason'), ctx)}`,
+        ]),
     ...(asking.length === 0
       ? []
       : [
-          `- **Requested by:** ${titles(asking)} (see its "Request to team" for what is asked and through which channel)${raisedBy ? ', and its urgency raised this action' : ''}.`,
+          `**Requested by:** ${titles(asking)} (see its "Request to team")${raisedBy ? ', and its urgency raised this action' : ''}`,
         ]),
-    ...(unblocks.length === 0 ? [] : [`- **Unblocks:** ${titles(unblocks)}`]),
+    ...(unblocks.length === 0 ? [] : [`**Unblocks:** ${titles(unblocks)}`]),
     ...(raised === undefined || raisedBy
       ? []
-      : [`- **Status raised** because ${titleOf(ctx, raised)} depends on this action.`]),
+      : [`**Status raised** because ${titleOf(ctx, raised)} depends on this action`]),
+    ...((action.related ?? []).length === 0
+      ? []
+      : [`**Related actions:** ${titles(action.related ?? [])}`]),
   ];
 };
 
 const bullets = (ctx: PlanContext, action: Action): string[] => {
   const change = changeOf(action);
-  const titles = (keys: readonly string[]): string =>
-    keys.map((key) => titleOf(ctx, key)).join('; ');
+  const relations = relationParts(ctx, action);
   return [
     // The target date and the findings are in the table row of the action.
     ...(action.effort_assumptions === undefined || needsRefining(action)
@@ -202,15 +191,7 @@ const bullets = (ctx: PlanContext, action: Action): string[] => {
     ...(action.complexity_reasoning === undefined || needsRefining(action)
       ? []
       : [`- **Complexity:** ${complexityOf(action)} — ${rich(action.complexity_reasoning)}`]),
-    ...((action.depends_on ?? []).length === 0
-      ? []
-      : [
-          `- **Depends on:** ${titles(action.depends_on ?? [])}: ${withSources(rich(action.depends_reason), sourcesOn(action, 'depends_reason'), ctx)}`,
-        ]),
-    ...askedBullets(ctx, action),
-    ...((action.related ?? []).length === 0
-      ? []
-      : [`- **Related actions:** ${titles(action.related ?? [])}`]),
+    ...(relations.length === 0 ? [] : [`- ${relations.join(' · ')}`]),
     ...(change === null ? [] : [`- **Change since the previous run:** ${change}`]),
   ];
 };
@@ -227,31 +208,17 @@ const blank = (value: string | undefined): boolean => (value ?? '').trim() === '
 // Only the fields with text are shown, so an action never lists "none" or "-" lines; each statement links to its sources.
 const analysis = (action: Action, ctx: PlanContext): string[] => {
   const level = action.grounding?.level;
-  const doubts = (action.doubts ?? []).filter((item) => item !== NOT_DETAILED);
-  const notAvailable = action.not_available ?? [];
-  const resources = action.resources ?? [];
   const statement = (text: string | undefined, on: string): string =>
     withSources(rich(text), sourcesOn(action, on), ctx);
-  const bulletsOf = (all: readonly string[], name: string): string[] =>
-    all.flatMap((item, index) =>
-      item === NOT_DETAILED ? [] : [`- ${statement(item, `${name}.${index + 1}`)}`],
-    );
   const blocks = [
     level === undefined
       ? []
       : [
           `**Grounding:** ${GROUNDING_LABEL[level]}. ${blank(action.grounding?.reasoning) ? '' : statement(action.grounding?.reasoning, 'grounding')}`.trim(),
         ],
-    resources.length === 0
-      ? []
-      : ['**Resources**', '', ...resources.map((value) => resourceLine(value, ctx))],
     ...LABELED.flatMap(([name, label]) =>
       blank(action[name]) ? [] : [[`${label} ${statement(action[name], name)}`]],
     ),
-    doubts.length === 0 ? [] : ['**Doubts**', '', ...bulletsOf(action.doubts ?? [], 'doubts')],
-    notAvailable.length === 0
-      ? []
-      : ['**Not available**', '', ...bulletsOf(notAvailable, 'not_available')],
   ].filter((block) => block.length > 0);
   return blocks.length === 0
     ? []
@@ -260,6 +227,27 @@ const analysis = (action: Action, ctx: PlanContext): string[] => {
         '',
         ...blocks.flatMap((block, index) => (index === 0 ? block : ['', ...block])),
       ];
+};
+
+// What may stop or change the work, right after the steps and the test: the doubts, what is not available and the blockers.
+const doubtsSection = (action: Action, ctx: PlanContext): string[] => {
+  const statement = (text: string, on: string): string =>
+    withSources(rich(text), sourcesOn(action, on), ctx);
+  const listed = (name: 'doubts' | 'not_available', label: string): string[] => {
+    const items = (action[name] ?? []).filter((item) => item !== NOT_DETAILED);
+    return items.length === 0
+      ? []
+      : items.map((item, index) => `- ${label}: ${statement(item, `${name}.${index + 1}`)}`);
+  };
+  const blockers = blockersOf(action).map(
+    (item) => `- Blocker: ${withSources(escapeMarkdown(item.text), item.sources, ctx)}`,
+  );
+  const lines = [
+    ...listed('doubts', 'Doubt'),
+    ...listed('not_available', 'Not available'),
+    ...blockers,
+  ];
+  return lines.length === 0 ? [] : ['#### Doubts, not available and blockers', '', ...lines];
 };
 
 const blockOf = (heading: string, lines: string[]): string[] =>
@@ -271,7 +259,6 @@ const NOT_REFINED_NOTICE =
 
 export const renderAction = (ctx: PlanContext, source: Action, position: number): string[] => {
   const action = redactRecord(ctx.file, source).attributes as Action;
-  const section = hintsSection(ctx, action);
   const guides = action.how_to_guides ?? [];
   const blocks = [
     needsRefining(action) ? [NOT_REFINED_NOTICE] : [],
@@ -282,11 +269,7 @@ export const renderAction = (ctx: PlanContext, source: Action, position: number)
     blockOf('Description', stepsOf(action, ctx)),
     blockOf(
       'Affected Elements',
-      (action.affected_elements ?? []).length === 0 ? [] : elementsTable(ctx, action),
-    ),
-    blockOf(
-      'How-to guides',
-      guides.map((guide) => linkLine(guide.label, guide.url, guide.use, ctx)),
+      (action.affected_elements ?? []).length === 0 ? [] : elementsTable(action),
     ),
     blockOf(
       'How to Test',
@@ -294,11 +277,15 @@ export const renderAction = (ctx: PlanContext, source: Action, position: number)
         ? []
         : [withSources(rich(action.how_to_test), sourcesOn(action, 'how_to_test'), ctx)],
     ),
+    doubtsSection(action, ctx),
     requestSection(action, ctx),
+    blockOf(
+      'How-to guides',
+      guides.map((guide) => linkLine(guide.label, guide.url, guide.use, ctx)),
+    ),
+    ['#### Related Findings (closed when this action is done)', '', ...relatedTable(ctx, action)],
     contextSection(action, ctx),
     needsRefining(action) ? [] : analysis(action, ctx),
-    section,
-    ['#### Related Findings (closed when this action is done)', '', ...relatedTable(ctx, action)],
     (action.changelog ?? []).length === 0
       ? []
       : [
@@ -314,7 +301,7 @@ export const renderAction = (ctx: PlanContext, source: Action, position: number)
 
 export const renderActionsReport = (ctx: PlanContext): string => {
   const numbers = positionOf(ctx);
-  const lines = [...headerLines(ctx), ...blockersSection(ctx, numbers)];
+  const lines = [...headerLines(ctx)];
   for (const [group, all] of groupsOf(ctx)) {
     const shown = listedOf(ctx, all);
     lines.push('', ...groupHeading(ctx, group, all));

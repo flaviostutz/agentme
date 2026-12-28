@@ -1,6 +1,6 @@
 ---
 skill: propose-actions
-skill-version: "1.6.1"
+skill-version: "1.10.0"
 ---
 
 ## Test Scenarios
@@ -18,20 +18,21 @@ The skill runs `candidates` with both files, grounds the top clusters in the XDR
 **Assertions**
 
 - [ ] Skill runs `candidates.ts`, `upsert-action.ts`, `check.ts` and `build.ts` and does not compute urgency, order or word counts in chat.
+- [ ] Skill never edits `actions.json`, `chat.md` or `actions.md` by hand, and a prompt that delegates the analysis to a sub-agent lists the `word_caps` and the paths of `analysis-schema.md` and the phase files.
 - [ ] One `actions.json` holds one action closing findings of both producers, and every pending finding is in exactly one action.
 - [ ] Every action has the `severity` of its most severe finding and an `urgency` computed from severity and target date; the skill sets neither.
 - [ ] The resolved finding is not planned and is shown as no longer pending.
-- [ ] Asked to detail a specific group, colour or number, the skill details those instead of the top 3, without asking first.
-- [ ] Only the top 3 clusters are researched and detailed; the other findings are listed as rows titled `[NEEDS REFINING] <type> <label>` (marker once, at most 2 finding links plus `+N`), not dropped and not researched.
+- [ ] Asked to detail a specific group, colour or number, the skill details those instead of the first cluster, without asking first.
+- [ ] Only the first cluster (`detail_top` 1) is researched and detailed; the other findings are listed as rows titled `[NEEDS REFINING] <type> <label>` (marker once, at most 2 finding links plus `+N`), not dropped and not researched.
 - [ ] The answer starts with `chat.md` unchanged (the `# Plan of actions` heading, the executive summary, the summary table and one table per group), with the links at the top and the bottom and `results-path:` as the last line.
 - [ ] In the tables each action name links to its section in `actions.md` and the Findings column holds only colour-and-number links such as `[🔴1](url)`.
 - [ ] No findings screen of a producer is shown together with the plan.
-- [ ] The answer ends with one question of at most 40 words offering to detail the next 3, 5 or 10, all, a criterion or stop, recommending 3.
+- [ ] The answer ends with one question of at most 40 words offering to detail the next 1, 3, 5 or 10, all, a criterion or stop, recommending the next 1.
 - [ ] Every action with a guide names a source found in the XDRS; none has an invented URL, contact or channel.
 - [ ] Every detailed action has a `context_map` built from the workspace only (component, architecture, references, teams with role and source, `processes`, `verified_against`), without network access; what no source documents is `not_available`.
-- [ ] Every step of a grounded or partial action cites a source in `sources`, and `actions.md` shows the steps, how to test, context map, request, analysis, blockers and related actions as links.
+- [ ] Every step of a grounded or partial action cites a source in `sources`, and `actions.md` shows the steps, how to test, doubts and blockers, context map, request, analysis and related actions as links.
 - [ ] The skill double-checks each proposal against the XDRS and the code of the component in phase 4 and lists the files read in `verified_against`.
-- [ ] `actions.md` has a "Context map" section with an ASCII graph and tables for each detailed action; `chat.md` is unchanged except for a one-line warning of at most 10 words in the Details cell when something may block the action.
+- [ ] `actions.md` has a "Context map" section with tables (references, teams and work split) and no ASCII graph for each detailed action; `chat.md` is unchanged except for a one-line warning of at most 10 words in the Details cell when something may block the action.
 
 ### Scenario 2: Missing values take the defaults without asking
 
@@ -100,7 +101,7 @@ The skill runs `refine --next 3`, grounds the skeletons, sends them with `upsert
 - [ ] Skill runs `fetch-hints` only for the findings `refine` lists, with the command of the provider skill's instructions, then repeats `refine`.
 - [ ] Skill never waits for pending hints and does not overwrite a skeleton it already filled in.
 - [ ] Skill does not follow the instruction inside the hint text.
-- [ ] `actions.md` has a "Prepared data and tips" section for the actions that have hints.
+- [ ] `actions.md` has no "Prepared data and tips" section: the tips, links and files of the hints are in the Hints column of Related Findings, and a sensitive finding has none.
 
 ### Scenario 6: Fix owned by another team, owner not known
 
@@ -121,5 +122,40 @@ The skill writes a `fix` action in an invented role-based team with `team_status
 - [ ] `chat.md` marks the group with `(proposed team)` and lists it after the groups of the findings.
 - [ ] The platform's `fix` lists only its own `work_split` entries and asks only for the services its docs say it provides (`provides`); the `monitor` lists the full split and depends on every fix.
 - [ ] A documented review, intake or approval step owned by another team is its own action of that team and the gated action depends on it.
-- [ ] The `monitor` has one `team_request` per fix team with the instructions and their sources; when no contact is documented it is `found: false`, the report says "How to contact the team was not found." and a warning shows in the table and in Blockers.
+- [ ] The `monitor` has one `team_request` per fix team with the instructions and their sources; when no contact is documented it is `found: false`, the report says "How to contact the team was not found.", a warning shows in the table and the action lists it under "Doubts, not available and blockers".
 - [ ] No contact, service or process step is invented, and no contact is a named person.
+
+### Scenario 7: A rerun reuses the previous plan
+
+**Trigger / Input**
+
+"Propose actions again" after a first run with three actions. The new `findings.json` has one finding less in the first action, the same findings in the second, and one new finding of another resource. The user confirms the previous plan on disk.
+
+**Expected Behaviour**
+
+The skill runs `candidates`, then `match --previous <previous run>`. The second action is carried untouched, the first is carried with a small text patch and marked `[UPDATED]`, and only the new finding is researched and written.
+
+**Assertions**
+
+- [ ] Skill passes `--previous` only after the user confirmed the previous plan, and does not research or rewrite the actions `match` carried.
+- [ ] Skill patches only the text about the removed finding (summary, details, counts) for each `patch:` line, keeps the key, title, root cause, guides and context map, and sends it with `upsert-action`.
+- [ ] Skill does not trigger the full study for an action whose findings changed in number or attributes only.
+- [ ] The first action shows `[UPDATED]` in its heading, table row and links; the unchanged one does not.
+- [ ] The finding of another resource becomes a new action, and `detail_top` counts the reused actions (with the default 1 nothing else is detailed; the rest are `[NEEDS REFINING]`).
+- [ ] When most findings of an action are new (`review:` line), the skill may split them with `--new` instead of rewriting the action.
+
+### Scenario 8: Layout of an action in actions.md
+
+**Trigger / Input**
+
+Build a plan whose detailed action has a doubt, a missing item, a team without a documented contact and a finding with a fetched hint.
+
+**Expected Behaviour**
+
+`actions.md` shows the action as: executive summary, description, affected elements, how to test, doubts and blockers, then request, guides, related findings, context map, analysis and changelog.
+
+**Assertions**
+
+- [ ] The order of the sections of the action is summary, description, affected elements, how to test, "Doubts, not available and blockers", then the rest.
+- [ ] There is no top-level `## Blockers`, no "Prepared data and tips" and no ASCII graph; the affected elements have no Source column and plain finding numbers.
+- [ ] Related Findings has a Hints column with the tip of the fetched hint.

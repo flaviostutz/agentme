@@ -6,6 +6,7 @@ import type { Action } from '../shared/skill-commons';
 import {
   cell,
   changeOf,
+  markOf,
   complexityOf,
   countsText,
   detailsOf,
@@ -158,7 +159,7 @@ export const actionRow = (
 ): string[] => {
   const change = viewOf(ctx) === 'delta' ? changeOf(action) : null;
   const title = escapeMarkdown(action.title);
-  const mark = needsRefining(action) ? '[NEEDS REFINING] ' : '';
+  const mark = `${needsRefining(action) ? '[NEEDS REFINING] ' : ''}${markOf(action)}`;
   const notes = [waitsFor(ctx, action), warningOf(action, ctx)].filter(
     (note): note is string => note !== null,
   );

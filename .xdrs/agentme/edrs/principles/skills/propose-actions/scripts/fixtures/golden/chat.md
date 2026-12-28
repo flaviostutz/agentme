@@ -37,7 +37,7 @@ Three findings on the payments API share one root cause and are fixed together f
 
 | # | Status | Action | Details | Est. | Complexity | Target date | Findings |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 🔵 | **[Find the owner of the unused checkout flag](<RUN>/actions.md#L108)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | low? | n/a | 🔵1 |
+| 2 | 🔵 | **[Find the owner of the unused checkout flag](<RUN>/actions.md#L100)** | Nobody documented how flags are retired, so the owner and the procedure must be found first. | - | low? | n/a | 🔵1 |
 
 ## Security
 

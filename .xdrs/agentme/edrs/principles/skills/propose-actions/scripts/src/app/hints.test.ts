@@ -6,7 +6,7 @@ import type { CandidateFinding } from '../shared/types';
 
 import { runBuild } from './build';
 import { runRefine } from './refine';
-import { hintsSection } from './render-hints';
+import { hintCells } from './render-hints';
 import { renderActionsChat, renderActionsReport } from './standard-render';
 import type { PlanContext } from './standard-render';
 import { action, actionsFile } from './standard-fixtures_mock';
@@ -80,14 +80,13 @@ describe('action-hints in build', () => {
     const result = await build(world);
     expect(result.code).toBe(0);
     const report = world.text(`${RUN}/actions.md`);
-    expect(report).toContain('#### Prepared data and tips');
-    expect(report).toContain('CS-1: fetched');
-    expect(report).toContain('Fact: Owner is team Platform');
+    expect(report).not.toContain('Prepared data and tips');
+    expect(report).toContain('| Resource | Description | Hints |');
     expect(report).toContain('Tip: Ask the owner first');
     expect(report).toContain('Link: [https://x.invalid/ticket/1](https://x.invalid/ticket/1)');
     expect(report).toContain('File: [.work/hints/CS-1.txt](.work/hints/CS-1.txt)');
-    expect(report).toContain('CS-2: pending, not fetched yet; refine fetches it');
-    expect(report).toContain('AT-7: no hints for this finding');
+    expect(report).not.toContain('Owner is team Platform');
+    expect(report).not.toContain('not fetched yet');
     expect(result.out).not.toContain('failed hints');
   });
 
@@ -104,7 +103,7 @@ describe('action-hints in build', () => {
     const result = await build(world);
     expect(result.out.match(/> Warning:.*failed hints/g)).toHaveLength(1);
     expect(result.out).toContain('2 finding(s) have failed hints');
-    expect(world.text(`${RUN}/actions.md`)).toContain('CS-1: failed, timeout');
+    expect(world.text(`${RUN}/actions.md`)).toContain('Failed: timeout');
   });
 
   it('halts with exit code 2 for a newer schema_version', async () => {
@@ -119,12 +118,12 @@ describe('action-hints in build', () => {
     const world = await ready();
     world.files.set(
       HINTS,
-      hintsFile([hint('code-scanner:CS-1', { facts: ['kept'] }), hint('code-scanner:NOPE')]),
+      hintsFile([hint('code-scanner:CS-1', { tips: ['kept'] }), hint('code-scanner:NOPE')]),
     );
     const result = await build(world);
     expect(result.code).toBe(0);
     expect(result.out).toContain('hint code-scanner:NOPE ignored');
-    expect(world.text(`${RUN}/actions.md`)).toContain('Fact: kept');
+    expect(world.text(`${RUN}/actions.md`)).toContain('Tip: kept');
   });
 });
 
@@ -181,13 +180,12 @@ describe('action-hints in the renderers', () => {
 
   it('shows no text for the hint of a sensitive finding', () => {
     const hints = new Map([
-      ['producer-a:f1', hint('producer-a:f1', { facts: ['visible fact'] })],
+      ['producer-a:f1', hint('producer-a:f1', { tips: ['visible tip'] })],
       ['producer-a:f2', hint('producer-a:f2', { facts: ['SECRET TEXT'], tips: ['SECRET TIP'] })],
     ]);
-    const text = hintsSection(context({ hints }), placeholder).join('\n');
-    expect(text).toContain('visible fact');
+    const text = (hintCells(context({ hints }), [...findings.values()]) ?? []).join('\n');
+    expect(text).toContain('visible tip');
     expect(text).not.toContain('SECRET');
-    expect(text).toContain('skipped');
   });
 });
 

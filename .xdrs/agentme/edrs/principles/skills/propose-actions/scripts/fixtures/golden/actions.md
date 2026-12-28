@@ -43,51 +43,17 @@ Three findings on the payments API share one root cause and are fixed together f
 
 **Affected Elements**
 
-| Element | Where | Findings | Proposed change | Source |
-| --- | --- | --- | --- | --- |
-| payments-api gateway | tls section | - | min\_version 1.2 | [https://docs.example.invalid/tls-baseline](https://docs.example.invalid/tls-baseline) |
-
-**How-to guides**
-
-- [TLS baseline](https://docs.example.invalid/tls-baseline): approved cipher list
+| Element | Where | Findings | Proposed change |
+| --- | --- | --- | --- |
+| payments-api gateway | tls section | - | min\_version 1.2 |
 
 **How to Test**
 
 [Run the TLS scan against the payments API and expect no protocol or cipher finding.](../../../docs/guide.md)
 
-#### Context map
+**How-to guides**
 
-**Component:** payments-api gateway
-
-**Architecture:** Public gateway that terminates TLS in front of the payments service.
-
-```text
-Finding: Disable TLS 1.0 and weak ciphers on t...
-`-- Component: payments-api gateway
-    |-- References: TLS baseline
-    `-- Teams
-        `-- Platform (owner)
-```
-
-**References**
-
-| Kind | Reference | Applies |
-| --- | --- | --- |
-| platform | [TLS baseline](https://docs.example.invalid/tls-baseline) | Defines the protocol and the cipher list. |
-
-**Teams**
-
-| Team | Role | Source |
-| --- | --- | --- |
-| Platform | owner | [docs/guide.md](../../../docs/guide.md) |
-
-**Verified against:** [docs/guide.md](../../../docs/guide.md)
-
-#### Analysis
-
-**Grounding:** Grounded (the procedure and values are stated by the references). The baseline guide lists the protocol and the ciphers.
-
-**Root cause:** The gateway still uses the template configuration created before the security baseline.
+- [TLS baseline](https://docs.example.invalid/tls-baseline): approved cipher list
 
 #### Related Findings (closed when this action is done)
 
@@ -96,6 +62,32 @@ Finding: Disable TLS 1.0 and weak ciphers on t...
 | CS-1 (link unavailable) | vulnerability | code-scanner | high | open | 2026-05-10 | payments-api | TLS 1.0 is still enabled |
 | AT-7 (link unavailable) | vulnerability | audit-tool | high | open | 2026-05-04 | payments-api | - |
 | CS-2 (link unavailable) | vulnerability | code-scanner | medium | open | 2026-07-01 | payments-api | - |
+
+#### Context map
+
+**Component:** payments-api gateway
+
+**Architecture:** Public gateway that terminates TLS in front of the payments service.
+
+**References**
+
+| Kind | Reference | Applies |
+| --- | --- | --- |
+| platform | [TLS baseline](https://docs.example.invalid/tls-baseline) | Defines the protocol and the cipher list. |
+
+**Teams and work split**
+
+| Team | Role | Work | Impact | Provides | Source |
+| --- | --- | --- | --- | --- | --- |
+| Platform | owner | - | - | - | [docs/guide.md](../../../docs/guide.md) |
+
+**Verified against:** [docs/guide.md](../../../docs/guide.md)
+
+#### Analysis
+
+**Grounding:** Grounded (the procedure and values are stated by the references). The baseline guide lists the protocol and the ciphers.
+
+**Root cause:** The gateway still uses the template configuration created before the security baseline.
 
 ## Web
 
@@ -116,19 +108,19 @@ Finding: Disable TLS 1.0 and weak ciphers on t...
 1. Ask the Web team who owns the flag.
 2. Find the procedure to retire a flag.
 
-#### Analysis
+#### Doubts, not available and blockers
 
-**Grounding:** Needs research (no clear reference found to propose a fix). No guide for retiring feature flags was found in the policies.
-
-**Not available**
-
-- Procedure to retire a feature flag
+- Not available: Procedure to retire a feature flag
 
 #### Related Findings (closed when this action is done)
 
 | Finding | Type | System | Severity | State | Target | Resource | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | CS-3 (link unavailable) | hygiene | code-scanner | low | in\_progress | - | checkout | - |
+
+#### Analysis
+
+**Grounding:** Needs research (no clear reference found to propose a fix). No guide for retiring feature flags was found in the policies.
 
 ## Security
 

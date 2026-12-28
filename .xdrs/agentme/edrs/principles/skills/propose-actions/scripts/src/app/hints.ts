@@ -58,7 +58,7 @@ export const failedWarning = (hints: Hints): string[] => {
   return failed === 0
     ? []
     : [
-        `${failed} finding(s) have failed hints (${HINTS_FILE}); see "Prepared data and tips" in actions.md and run the hints provider again`,
+        `${failed} finding(s) have failed hints (${HINTS_FILE}); see the Hints column of Related Findings in actions.md and run the hints provider again`,
       ];
 };
 

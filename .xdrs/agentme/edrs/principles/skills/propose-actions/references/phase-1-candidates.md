@@ -11,7 +11,7 @@ npx -y tsx@4.23.15 src/adapters/cli/candidates.ts --findings <findings.json|run-
 ```
 
 - `--findings` is repeatable; a folder means its `findings.json`. At least one is required.
-- `--detail <n>` overrides `detail_top`, the number of top clusters suggested for detail.
+- `--detail <n>` overrides `detail_top` (default 1), the number of clusters suggested for detail.
 - `--today` fixes the date used for the urgency (tests and reproducible runs).
 
 ## Halt rules (exit 2)
@@ -48,7 +48,7 @@ Urgency comes from the severity and the target date of each finding, with `days 
 
 ## Previous plan
 
-`previous-candidate:` names the newest earlier `actions.json` found under `.tmp/propose-actions/`, or `none found`. Use it only after the user confirms it, by passing it as `--previous` to `build`.
+`previous-candidate:` names the newest earlier `actions.json` found under `.tmp/propose-actions/`, or `none found`. Use it only after the user confirms it: pass it as `--previous` to `match` (to reuse its actions, [phase-1b-match.md](phase-1b-match.md)) and to `build`.
 
 ## Done when
 

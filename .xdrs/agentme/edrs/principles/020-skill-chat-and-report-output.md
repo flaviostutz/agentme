@@ -64,3 +64,4 @@ Silent mode MUST apply only when the user or an invoking skill explicitly reques
 - [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md) - run folder layout, word caps, `results-path:`
 - [agentme-edr-005](005-skill-scripts-and-composition.md) - script-first division of labour and script tests
 - [agentme-edr-017](017-skill-testing.md) - skill test files
+- [agentme-edr-022](022-skill-security-and-quality-standard.md) - `check-skillinspector-findings` follows this output layout

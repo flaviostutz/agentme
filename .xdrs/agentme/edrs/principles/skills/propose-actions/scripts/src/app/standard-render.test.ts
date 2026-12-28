@@ -252,7 +252,7 @@ describe('delta view', () => {
 
   it('lists only the new and changed actions, keeping their position', () => {
     expect(chat).toContain('Compared with: run-1. Only new and changed actions are shown.');
-    expect(chat).toContain('| 1 | 🔴 | **[Rotate keys]');
+    expect(chat).toContain('| 1 | 🔴 | **[UPDATED] [Rotate keys]');
     expect(chat).toContain('<br>_Changed (renamed)_');
     expect(chat).not.toContain('| 3 |');
   });
@@ -317,10 +317,7 @@ describe('renderActionsReport', () => {
     for (const part of [
       '- **Estimate:** 3d — No blockers',
       '- **Complexity:** high — Touches the payments path',
-      '- **Depends on:** [Other](#-2---other): Needs access',
-      '- **Unblocks:** [Other](#-2---other)',
-      '- **Status raised** because [Other](#-2---other) depends on this action.',
-      '- **Related actions:** [Other](#-2---other)',
+      '- **Depends on:** [Other](#-2---other): Needs access · **Unblocks:** [Other](#-2---other) · **Status raised** because [Other](#-2---other) depends on this action · **Related actions:** [Other](#-2---other)',
       '1. First\n2) Second `x\\|y`\n   ```sh\n   ls\n   ```',
     ]) {
       expect(text).toContain(part);
@@ -329,14 +326,37 @@ describe('renderActionsReport', () => {
   });
 
   it('renders the elements with linked findings, the guides relative to the file and the analysis', () => {
-    expect(text).toContain('| svc | repo | [INC1](https://x.invalid/1), zzz | edit | code |');
+    expect(text).toContain('| svc | repo | INC1, zzz | edit |');
+    expect(text).not.toContain('| Proposed change | Source |');
     expect(text).toContain('- [Guide](../../docs/guide.md): step 2');
     expect(text).toContain(
       '**Grounding:** Partially grounded (some steps or values are inferred or unknown). Found a policy',
     );
-    expect(text).toContain('- [https://example.invalid/r](https://example.invalid/r)');
-    expect(text).toContain('**Doubts**\n\n- Who owns it?');
-    expect(text).toContain('**Not available**\n\n- Logs');
+    expect(text).not.toContain('**Resources**');
+    expect(text).toContain('#### Doubts, not available and blockers\n\n- Doubt: Who owns it?');
+    expect(text).toContain('- Not available: Logs');
+  });
+
+  it('orders the action as summary, description, elements, test, doubts and the rest', () => {
+    const start = text.indexOf('### 🔴 1 - Full');
+    const section = text.slice(start, text.indexOf('\n### ', start + 1));
+    const order = [
+      '**Executive summary:**',
+      '**Description**',
+      '**Affected Elements**',
+      '**How to Test**',
+      '#### Doubts, not available and blockers',
+      '#### Related Findings',
+      '#### Analysis',
+    ].map((part) => section.indexOf(part));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('has no top-level blockers, no hints section and no ASCII graph', () => {
+    expect(text).not.toContain('## Blockers');
+    expect(text).not.toContain('Prepared data and tips');
+    expect(text).not.toContain('```text');
   });
 
   it('lists the related findings and hides the text of a sensitive type', () => {

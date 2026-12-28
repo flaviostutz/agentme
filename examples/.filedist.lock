@@ -13,7 +13,7 @@ files:
     - .xdrs/_core/adrs/index.md|agentme|0.0.1|file|8e318af03450|0
     - .xdrs/_core/adrs/principles/001-xdrs-standards.md|agentme|0.0.1|file|737a466eabdf|0
     - .xdrs/_core/adrs/principles/002-policy-standards.md|agentme|0.0.1|file|b023c802042f|0
-    - .xdrs/_core/adrs/principles/003-skill-standards.md|agentme|0.0.1|file|59f3402f713c|0
+    - .xdrs/_core/adrs/principles/003-skill-standards.md|agentme|0.0.1|file|18b0858b52fc|0
     - .xdrs/_core/adrs/principles/004-article-standards.md|agentme|0.0.1|file|bccb534caa0b|0
     - .xdrs/_core/adrs/principles/005-semantic-versioning-for-xdrs-packages.md|agentme|0.0.1|file|57c9bbb2af53|0
     - .xdrs/_core/adrs/principles/006-research-standards.md|agentme|0.0.1|file|ba5fee8a3212|0
@@ -59,5 +59,5 @@ files:
     - AGENTS.md|agentme|0.0.1|file|a5dda68d515c|0
     - .xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.md|agentme|0.0.1|file|00724d275439|0
     - .xdrs/agentme/edrs/application/skills/select-relevant-xdrs/SKILL.test.md|agentme|0.0.1|file|b22263ccd1e2|0
-checksum: 37841d87d60a
+checksum: db3ab254081a
 

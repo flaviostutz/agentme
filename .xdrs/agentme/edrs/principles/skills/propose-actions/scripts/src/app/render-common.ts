@@ -116,7 +116,7 @@ export const actionLink = (ctx: PlanContext, key: string): string => {
   if (action === undefined) return escapeMarkdown(key);
   const title = escapeMarkdown(action.title);
   const shown = viewOf(ctx) === 'full' || action.change === 'new' || action.change === 'changed';
-  return shown ? mdLink(title, anchorOf(headingOf(action, index + 1))) : title;
+  return `${markOf(action)}${shown ? mdLink(title, anchorOf(headingOf(action, index + 1))) : title}`;
 };
 
 // Details of the table: the cap-limited text of the action, or the start of its summary.
@@ -156,8 +156,13 @@ export const changeOf = (action: Action): string | null => {
   return `${action.change.charAt(0).toUpperCase()}${action.change.slice(1)}${renamed}`;
 };
 
+// The marker of an action whose findings changed since the previous run (the title data is not changed).
+export const UPDATED_MARK = '[UPDATED] ';
+
+export const markOf = (action: Action): string => (action.change === 'changed' ? UPDATED_MARK : '');
+
 export const headingOf = (action: Action, position: number): string =>
-  `${URGENCY_ICON[action.urgency ?? 'later']} ${position} - ${escapeMarkdown(action.title)}`;
+  `${URGENCY_ICON[action.urgency ?? 'later']} ${position} - ${markOf(action)}${escapeMarkdown(action.title)}`;
 
 // The anchor that editors and GitHub give to a heading: lower case, symbols and emoji dropped, spaces as hyphens.
 export const anchorOf = (heading: string): string =>

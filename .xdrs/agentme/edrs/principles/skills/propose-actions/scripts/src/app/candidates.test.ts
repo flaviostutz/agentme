@@ -95,7 +95,11 @@ describe('candidates', () => {
       [2, 'security-compliance-access-control', 'later', 'medium'],
       [3, 'web-hygiene-checkout', 'later', 'low'],
     ]);
-    expect(candidates.clusters.every((cluster) => cluster.suggested_detail)).toBe(true);
+    expect(candidates.clusters.map((cluster) => cluster.suggested_detail)).toEqual([
+      true,
+      false,
+      false,
+    ]);
     expect(candidates.warnings.join('\n')).toContain('1 finding(s) are resolved or closed');
     expect(candidates.warnings.join('\n')).toContain('audit-tool');
     const out = world.out.join('');

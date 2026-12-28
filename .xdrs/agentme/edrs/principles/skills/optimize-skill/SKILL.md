@@ -4,8 +4,8 @@ description: >
   Run right after a skill finishes in this session. Measures that run from the session log and chat, finds wasted tokens, round trips and trigger misses, reviews the skill against skill policies, and hands general fixes to refine-plan-mode.
 metadata:
   author: flaviostutz
-  version: "1.2.1"
-  updated: 2026-12-22
+  version: "1.2.2"
+  updated: 2026-12-28
   deps-skills: "../refine-plan-mode/SKILL.md"
   deps-res: "../../003-hitl-question-content.md"
   deps-bin: "node>=22, npx, pnpm>=10"
@@ -181,3 +181,8 @@ Test each fix with: "Would it still help if the next run used different inputs?"
 - **Mistake:** Editing the target skill directly after the report.
   **Why it happens:** The fix looks small and obvious.
   **Instead:** Hand every change to `refine-plan-mode` so it is validated and tested.
+
+## References
+
+- [agentme-edr-022 - Skill security and quality standard](../../022-skill-security-and-quality-standard.md)
+- [check-skillinspector-findings](../check-skillinspector-findings/SKILL.md) - scans a skill for security and quality findings

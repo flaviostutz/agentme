@@ -81,7 +81,7 @@ A breaking change of a file kind (a removed or renamed attribute, another meanin
 
 #### 11-comparison-and-keys
 
-When a previous plan exists, the new plan MUST be compared with the previous one by `key`, then by overlap of finding keys. A matched action MUST keep its previous `key`; changes go to `change` and `changelog`; actions no longer present are listed as resolved.
+When a previous plan exists, the new plan MUST be compared with the previous one by `key`, then by overlap of finding keys. A matched action MUST keep its previous `key`; changes go to `change` and `changelog`; actions no longer present are listed as resolved. A skill MAY also fit a new finding to a previous action with the same `support_group`, `type` and `resource`, so that an unchanged root cause keeps its action.
 
 #### 12-per-skill-config
 
@@ -115,3 +115,4 @@ Rules: all text is plain text (no line breaks, no Markdown is interpreted) and h
 - [agentme-edr-policy-005-skill-scripts-and-composition](005-skill-scripts-and-composition.md) - library skills and `deps-scripts`
 - [agentme-edr-policy-017-skill-testing](017-skill-testing.md) - skill tests
 - [agentme-edr-policy-020-skill-chat-and-report-output](020-skill-chat-and-report-output.md) - central output files
+- [agentme-edr-policy-022-skill-security-and-quality-standard](022-skill-security-and-quality-standard.md) - security findings of `check-skillinspector-findings`

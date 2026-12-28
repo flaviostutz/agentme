@@ -102,6 +102,8 @@ name: [skill-name]              # required: matches the folder name exactly; max
 description: >            # required: what the skill does AND when to activate it; max 1024 chars (SHOULD stay near 250 when the trigger can be stated that tightly)
   Concise explanation of the skill and the situations in which an agent should load it.
 license: <license>        # optional
+permissions:              # optional: tools the skill declares it needs, from a closed vocabulary
+  - shell                        # shell | network | file_read | file_write | env | mcp
 metadata:                 # required
   author: <team-or-person>       # required
   version: "1.0.0"                # required: full semantic versioning
@@ -172,6 +174,7 @@ Rules:
 - `metadata` is REQUIRED. `metadata.version` MUST use full semantic versioning (`MAJOR.MINOR.PATCH`, e.g. `1.0.0`), consistent with [`_core-adr-policy-005`](005-semantic-versioning-for-xdrs-packages.md); `metadata.author` MUST be non-empty; `metadata.updated` MUST be an ISO `YYYY-MM-DD` date, refreshed whenever the skill's content materially changes.
 - `metadata.sync-date` is OPTIONAL and follows [`_core-adr-policy-024`](024-sync-date-frontmatter.md); it is distinct from `metadata.updated`, which records content changes only.
 - `metadata.deps-skills`, `metadata.deps-scripts`, `metadata.deps-res` and `metadata.deps-bin` are OPTIONAL and follow [`_core-adr-policy-025`](025-skill-dependencies.md).
+- `permissions` is OPTIONAL: a top-level YAML list (block or inline form) of the tool scope the skill declares, each item from the closed vocabulary `shell`, `network`, `file_read`, `file_write`, `env`, `mcp`. When present it MUST be non-empty with no duplicates; omit the key to declare nothing. It is declarative only and the host runtime enforces it. An agent or a scanner such as SkillSpector reads it to compare with the capabilities the skill's scripts use.
 - `description` SHOULD stay near 250 characters when the activation trigger can be stated that tightly, even though the hard cap remains 1024 characters — it is loaded into context on every activation scan.
 - `## Overview` SHOULD state the task objective, expected outcome, and relevant prerequisites or tools when they matter, and MUST contain nested subsections, in order, for `### Inputs`, `### Outputs`, `### Halt Conditions`, then the optional `### User Interaction` and `### Runtime Requirements`.
 - `### Inputs` MUST contain `#### Required` (the bare minimum needed to invoke the skill) then `#### Optional` (helpful extra context), in that order.

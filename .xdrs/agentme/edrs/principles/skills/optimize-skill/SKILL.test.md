@@ -1,6 +1,6 @@
 ---
 skill: optimize-skill
-skill-version: "1.2.1"
+skill-version: "1.2.2"
 ---
 
 ## Test Scenarios

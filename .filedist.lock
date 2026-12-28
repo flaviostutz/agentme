@@ -1,6 +1,6 @@
 version: 1
 packages:
-  git:https://github.com/flaviostutz/xdrs-core.git@main: 30c27ac50aee
+  git:https://github.com/flaviostutz/xdrs-core.git@main: 8b9480cae7cd
 sets:
   - package: git:https://github.com/flaviostutz/xdrs-core.git@main
     selector: {}
@@ -41,7 +41,6 @@ files:
     - .xdrs/_core/adrs/principles/002-policy-standards.md|https://github.com/flaviostutz/xdrs-core.git|5464b1500700|file|b023c802042f|0
     - .xdrs/_core/adrs/principles/004-article-standards.md|https://github.com/flaviostutz/xdrs-core.git|5464b1500700|file|bccb534caa0b|0
     - .xdrs/_core/adrs/principles/006-research-standards.md|https://github.com/flaviostutz/xdrs-core.git|5464b1500700|file|ba5fee8a3212|0
-    - .xdrs/_core/adrs/principles/003-skill-standards.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|59f3402f713c|0
     - .xdrs/_core/adrs/principles/023-skill-runtime-standards.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|bfc984f4bf33|0
     - .xdrs/_core/adrs/principles/025-skill-dependencies.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|389b3214b693|0
     - .xdrs/_core/adrs/principles/skills/compile-scope/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|eebe65e41074|0
@@ -53,5 +52,6 @@ files:
     - .xdrs/_core/adrs/principles/skills/write-research/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|97d255104a1a|0
     - .xdrs/_core/adrs/principles/skills/write-skill/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|198a35a7295c|0
     - .xdrs/_core/adrs/principles/skills/write-xdrs-doc/SKILL.md|https://github.com/flaviostutz/xdrs-core.git|30c27ac50aee|file|120ccb71b266|0
-checksum: c82a1416d894
+    - .xdrs/_core/adrs/principles/003-skill-standards.md|https://github.com/flaviostutz/xdrs-core.git|8b9480cae7cd|file|18b0858b52fc|0
+checksum: 7363007eeb00
 

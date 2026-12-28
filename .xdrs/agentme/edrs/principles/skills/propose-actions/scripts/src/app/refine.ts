@@ -6,6 +6,7 @@ import { parseArgs, requireValue } from './args';
 import { joinPath, readActionRecords, refId, writeJson } from './files';
 import { hintOf, loadHints, withoutHints } from './hints';
 import type { Hints } from './hints';
+import { readMatch } from './match';
 import { isPlaceholder } from './plan';
 import type { Command, Deps } from './ports';
 import { loadRun } from './run';
@@ -87,6 +88,7 @@ export const runRefine: Command = async (argv, deps) => {
     return 0;
   }
   const hints = await loadHints(deps, run.dir, run.pending);
+  const match = await readMatch(deps, run.dir);
 
   const sources = new Map<string, FindingsFile>();
   for (const item of run.candidates.findings_files) {
@@ -107,9 +109,13 @@ export const runRefine: Command = async (argv, deps) => {
     }));
     const base = joinPath(run.dir, '.work', 'refine', key);
     missing.push(...withoutHints(hints, action.findings));
+    const research = match?.research.find(
+      (item) => key === item.cluster || key.startsWith(`${item.cluster}-p`),
+    );
     await writeJson(deps.store, `${base}.context.json`, {
       action_key: action.key,
       title: action.title,
+      ...(research === undefined ? {} : { research_facts: research }),
       candidates: run.candidates.pending.filter((item) =>
         action.findings.some((ref) => refId(ref) === refId(item)),
       ),

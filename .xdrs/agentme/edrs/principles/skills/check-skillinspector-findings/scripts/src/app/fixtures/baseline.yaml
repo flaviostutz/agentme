@@ -1,0 +1,18 @@
+# SkillSpector baseline — findings listed here are suppressed on future scans.
+# Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
+version: 2
+scanner_version: 2.14.0
+rules: []
+fingerprints:
+- hash: sha256:b375029b626719b1b8cdb7b65ae1fcc82ae759dc2404b493da7baba895d859b2
+  rule_id: LP3
+  file: SKILL.md
+  reason: Test reason
+- hash: sha256:d341c553b991a2143ebdb4822ba34b5edcfc3d67d32043448b854a385c1d7730
+  rule_id: SC2
+  file: scripts/run.sh
+  reason: Test reason
+- hash: sha256:f8da4086836daf69acfd8870354e44d99b87e7177161b9c6431df0b71213dad7
+  rule_id: TM2
+  file: scripts/run.sh
+  reason: Test reason

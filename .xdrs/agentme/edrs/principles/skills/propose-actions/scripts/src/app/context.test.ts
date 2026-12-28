@@ -253,7 +253,8 @@ describe('build with a context map', () => {
     const report = world.text(`${RUN}/actions.md`);
     expect(report).toContain('#### Context map');
     expect(report).toContain('How to contact the team was not found.');
-    expect(report).toContain('## Blockers');
+    expect(report).not.toContain('## Blockers');
+    expect(report).toContain('- Blocker: [no contact found for Platform]');
     expect(world.text(`${RUN}/chat.md`)).toContain('Warning: no contact found');
   });
 });

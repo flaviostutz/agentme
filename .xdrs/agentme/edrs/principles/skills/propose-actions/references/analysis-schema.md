@@ -18,12 +18,12 @@ The shape of one action written to `upsert-action`. The file is one action, an a
 | `kind` | no | `fix`, `monitor` (the check that the team of the findings does on a fix of another team) or `research`; `research` is required when `needs_research` |
 | `root_cause` | no | <40 words |
 | `grouping_reasoning` | no | Why these findings are one action, <40 words |
-| `affected_elements` | no | List of `{ element, where, change, source }`, <300 words in total; `where` is the file path (with the line or key when known) |
+| `affected_elements` | no | List of `{ element, where, change, source }`, <300 words in total; `where` is the file path (with the line or key when known); `source` is kept in `actions.json` and counted as a source, `actions.md` shows no Source column |
 | `how_to_guides` | no | List of `{ label, url, use }`, <150 words in total |
 | `how_to_test` | no | <30 words |
 | `context_map` | yes for a `grounded` or `partial` action | The researched context, see [Context map](#context-map); <250 words of text |
 | `team_request` | only on a `monitor`; one per team of the fixes it depends on | How to ask that team, see [Team request](#team-request); <50 words each |
-| `resources` | no | List of resources the action touches (URLs or notes) |
+| `resources` | no | List of resources the action touches (URLs or notes); kept in `actions.json` and counted as a source, not shown in `actions.md` |
 | `effort_days`, `effort_confidence` | no | Days (no cap unless `max_effort_days`); `low`, `medium` or `high` |
 | `effort_assumptions` | no | Text with the assumptions behind the estimate |
 | `complexity` | yes | `low`, `medium`, `high` or `critical`: how hard the work is, combined with the impact of a mistake and the chance that something goes wrong given the size of the context; it tells whether a more senior person or more reviewers are needed (see [phase-3-analyse.md](phase-3-analyse.md#evaluate-the-complexity)). A listed-only action gets a draft from the script |

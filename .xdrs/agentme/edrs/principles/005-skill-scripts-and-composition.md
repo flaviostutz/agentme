@@ -128,4 +128,5 @@ A skill MUST move a template, sample source file or reference block out of `SKIL
 - [agentme-edr-303](../platform/303-common-targets.md) and [agentme-edr-304](../platform/304-tool-execution-and-scripting.md) - Makefile targets and tool execution
 - [_core-adr-policy-025](../../../_core/adrs/principles/025-skill-dependencies.md) - skill dependency declarations
 - [_core-adr-policy-003](../../../_core/adrs/principles/003-skill-standards.md) - skill standards
+- [agentme-edr-022](022-skill-security-and-quality-standard.md) - exact dependency pins and scanned security rules for skills
 - [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md) - skill runtime standards
