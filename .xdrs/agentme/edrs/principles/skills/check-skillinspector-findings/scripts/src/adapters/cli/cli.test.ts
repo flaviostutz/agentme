@@ -56,6 +56,65 @@ describe('run', () => {
     ]);
   });
 
+  it('renders an earlier run again with contextual fixes and does not scan again (acceptance)', async () => {
+    const root = await workspace(['demo']);
+    const fixesFile = path.join(root, 'fixes.json');
+    const key = 'demo:SC2:scripts/run.sh:2';
+    const ports = fakePorts(
+      { demo: await fixture('scan-active.json') },
+      {
+        [fixesFile]: JSON.stringify({
+          [key]: 'Replace the curl pipe in run.sh with a pinned copy.',
+        }),
+      },
+    );
+    await run(['skills/demo', '--run-name', 'r1'], capture().io, root, NOW, ports);
+    const { io, out, err } = capture();
+    const code = await run(
+      ['skills/demo', '--run-name', 'r1', '--fixes', 'fixes.json', '--fail-on-findings'],
+      io,
+      root,
+      NOW,
+      ports,
+    );
+    const runDir = path.join(root, '.tmp', 'check-skillinspector-findings', 'r1');
+    expect(ports.requests).toHaveLength(1);
+    expect(code).toBe(1);
+    expect(err.join('')).toContain('gate: demo: 0 critical and 2 high findings');
+    expect(out.join('')).toContain('| Replace the curl pipe in run.sh with a pinned copy. |');
+    expect(await fs.readFile(path.join(runDir, 'chat.md'), 'utf8')).toContain('a pinned copy.');
+    expect(await fs.readFile(path.join(runDir, 'findings.json'), 'utf8')).toContain(
+      'a pinned copy.',
+    );
+  });
+
+  it.each([
+    [['skills/demo', '--fixes', 'fixes.json'], '--fixes needs --run-name', '{}'],
+    [
+      ['skills/demo', '--run-name', 'none', '--fixes', 'fixes.json'],
+      'folder of an earlier run',
+      '{}',
+    ],
+    [
+      ['skills/demo', '--run-name', 'r1', '--fixes', 'missing.json'],
+      'missing.json was not found',
+      '{}',
+    ],
+    [
+      ['skills/demo', '--run-name', 'r1', '--fixes', 'fixes.json'],
+      'Halt: fixes file is not valid JSON',
+      'nope',
+    ],
+  ])('rejects the fixes call %j (adversarial/invalid)', async (argv, message, fixesText) => {
+    const root = await workspace(['demo']);
+    const answers = { demo: await fixture('scan-active.json') };
+    const first = fakePorts(answers, { [path.join(root, 'fixes.json')]: fixesText });
+    await run(['skills/demo', '--run-name', 'r1'], capture().io, root, NOW, first);
+    const { io, err } = capture();
+    expect(await run(argv, io, root, NOW, first)).toBe(2);
+    expect(err.join('')).toContain(message);
+  });
+
   it('continues past a failed skill in a root scan and exits 1 (integration)', async () => {
     const root = await workspace(['good', 'bad']);
     const { io, out } = capture();

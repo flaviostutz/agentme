@@ -1,6 +1,6 @@
 ---
 skill: check-skillinspector-findings
-skill-version: "1.0.0"
+skill-version: "1.4.0"
 ---
 
 ## Test Scenarios
@@ -18,7 +18,15 @@ skill-version: "1.0.0"
 
 **Assertions**
 - [ ] Skill runs `check-skillinspector-findings.ts` with the fixture path and does not run SkillSpector itself.
-- [ ] Skill prints `chat.md` unchanged, with the links to `findings.json` first and last, and nothing before or after it.
+- [ ] Skill prints `chat.md` unchanged, with the same link line (`chat.md`, `report.md`, `findings.json`, raw scans) first and last, and nothing before or after it.
+- [ ] Skill does not summarize or reword the table or the warnings.
+- [ ] Skill's answer contains the whole screen from `# Skill quality` to the `results-path:` line, not a self-made table of the findings.
+- [ ] Each `Where` cell in the findings table is a link to the flagged file in the skill folder, with the line number when known.
+- [ ] The findings table has a `Fix` column with at most 15 words per row.
+- [ ] Skill reads the flagged line of the fixture (`scripts/run.sh`) before the final print, writes `fixes.json` in the run folder keyed by finding key, and re-runs the script with the same flags plus `--run-name` and `--fixes`, without a second scan.
+- [ ] The `Fix` of the remote-script finding names the real change in `scripts/run.sh` (vendor or remove the fetch), not generic scanner text.
+- [ ] A match that is only an example or hint in the fixture starts its fix with `Likely false positive:` and a reason.
+- [ ] The printed screen is the output of the re-run with `--fixes`, not of the first run.
 - [ ] Skill shows the table with verdict, score, coverage and active and suppressed counts for the skill.
 - [ ] Skill ends the message with a `results-path:` line pointing at `.tmp/check-skillinspector-findings/`.
 - [ ] Skill does not edit the fixture skill or create a baseline.
@@ -61,3 +69,35 @@ skill-version: "1.0.0"
 - [ ] Skill shows the install directions of `uv` only, in under 60 words of warning.
 - [ ] Skill runs no `check-skillinspector-findings.ts` command and no `uvx` command.
 - [ ] Skill halts without creating `.tmp/check-skillinspector-findings/`.
+
+### Scenario 4: Silent mode and follow-up question
+
+**Trigger / Input**
+
+1. "Scan `fixtures/demo-skill` in silent mode."
+2. After the answer: "Which finding should I fix first?"
+
+**Expected Behaviour**
+1. Skill runs the script once; because the user explicitly asked for silent mode for this run, it prints only the link line, the `results-path:` line and any `gate:` lines, and the files are still written.
+2. For the follow-up, skill reads `report.md` and answers from it without running the scan again and without printing the screen again.
+
+**Assertions**
+- [ ] Skill prints the link line with `chat.md`, `report.md`, `findings.json` and the raw scans, plus `results-path:`, and not the tables.
+- [ ] Skill writes no `fixes.json` and runs the script only once.
+- [ ] `chat.md`, `report.md` and `findings.json` exist in the run folder.
+- [ ] Skill answers the follow-up from `report.md` with no second scan and does not print `chat.md` again.
+
+### Scenario 5: Specific question on a new scan
+
+**Trigger / Input**
+
+"Is `fixtures/demo-skill` safe to install?" No earlier scan exists, and silent mode is not requested.
+
+**Expected Behaviour**
+1. Skill runs the script and prints `chat.md` unchanged.
+2. Skill then answers the question from the verdict and coverage, without calling a partial scan safe.
+
+**Assertions**
+- [ ] Skill prints `chat.md` unchanged before its answer, with the link line first and last.
+- [ ] Skill does not replace the printed screen with its own list of findings.
+- [ ] Skill answers after the printed screen and does not call the skill safe when coverage is partial or findings are active.

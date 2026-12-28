@@ -29,6 +29,7 @@ npx -y tsx@4.23.15 src/adapters/cli/check-skillinspector-findings.ts ../../some-
 | `--fail-on-findings` | Exit 1 when a skill has an active high or critical finding |
 | `--fail-on-incomplete` | Exit 1 when the coverage of a scan is partial |
 | `--min-coverage <0-100>` | Exit 1 when the coverage of a scan is below this percentage |
+| `--fixes <file>` | With `--run-name`: render the earlier run again, without scanning, using the fixes in this JSON file `{"<finding key>": "<fix of up to 15 words>"}`; invalid fixes exit 2 |
 | `--osv-db <path>` | Offline OSV database (sets `SKILLSPECTOR_OSV_DB_PATH`) instead of osv.dev lookups |
 
 A skill baseline is the file `.skillspector-baseline.yaml` in the skill folder. Matching is by rule and file; every entry needs a specific reason of at least 20 characters.

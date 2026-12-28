@@ -19,3 +19,6 @@ export const EXCLUDED_NAMES: readonly string[] = [
 ];
 
 export const OSV_DB_ENV = 'SKILLSPECTOR_OSV_DB_PATH';
+
+// Longest `Fix` text shown in chat.md and report.md, for the scanner advice and the contextual fixes.
+export const FIX_MAX_WORDS = 15;

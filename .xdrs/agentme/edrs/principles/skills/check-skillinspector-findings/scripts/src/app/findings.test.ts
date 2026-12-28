@@ -1,6 +1,6 @@
 import { validateStandardFile } from '../shared/skill-commons';
 
-import { buildFindings, osvMode, verdictOf } from './findings';
+import { buildFindings, osvMode, shortFix, verdictOf } from './findings';
 import { gateReasons } from './gate';
 import { renderChat, renderReport } from './report';
 import { parseScan } from './scan-result';
@@ -8,7 +8,14 @@ import { type SkillOutcome, scanSkill } from './scan-skill';
 import { fakePorts, fixture } from './testkit_mock';
 
 const NOW = new Date('2026-12-28T10:00:00Z');
-const links = { findings: '/run/findings.json', report: '/run/report.md', runDir: '/run' };
+const links = {
+  chat: '/run/chat.md',
+  findings: '/run/findings.json',
+  report: '/run/report.md',
+  runDir: '/run',
+};
+const LINK_LINE =
+  '[chat.md](/run/chat.md) · [report.md](/run/report.md) · [findings.json](/run/findings.json) · [raw SkillSpector JSON](/run)';
 
 const outcomeOf = async (name: string, raw: string, baseline?: string): Promise<SkillOutcome> =>
   scanSkill(
@@ -133,10 +140,80 @@ describe('renderChat and renderReport', () => {
     const chat = renderChat([outcome], file, links);
     const lines = chat.trimEnd().split('\n');
     expect(lines[0]).toBe('# Skill quality: 1 skill scanned');
-    expect(lines[2]).toContain('[findings.json](/run/findings.json)');
-    expect(lines.at(-1)).toContain('[findings.json](/run/findings.json)');
+    expect(lines[2]).toBe(LINK_LINE);
+    expect(lines.at(-1)).toBe(LINK_LINE);
     expect(chat).toContain('| demo | DO_NOT_INSTALL | 59 | 100% | 0/2/1/0 | 0/0/0/0 |');
     expect(chat).toContain('OSV lookups: network lookups to osv.dev');
+    expect(chat).toContain('**Warnings**\n- OSV lookups: network lookups to osv.dev.');
+  });
+
+  it('links Where to the file and line in the skill folder in chat.md and report.md (acceptance)', async () => {
+    const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const link = '[demo/scripts/run.sh:2](/skills/demo/scripts/run.sh:2)';
+    expect(renderChat([outcome], file, links)).toContain(`| ${link} |`);
+    expect(renderReport([outcome], file)).toContain(`- Where: ${link}`);
+  });
+
+  it('wraps a Where target with spaces and links a failed scan to the skill folder (edge case)', async () => {
+    const spaced = await scanSkill(
+      fakePorts({ demo: await fixture('scan-active.json') }),
+      { name: 'demo', dir: '/my skills/demo' },
+      { runDir: '/run' },
+    );
+    const failed = await scanSkill(
+      fakePorts({}),
+      { name: 'bad', dir: '/skills/bad' },
+      { runDir: '/run' },
+    );
+    const chat = renderChat(
+      [spaced, failed],
+      buildFindings([spaced, failed], { runId: 'r', now: NOW }),
+      links,
+    );
+    expect(chat).toContain('(</my skills/demo/scripts/run.sh:2>)');
+    expect(chat).toContain('[bad](/skills/bad)');
+  });
+
+  it('uses the contextual fix of a finding key and warns about unknown keys (acceptance)', async () => {
+    const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
+    const fixes = {
+      'demo:SC2:scripts/run.sh:2': 'Replace the curl pipe in run.sh with a pinned local copy.',
+      'demo:NOPE:x:1': 'Ignored.',
+    };
+    const file = buildFindings([outcome], { runId: 'r', now: NOW, fixes });
+    expect(file.records[0]?.['remediation']).toBe(fixes['demo:SC2:scripts/run.sh:2']);
+    expect(file.records[1]?.['remediation']).toMatch(/^Limit tool chaining/);
+    expect(file.warnings.join(' ')).toContain('no finding has the key demo:NOPE:x:1');
+    const chat = renderChat([outcome], file, links);
+    expect(chat).toContain('| Replace the curl pipe in run.sh with a pinned local copy. |');
+    expect(chat).toContain('fixes: no finding has the key');
+    expect(renderReport([outcome], file)).toContain(
+      '- Fix: Replace the curl pipe in run.sh with a pinned local copy.',
+    );
+  });
+
+  it('shows a Fix column capped at 15 words in chat.md, report.md and findings.json (acceptance)', async () => {
+    const base = JSON.parse(await fixture('scan-active.json')) as {
+      issues: Record<string, unknown>[];
+    };
+    base.issues[0] = {
+      ...base.issues[0],
+      remediation:
+        'Remove the remote fetch and vendor the script into the skill folder so that nothing is downloaded at run time. Then retest.',
+    };
+    base.issues[1] = { ...base.issues[1], remediation: 'Avoid sudo. Prefer least privilege.' };
+    const outcome = await outcomeOf('demo', JSON.stringify(base));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const chat = renderChat([outcome], file, links);
+    const cut =
+      'Remove the remote fetch and vendor the script into the skill folder so that nothing…';
+    expect(chat).toContain('| Severity | Finding | Where | Fix |');
+    expect(chat).toContain(`${cut} |`);
+    expect(chat).toContain('| Avoid sudo. |');
+    expect(renderReport([outcome], file)).toContain(`- Fix: ${cut}`);
+    expect(file.records.map((record) => record['remediation'])).toContain(cut);
+    expect(shortFix('')).toBe('');
   });
 
   it('caps the rows and points to report.md (stress)', async () => {
@@ -203,12 +280,13 @@ describe('renderChat and renderReport', () => {
     expect(chat).toContain('| demo | DO_NOT_INSTALL |');
   });
 
-  it('has no findings and no caution section for a clean skill (happy flow)', async () => {
+  it('has no findings and still links report.md for a clean skill (happy flow)', async () => {
     const report = JSON.parse(await fixture('scan-active.json')) as Record<string, unknown>;
     report['issues'] = [];
     const outcome = await outcomeOf('clean', JSON.stringify(report));
     const chat = renderChat([outcome], buildFindings([outcome], { runId: 'r', now: NOW }), links);
     expect(chat).toContain('No active findings.');
-    expect(chat).not.toContain('**Warnings**');
+    expect(chat).not.toContain('more in report.md');
+    expect(chat.split(LINK_LINE)).toHaveLength(3);
   });
 });

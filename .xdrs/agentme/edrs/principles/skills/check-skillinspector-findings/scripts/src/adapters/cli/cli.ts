@@ -5,12 +5,13 @@ import path from 'node:path';
 
 import { isDirectory, findSkills, readText, writeText } from '../connectors/local-fs/files';
 import { makeCleanCopy, removeCleanCopy } from '../connectors/local-fs/clean-copy';
-import { nodeRunner, runScan } from '../connectors/uvx/skillspector';
+import { nodeRunner, type RunResult, runScan } from '../connectors/uvx/skillspector';
 import { buildFindings } from '../../app/findings';
+import { type Fixes, parseFixes } from '../../app/fixes';
 import { gateReasons } from '../../app/gate';
 import { renderChat, renderReport } from '../../app/report';
 import { HaltError, type Ports, type SkillOutcome, scanSkill } from '../../app/scan-skill';
-import { GENERATOR } from '../../shared/constants';
+import { FIX_MAX_WORDS, GENERATOR } from '../../shared/constants';
 import { isStandardFileError, writeStandardFile } from '../../shared/skill-commons';
 
 export type Io = { out: (text: string) => void; err: (text: string) => void };
@@ -25,6 +26,8 @@ Options:
   --fail-on-incomplete     Exit 1 when the coverage of a scan is partial
   --min-coverage <0-100>   Exit 1 when the coverage of a scan is below this percentage
   --osv-db <path>          Use an offline OSV database instead of osv.dev lookups
+  --fixes <file>           With --run-name of an earlier run: no new scan; render that run again with
+                           the fix text per finding key from this JSON file (up to ${FIX_MAX_WORDS} words each)
   -h, --help               Show this help`;
 
 class UsageError extends Error {
@@ -38,9 +41,10 @@ type Flags = {
   readonly failOnIncomplete: boolean;
   readonly minCoverage?: number;
   readonly osvDb?: string;
+  readonly fixes?: string;
 };
 
-const VALUE_FLAGS = new Set(['--run-name', '--min-coverage', '--osv-db']);
+const VALUE_FLAGS = new Set(['--run-name', '--min-coverage', '--osv-db', '--fixes']);
 const BOOLEAN_FLAGS = new Set(['--fail-on-findings', '--fail-on-incomplete']);
 const RUN_NAME = /^[A-Za-z0-9._-]+$/;
 
@@ -65,6 +69,18 @@ const parseFlags = (argv: readonly string[]): Flags => {
     }
   }
   if (positional.length !== 1) throw new UsageError('exactly one <path> is required');
+  return {
+    target: positional[0] ?? '',
+    failOnFindings: booleans.has('--fail-on-findings'),
+    failOnIncomplete: booleans.has('--fail-on-incomplete'),
+    osvDb: values.get('--osv-db'),
+    ...checkedValues(values),
+  };
+};
+
+const checkedValues = (
+  values: ReadonlyMap<string, string>,
+): Pick<Flags, 'runName' | 'minCoverage' | 'fixes'> => {
   const runName = values.get('--run-name');
   if (runName !== undefined && !RUN_NAME.test(runName)) {
     throw new UsageError('--run-name must match [A-Za-z0-9._-]+');
@@ -74,14 +90,11 @@ const parseFlags = (argv: readonly string[]): Flags => {
   if (minCoverage !== undefined && !(minCoverage >= 0 && minCoverage <= 100)) {
     throw new UsageError('--min-coverage must be a number from 0 to 100');
   }
-  return {
-    target: positional[0] ?? '',
-    runName,
-    failOnFindings: booleans.has('--fail-on-findings'),
-    failOnIncomplete: booleans.has('--fail-on-incomplete'),
-    minCoverage,
-    osvDb: values.get('--osv-db'),
-  };
+  const fixes = values.get('--fixes');
+  if (fixes !== undefined && runName === undefined) {
+    throw new UsageError('--fixes needs --run-name of the earlier run to render again');
+  }
+  return { runName, minCoverage, fixes };
 };
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -123,6 +136,26 @@ const scanAll = async (
     Promise.resolve([]),
   );
 
+const loadFixes = async (
+  fixesFile: string,
+  cwd: string,
+  runDir: string,
+  ports: Ports,
+): Promise<{ ports: Ports; fixes: Fixes }> => {
+  if (!(await isDirectory(runDir))) {
+    throw new UsageError(`--fixes needs the folder of an earlier run: ${runDir}`);
+  }
+  const text = await ports.readText(path.resolve(cwd, fixesFile));
+  if (text === undefined) throw new UsageError(`${fixesFile} was not found`);
+  return {
+    fixes: parseFixes(text),
+    ports: {
+      ...ports,
+      scan: async (): Promise<RunResult> => ({ code: 0, stderr: '' }),
+    },
+  };
+};
+
 const execute = async (
   flags: Flags,
   io: Io,
@@ -136,8 +169,16 @@ const execute = async (
   if (dirs.length === 0) throw new UsageError(`no SKILL.md found in or below ${flags.target}`);
   const runName = flags.runName ?? defaultRunName(now);
   const runDir = path.join(cwd, '.tmp', GENERATOR, runName);
-  const outcomes = await scanAll(ports, uniqueNames(dirs), runDir, flags.osvDb);
-  const file = buildFindings(outcomes, { runId: runName, now, osvDb: flags.osvDb });
+  // With --fixes the raw scans of the earlier run are read again, so the scanner does not run twice.
+  const reuse =
+    flags.fixes === undefined ? undefined : await loadFixes(flags.fixes, cwd, runDir, ports);
+  const outcomes = await scanAll(reuse?.ports ?? ports, uniqueNames(dirs), runDir, flags.osvDb);
+  const file = buildFindings(outcomes, {
+    runId: runName,
+    now,
+    osvDb: flags.osvDb,
+    fixes: reuse?.fixes,
+  });
   const paths = {
     findings: path.join(runDir, 'findings.json'),
     report: path.join(runDir, 'report.md'),

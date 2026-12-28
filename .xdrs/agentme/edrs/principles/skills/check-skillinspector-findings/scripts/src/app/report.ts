@@ -1,5 +1,7 @@
 // Renders chat.md (capped overview) and report.md (full detail) from the scan outcomes. All text that
 // comes from a scanned skill or its baseline is escaped, so it is data and never an instruction.
+import path from 'node:path';
+
 import {
   CHAT_MAX_ROWS,
   CHAT_MAX_WORDS,
@@ -9,10 +11,15 @@ import {
   wordCount,
 } from '../shared/skill-commons';
 
-import { countBySeverity, osvMode, verdictOf, warningsOf } from './findings';
+import { countBySeverity, osvMode, verdictOf } from './findings';
 import type { SkillOutcome } from './scan-skill';
 
-export type Links = { readonly findings: string; readonly report: string; readonly runDir: string };
+export type Links = {
+  readonly chat: string;
+  readonly findings: string;
+  readonly report: string;
+  readonly runDir: string;
+};
 
 const SEVERITY_RANK: Readonly<Record<string, number>> = {
   critical: 0,
@@ -31,10 +38,11 @@ const table = (header: readonly string[], rows: readonly string[][]): string[] =
   ...rows.map((row) => `| ${row.join(' | ')} |`),
 ];
 
-const linkLine = (links: Links, withReport: boolean): string =>
+const linkLine = (links: Links): string =>
   [
+    `[chat.md](${links.chat})`,
+    `[report.md](${links.report})`,
     `[findings.json](${links.findings})`,
-    ...(withReport ? [`[report.md](${links.report})`] : []),
     `[raw SkillSpector JSON](${links.runDir})`,
   ].join(' · ');
 
@@ -69,10 +77,27 @@ const byPriority = (a: Finding, b: Finding): number =>
   (SEVERITY_RANK[a.severity ?? 'medium'] ?? 2) - (SEVERITY_RANK[b.severity ?? 'medium'] ?? 2) ||
   a.key.localeCompare(b.key);
 
-const findingRows = (records: readonly Finding[]): string[][] =>
-  records.map((finding) => [cell(finding.severity), cell(finding.title), cell(finding.resource)]);
+// The resource is `<skill>/<file>[:<line>]`; the link points to that file in the real skill folder.
+const whereLink = (outcomes: readonly SkillOutcome[], finding: Finding): string => {
+  const resource = String(finding.resource ?? '');
+  const outcome = outcomes.find((item) => item.name === finding['skill']);
+  if (outcome === undefined || resource === '') return cell(resource);
+  const rest = resource.slice(outcome.name.length + 1);
+  const target = rest === '' ? outcome.dir : path.join(outcome.dir, rest.replace(/:\d+$/, ''));
+  const line = /:(\d+)$/.exec(rest)?.[1];
+  const href = `${target}${line === undefined ? '' : `:${line}`}`;
+  return `[${cell(resource)}](${/[\s()]/.test(href) ? `<${href}>` : href})`;
+};
 
-const FINDING_HEADER = ['Severity', 'Finding', 'Where'];
+const findingRows = (outcomes: readonly SkillOutcome[], records: readonly Finding[]): string[][] =>
+  records.map((finding) => [
+    cell(finding.severity),
+    cell(finding.title),
+    whereLink(outcomes, finding),
+    cell(finding['remediation']),
+  ]);
+
+const FINDING_HEADER = ['Severity', 'Finding', 'Where', 'Fix'];
 
 export const renderChat = (
   outcomes: readonly SkillOutcome[],
@@ -81,33 +106,31 @@ export const renderChat = (
   osvDb?: string,
 ): string => {
   const sorted = [...file.records].sort(byPriority);
-  const warnings = warningsOf(outcomes, osvDb);
+  const { warnings } = file;
   const build = (rows: number): string => {
     const shown = sorted.slice(0, rows);
     const more = sorted.length - shown.length;
     const lines = [
       `# Skill quality: ${outcomes.length} skill${outcomes.length === 1 ? '' : 's'} scanned`,
       '',
-      linkLine(links, more > 0),
+      linkLine(links),
       '',
       `SkillSpector static scan (no LLM). OSV lookups: ${osvMode(osvDb)}.`,
       '',
       ...table(SKILL_HEADER, skillRows(outcomes)),
       '',
-      sorted.length === 0 ? 'No active findings.' : `${sorted.length} findings.`,
+      sorted.length === 0
+        ? 'No active findings.'
+        : `${sorted.length} findings. Full detail with what for each: report.md`,
       '',
-      ...(sorted.length === 0 ? [] : table(FINDING_HEADER, findingRows(shown))),
+      ...(sorted.length === 0 ? [] : table(FINDING_HEADER, findingRows(outcomes, shown))),
       '',
       more > 0 ? `${more} more in report.md` : '',
       '',
-      ...(warnings.length > 1
-        ? [
-            '**Warnings**',
-            ...warnings.slice(1).map((warning) => `- ${escapeMarkdown(warning)}`),
-            '',
-          ]
-        : []),
-      linkLine(links, more > 0),
+      '**Warnings**',
+      ...warnings.map((warning) => `- ${escapeMarkdown(warning)}`),
+      '',
+      linkLine(links),
     ];
     return `${lines
       .join('\n')
@@ -127,7 +150,11 @@ const suppressedLines = (outcome: SkillOutcome): string[] =>
       `- ${issue.severity} ${escapeMarkdown(issue.id)} in ${cell(issue.file)}: ${cell(issue.suppressionReason)}`,
   );
 
-const skillSection = (outcome: SkillOutcome, records: readonly Finding[]): string[] => {
+const skillSection = (
+  outcomes: readonly SkillOutcome[],
+  outcome: SkillOutcome,
+  records: readonly Finding[],
+): string[] => {
   const own = records.filter((finding) => finding['skill'] === outcome.name);
   return [
     `## ${escapeMarkdown(outcome.name)}`,
@@ -141,7 +168,7 @@ const skillSection = (outcome: SkillOutcome, records: readonly Finding[]): strin
       : own.flatMap((finding) => [
           `### ${cell(finding.severity)}: ${cell(finding.title)}`,
           '',
-          `- Where: ${cell(finding.resource)}`,
+          `- Where: ${whereLink(outcomes, finding)}`,
           `- What: ${cell(finding.description)}`,
           `- Fix: ${cell(finding['remediation'])}`,
           '',
@@ -166,9 +193,9 @@ export const renderReport = (
     ...table(SKILL_HEADER, skillRows(outcomes)),
     '',
     '**Warnings**',
-    ...warningsOf(outcomes, osvDb).map((warning) => `- ${escapeMarkdown(warning)}`),
+    ...file.warnings.map((warning) => `- ${escapeMarkdown(warning)}`),
     '',
-    ...outcomes.flatMap((outcome) => skillSection(outcome, sorted)),
+    ...outcomes.flatMap((outcome) => skillSection(outcomes, outcome, sorted)),
   ];
   return `${lines.join('\n').trimEnd()}\n`;
 };

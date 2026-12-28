@@ -1,6 +1,6 @@
 // Maps the outcomes of the scans to the standard findings file (agentme-edr-policy-021).
 import { type FindingsFile, buildStandardFile } from '../shared/skill-commons';
-import { GENERATOR, SKILLSPECTOR_VERSION } from '../shared/constants';
+import { FIX_MAX_WORDS, GENERATOR, SKILLSPECTOR_VERSION } from '../shared/constants';
 
 import type { Hygiene } from './baseline';
 import type { SkillOutcome } from './scan-skill';
@@ -10,6 +10,8 @@ export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 
 export type RunContext = {
   readonly runId: string;
+  // Fix text per finding key, written from the context of the skill; it replaces the scanner advice.
+  readonly fixes?: Readonly<Record<string, string>>;
   readonly now: Date;
   readonly osvDb?: string;
 };
@@ -54,6 +56,15 @@ type Draft = {
   readonly remediation: string;
 };
 
+// First sentence of the scanner advice, cut at FIX_MAX_WORDS words so that it fits a table cell.
+export const shortFix = (text: string): string => {
+  const sentence = text.trim().split(/(?<=[.!?])\s/)[0] ?? '';
+  const words = sentence.split(/\s+/).filter((word) => word !== '');
+  return words.length <= FIX_MAX_WORDS
+    ? words.join(' ')
+    : `${words.slice(0, FIX_MAX_WORDS).join(' ')}…`;
+};
+
 const place = (skill: string, file: string, line: number | null): string =>
   `${skill}/${file === '' ? 'SKILL.md' : file}${line === null ? '' : `:${line}`}`;
 
@@ -66,7 +77,7 @@ const fromIssue = (skill: string, issue: ScanIssue): Draft => ({
   skill,
   resource: place(skill, issue.file, issue.line),
   description: issue.explanation.slice(0, 400),
-  remediation: issue.remediation.slice(0, 400),
+  remediation: shortFix(issue.remediation),
 });
 
 const HYGIENE_TITLES: Readonly<Record<Hygiene['kind'], string>> = {
@@ -84,7 +95,7 @@ const fromHygiene = (skill: string, item: Hygiene): Draft => ({
   skill,
   resource: place(skill, item.file, null),
   description: item.detail,
-  remediation: 'Write a specific reason in the baseline, or fix the finding and remove the entry.',
+  remediation: 'Give a specific baseline reason, or fix the finding.',
 });
 
 const fromFailure = (outcome: SkillOutcome, failure: string): Draft => ({
@@ -96,7 +107,7 @@ const fromFailure = (outcome: SkillOutcome, failure: string): Draft => ({
   skill: outcome.name,
   resource: outcome.name,
   description: failure,
-  remediation: 'Fix the cause and run the scan again; the skill was not checked.',
+  remediation: 'Fix the cause and rescan; the skill was not checked.',
 });
 
 const draftsOf = (outcome: SkillOutcome): Draft[] => {
@@ -136,8 +147,12 @@ const keyed = (drafts: readonly Draft[]): (Draft & { key: string })[] => {
 export const buildFindings = (
   outcomes: readonly SkillOutcome[],
   context: RunContext,
-): FindingsFile =>
-  buildStandardFile({
+): FindingsFile => {
+  const records = keyed(outcomes.flatMap((outcome) => draftsOf(outcome)));
+  const fixes = context.fixes ?? {};
+  const known = new Set(records.map((draft) => draft.key));
+  const unknown = Object.keys(fixes).filter((key) => !known.has(key));
+  return buildStandardFile({
     kind: 'findings',
     generator: GENERATOR,
     generatedAt: context.now.toISOString(),
@@ -156,8 +171,11 @@ export const buildFindings = (
       })),
     },
     required: ['key', 'title', 'type', 'severity', 'status', 'resource', 'description'],
-    warnings: warningsOf(outcomes, context.osvDb),
-    records: keyed(outcomes.flatMap((outcome) => draftsOf(outcome))).map((draft) => ({
+    warnings: [
+      ...warningsOf(outcomes, context.osvDb),
+      ...unknown.map((key) => `fixes: no finding has the key ${key}; the fix was ignored.`),
+    ],
+    records: records.map((draft) => ({
       key: draft.key,
       title: draft.title,
       type: draft.type,
@@ -167,7 +185,7 @@ export const buildFindings = (
       description: draft.description,
       rule: draft.rule,
       skill: draft.skill,
-      remediation: draft.remediation,
+      remediation: fixes[draft.key] ?? draft.remediation,
     })),
     fieldMeta: {
       rule: {
@@ -175,6 +193,10 @@ export const buildFindings = (
         sensitive: false,
       },
       skill: { meaning: 'Name of the scanned skill', sensitive: false },
-      remediation: { meaning: 'Scanner advice on how to fix the finding', sensitive: false },
+      remediation: {
+        meaning: `How to fix the finding in this skill, up to ${FIX_MAX_WORDS} words`,
+        sensitive: false,
+      },
     },
   });
+};
