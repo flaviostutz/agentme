@@ -1,0 +1,13 @@
+%% generated from the .rego files and pydantic models: do not edit
+flowchart LR
+  derived_approval_decision[derived.approval_decision] -->|order.expire_unapproved_order| goal_order_expired[goal.order_expired]
+  derived_approval_decision[derived.approval_decision] -->|order.reject_on_refusal| goal_order_rejected[goal.order_rejected]
+  derived_payment_result[derived.payment_result] -->|order.complete_delivered_order| goal_order_completed[goal.order_completed]
+  derived_payment_result[derived.payment_result] -->|order.expire_unpaid_order| goal_order_expired[goal.order_expired]
+  input_delivery[input.delivery] -->|order.complete_delivered_order| goal_order_completed[goal.order_completed]
+  input_order[input.order] -->|order.cancel_on_request| goal_order_cancelled[goal.order_cancelled]
+  input_order[input.order] -->|order.complete_delivered_order| goal_order_completed[goal.order_completed]
+  input_order[input.order] -->|order.reject_on_refusal| goal_order_rejected[goal.order_rejected]
+  input_order[input.order] -->|order.start_payment_deadline| timer_payment_deadline[timer.payment_deadline]
+  timer_payment_deadline[timer.payment_deadline] -->|order.expire_unapproved_order| goal_order_expired[goal.order_expired]
+  timer_payment_deadline[timer.payment_deadline] -->|order.expire_unpaid_order| goal_order_expired[goal.order_expired]

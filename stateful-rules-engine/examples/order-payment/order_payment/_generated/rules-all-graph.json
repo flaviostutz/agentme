@@ -1,0 +1,787 @@
+{
+ "generated": "generated from the .rego files and pydantic models: do not edit",
+ "facts": {
+  "derived.approval_decision": {
+   "aggregate": "approval",
+   "description": "For orders that need a person, whether the decision is pending or taken.",
+   "written_by": [
+    "approval.report_decision",
+    "approval.report_pending_decision"
+   ],
+   "read_by": [
+    "order.expire_unapproved_order",
+    "order.reject_on_refusal"
+   ],
+   "published": true,
+   "attributes": {
+    "decision": {
+     "type": "pending | approved | rejected",
+     "use": "Conclusion other aggregates read instead of the approval task.",
+     "business": "Shows whether a sale waits on a person or is refused.",
+     "customer": "Why their order has not moved yet."
+    }
+   }
+  },
+  "derived.payment_clearance": {
+   "aggregate": "approval",
+   "description": "Orders that may be charged, either small enough or approved by a person.",
+   "written_by": [
+    "approval.clear_approved_order",
+    "approval.clear_small_order"
+   ],
+   "read_by": [
+    "payment.charge_cleared_order"
+   ],
+   "published": true,
+   "attributes": {
+    "amount_minor": {
+     "type": "integer",
+     "use": "Exact amount that may be charged, in minor units.",
+     "business": "Nothing above what was checked may be collected.",
+     "customer": "They are charged only what was cleared."
+    }
+   }
+  },
+  "derived.payment_result": {
+   "aggregate": "payment",
+   "description": "For each order being charged, whether the money is still awaited or received.",
+   "written_by": [
+    "payment.report_paid_order",
+    "payment.report_pending_payment"
+   ],
+   "read_by": [
+    "order.complete_delivered_order",
+    "order.expire_unpaid_order"
+   ],
+   "published": true,
+   "attributes": {
+    "status": {
+     "type": "pending | paid",
+     "use": "Conclusion other aggregates read instead of the payment task.",
+     "business": "Shows whether revenue is collected or still awaited.",
+     "customer": "Whether the shop has their money."
+    }
+   }
+  },
+  "goal.order_cancelled": {
+   "aggregate": "order",
+   "description": "The customer cancelled, so any charge is undone.",
+   "written_by": [
+    "order.cancel_on_request"
+   ],
+   "read_by": [],
+   "priority": 10,
+   "published": false,
+   "attributes": {}
+  },
+  "goal.order_completed": {
+   "aggregate": "order",
+   "description": "The order was delivered and paid, so the payment stays.",
+   "written_by": [
+    "order.complete_delivered_order"
+   ],
+   "read_by": [],
+   "priority": 30,
+   "published": false,
+   "attributes": {
+    "free_postage": {
+     "type": "boolean",
+     "use": "Whether the order was large enough to ship without postage.",
+     "business": "A promotion cost that finance follows.",
+     "customer": "They pay nothing for shipping."
+    }
+   }
+  },
+  "goal.order_expired": {
+   "aggregate": "order",
+   "description": "The order was not approved or paid in time.",
+   "written_by": [
+    "order.expire_unapproved_order",
+    "order.expire_unpaid_order"
+   ],
+   "read_by": [],
+   "priority": 40,
+   "published": false,
+   "attributes": {}
+  },
+  "goal.order_rejected": {
+   "aggregate": "order",
+   "description": "A person refused the order, so nothing is charged.",
+   "written_by": [
+    "order.reject_on_refusal"
+   ],
+   "read_by": [],
+   "priority": 20,
+   "published": false,
+   "attributes": {}
+  },
+  "input.delivery": {
+   "aggregate": "order",
+   "description": "Proof from logistics that the goods of an order arrived.",
+   "written_by": [],
+   "read_by": [
+    "order.complete_delivered_order"
+   ],
+   "published": false,
+   "attributes": {
+    "order_id": {
+     "type": "string",
+     "use": "Order that was delivered, matched against the order to complete it.",
+     "business": "Evidence that the revenue is earned.",
+     "customer": "Confirms they received the goods."
+    }
+   }
+  },
+  "input.order": {
+   "aggregate": "order",
+   "description": "The customer's order as the shop knows it, with amount and status.",
+   "written_by": [],
+   "read_by": [
+    "approval.clear_approved_order",
+    "approval.clear_small_order",
+    "approval.request_large_order",
+    "order.cancel_on_request",
+    "order.complete_delivered_order",
+    "order.reject_on_refusal",
+    "order.start_payment_deadline"
+   ],
+   "published": true,
+   "attributes": {
+    "order_id": {
+     "type": "string",
+     "use": "Shop identifier of the order, used as the item id everywhere.",
+     "business": "Ties charges, approvals and deliveries to one sale.",
+     "customer": "The number they quote to support."
+    },
+    "amount_minor": {
+     "type": "integer",
+     "use": "Total to collect, in minor units; other aggregates decide on it.",
+     "business": "Revenue at stake, and what decides if a person approves.",
+     "customer": "The price they agreed to pay."
+    },
+    "status": {
+     "type": "open | cancelled",
+     "use": "Whether the order is still wanted; only open orders are approved or charged.",
+     "business": "A cancelled order must not earn or keep money.",
+     "customer": "Their way to stop the purchase."
+    }
+   }
+  },
+  "issue.approval": {
+   "aggregate": "approval",
+   "description": "Problems of task.approval that need attention.",
+   "written_by": [
+    "engine"
+   ],
+   "read_by": [],
+   "published": false,
+   "attributes": {}
+  },
+  "issue.payment": {
+   "aggregate": "payment",
+   "description": "Problems of task.payment that need attention.",
+   "written_by": [
+    "engine"
+   ],
+   "read_by": [],
+   "published": false,
+   "attributes": {}
+  },
+  "lifecycle.approval": {
+   "aggregate": "approval",
+   "description": "Retired instances of task.approval that are still being undone.",
+   "written_by": [
+    "engine"
+   ],
+   "read_by": [],
+   "published": false,
+   "attributes": {}
+  },
+  "lifecycle.payment": {
+   "aggregate": "payment",
+   "description": "Retired instances of task.payment that are still being undone.",
+   "written_by": [
+    "engine"
+   ],
+   "read_by": [],
+   "published": false,
+   "attributes": {}
+  },
+  "reply.approval": {
+   "aggregate": "approval",
+   "description": "Answers of task.approval, present once its effect happened.",
+   "written_by": [
+    "engine"
+   ],
+   "read_by": [
+    "approval.clear_approved_order",
+    "approval.report_decision"
+   ],
+   "published": false,
+   "attributes": {
+    "decision": {
+     "type": "approved | rejected",
+     "use": "The verdict; only approved releases the charge.",
+     "business": "The manual fraud and error control.",
+     "customer": "Whether their large order goes ahead."
+    },
+    "approver": {
+     "type": "string",
+     "use": "Identifier of the person who decided, never their name.",
+     "business": "Accountability for audit and disputes.",
+     "customer": "none"
+    }
+   }
+  },
+  "reply.payment": {
+   "aggregate": "payment",
+   "description": "Answers of task.payment, present once its effect happened.",
+   "written_by": [
+    "engine"
+   ],
+   "read_by": [
+    "payment.report_paid_order"
+   ],
+   "published": false,
+   "attributes": {
+    "payment_id": {
+     "type": "string",
+     "use": "Provider's identifier of the charge, needed to refund it.",
+     "business": "Proof of collection for finance and disputes.",
+     "customer": "The reference on their receipt."
+    }
+   }
+  },
+  "task.approval": {
+   "aggregate": "approval",
+   "description": "A person decides whether a large order may be charged.",
+   "written_by": [
+    "approval.request_large_order"
+   ],
+   "read_by": [
+    "approval.report_pending_decision"
+   ],
+   "published": false,
+   "attributes": {
+    "amount_minor": {
+     "type": "integer",
+     "use": "Amount shown to the approver, in minor units.",
+     "business": "The exposure the approver accepts.",
+     "customer": "The charge being checked on their order."
+    }
+   }
+  },
+  "task.payment": {
+   "aggregate": "payment",
+   "description": "The payment provider charges the customer for a cleared order.",
+   "written_by": [
+    "payment.charge_cleared_order"
+   ],
+   "read_by": [
+    "payment.report_pending_payment"
+   ],
+   "published": false,
+   "attributes": {
+    "amount_minor": {
+     "type": "integer",
+     "use": "Amount sent to the provider, taken from the clearance.",
+     "business": "The money the shop expects to receive.",
+     "customer": "What appears on their statement."
+    }
+   }
+  },
+  "timer.payment_deadline": {
+   "aggregate": "order",
+   "description": "Time an open order has left to be approved and paid.",
+   "written_by": [
+    "order.start_payment_deadline"
+   ],
+   "read_by": [
+    "order.expire_unapproved_order",
+    "order.expire_unpaid_order"
+   ],
+   "published": false,
+   "attributes": {}
+  }
+ },
+ "glossary": {
+  "approval": {
+   "amount": "A quantity of money the customer is asked to pay.",
+   "approval": "A person's check that an order is safe to charge.",
+   "approver": "The person allowed to approve or reject large orders.",
+   "clearance": "Permission to charge a given amount for one order.",
+   "decision": "The verdict on an approval, or that it is still awaited.",
+   "minor": "The smallest unit of the currency, such as a cent.",
+   "payment": "Money collected from the customer for one order."
+  },
+  "order": {
+   "amount": "A quantity of money the customer is asked to pay.",
+   "cancelled": "Ended because the customer no longer wants the goods.",
+   "completed": "Ended well, with goods delivered and money kept by the shop.",
+   "deadline": "The latest moment by which something has to happen.",
+   "delivery": "The handover of the goods of an order to the customer.",
+   "expired": "Ended because nobody approved or paid before the deadline.",
+   "free": "Given without a charge to the customer.",
+   "id": "A stable reference to one thing, never reused for another.",
+   "minor": "The smallest unit of the currency, such as a cent.",
+   "order": "A customer's wish to buy goods for a price, followed until it ends.",
+   "payment": "Money collected from the customer for one order.",
+   "postage": "The price of sending goods to the customer.",
+   "rejected": "Ended because a person refused to let it be charged.",
+   "status": "Where something currently stands, out of a closed list of values."
+  },
+  "payment": {
+   "amount": "A quantity of money the customer is asked to pay.",
+   "id": "A stable reference to one thing, never reused for another.",
+   "minor": "The smallest unit of the currency, such as a cent.",
+   "payment": "Money collected from the customer for one order.",
+   "result": "The outcome so far of collecting a payment.",
+   "status": "Where something currently stands, out of a closed list of values."
+  }
+ },
+ "rules": {
+  "approval.clear_approved_order": {
+   "file": "approval/rules/clearance.rego",
+   "writes": "derived.payment_clearance",
+   "reads": [
+    "input.order",
+    "reply.approval"
+   ],
+   "description": "A large open order is cleared for payment once a person approved it, keeping human control over big charges. A changed amount retires the old approval, so the clearance disappears until approved again.",
+   "when": "The order is open, above 500.00 and its approval says approved.",
+   "why": "Only an explicit yes may release a large charge; silence must not.",
+   "what": "The order may now be charged the approved amount.",
+   "risk": "A wrong approval charges the customer; a later cancellation refunds it.",
+   "policies": "none"
+  },
+  "approval.clear_small_order": {
+   "file": "approval/rules/clearance.rego",
+   "writes": "derived.payment_clearance",
+   "reads": [
+    "input.order"
+   ],
+   "description": "Small open orders are cleared for payment at once, so most customers pay without waiting. Clearance covers the current amount only and is the single fact payment needs from approval.",
+   "when": "The order is open and its amount is at most 500.00.",
+   "why": "Asking a person about small amounts costs more than it saves.",
+   "what": "The order may be charged without anyone looking at it.",
+   "risk": "Fraud below the limit is not reviewed, including splitting into small orders.",
+   "policies": "none"
+  },
+  "approval.report_decision": {
+   "file": "approval/rules/decisions.rego",
+   "writes": "derived.approval_decision",
+   "reads": [
+    "reply.approval"
+   ],
+   "description": "Once a person answered, this publishes the verdict, so the order aggregate can end a refused order without reading the approval reply itself.",
+   "when": "The approval of the order has an answer.",
+   "why": "A refusal must end the case, and only its verdict matters outside approval.",
+   "what": "The decision of the order is published as approved or rejected.",
+   "risk": "none",
+   "policies": "none"
+  },
+  "approval.report_pending_decision": {
+   "file": "approval/rules/decisions.rego",
+   "writes": "derived.approval_decision",
+   "reads": [
+    "task.approval"
+   ],
+   "description": "While a person has not decided, this publishes that the approval is pending, so the order aggregate can expire the order without reading the approval task itself.",
+   "when": "The approval task of the order is still pending.",
+   "why": "Other aggregates need to know about waiting without depending on approval internals.",
+   "what": "The decision of the order is published as pending.",
+   "risk": "none",
+   "policies": "none"
+  },
+  "approval.request_large_order": {
+   "file": "approval/rules/clearance.rego",
+   "writes": "task.approval",
+   "reads": [
+    "input.order"
+   ],
+   "description": "A large open order needs a person's approval before money moves, limiting losses from fraud or mistyped amounts. This asks for that approval, and nothing is charged until someone decides.",
+   "when": "The order is open and its amount is above 500.00.",
+   "why": "Large orders carry most of the money lost to fraud and typing mistakes.",
+   "what": "A person is asked to approve the amount; a changed amount asks again.",
+   "risk": "Mitigates fraud. An unanswered request holds the order until the payment deadline.",
+   "policies": "none"
+  },
+  "order.cancel_on_request": {
+   "file": "order/rules/outcomes.rego",
+   "writes": "goal.order_cancelled",
+   "reads": [
+    "input.order"
+   ],
+   "description": "A cancelled order ends the case at once, because the customer no longer wants the goods. Pending requests are cancelled and money already taken is refunded, avoiding complaints and disputes.",
+   "when": "The order status is cancelled.",
+   "why": "Customers may cancel, and keeping their money invites disputes.",
+   "what": "The case ends; pending requests are cancelled and payments refunded.",
+   "risk": "A refused refund keeps the case open with an issue.",
+   "policies": "none"
+  },
+  "order.complete_delivered_order": {
+   "file": "order/rules/outcomes.rego",
+   "writes": "goal.order_completed",
+   "reads": [
+    "derived.payment_result",
+    "input.delivery",
+    "input.order"
+   ],
+   "description": "An order is fulfilled once goods arrive and money was received. The payment is kept, protecting earned revenue, and orders of 200.00 or more are marked as shipping without postage.",
+   "when": "A delivery matches the order and its payment result is paid.",
+   "why": "Revenue is earned only when goods arrived and money was received.",
+   "what": "The case ends, payment and approval are kept, and free postage is noted.",
+   "risk": "A wrong delivery record keeps money for goods that never arrived.",
+   "policies": "none"
+  },
+  "order.expire_unapproved_order": {
+   "file": "order/rules/outcomes.rego",
+   "writes": "goal.order_expired",
+   "reads": [
+    "derived.approval_decision",
+    "timer.payment_deadline"
+   ],
+   "description": "A large order that nobody decided before the deadline expires instead of waiting forever. The approval request is withdrawn and nothing is charged, so the customer is not billed days later.",
+   "when": "The deadline fired while the approval decision is still pending.",
+   "why": "A forgotten approval must not charge a customer much later.",
+   "what": "The case ends and the approval request is withdrawn.",
+   "risk": "Slow approvers lose sales; watch how often this happens.",
+   "policies": "none"
+  },
+  "order.expire_unpaid_order": {
+   "file": "order/rules/outcomes.rego",
+   "writes": "goal.order_expired",
+   "reads": [
+    "derived.payment_result",
+    "timer.payment_deadline"
+   ],
+   "description": "An order still unpaid when its deadline fires expires, so it stops holding stock and support attention. The pending charge is cancelled, and a payment that arrives late is refunded.",
+   "when": "The deadline fired while the payment result is still pending.",
+   "why": "Unpaid orders must not stay open forever.",
+   "what": "The case ends and the pending charge is cancelled.",
+   "risk": "A payment in flight at the deadline is charged and then refunded.",
+   "policies": "none"
+  },
+  "order.reject_on_refusal": {
+   "file": "order/rules/outcomes.rego",
+   "writes": "goal.order_rejected",
+   "reads": [
+    "derived.approval_decision",
+    "input.order"
+   ],
+   "description": "An order that a person rejected ends without a charge. This honours the manual control on large orders, so suspicious or mistaken amounts are never collected from the customer.",
+   "when": "The published approval decision of the order is rejected.",
+   "why": "A refusal by the approver must be final for this order.",
+   "what": "The case ends and nothing is charged.",
+   "risk": "A wrong rejection loses the sale; the customer must order again.",
+   "policies": "none"
+  },
+  "order.start_payment_deadline": {
+   "file": "order/rules/deadline.rego",
+   "writes": "timer.payment_deadline",
+   "reads": [
+    "input.order"
+   ],
+   "description": "Every open order gets one hour to be approved and paid, so abandoned orders do not stay open forever. The timer starts when the order is first seen and feeds the two expiry rules.",
+   "when": "The order is open.",
+   "why": "Abandoned orders tie up stock and support time.",
+   "what": "A one-hour timer starts and fires once if nothing ends the order.",
+   "risk": "A slow payer may expire; a payment arriving later is refunded.",
+   "policies": "none"
+  },
+  "payment.charge_cleared_order": {
+   "file": "payment/rules/collection.rego",
+   "writes": "task.payment",
+   "reads": [
+    "derived.payment_clearance"
+   ],
+   "description": "A cleared order is charged through the payment provider, which starts collecting revenue. It relies only on the clearance, so approval limits stay in approval and nothing uncleared is charged.",
+   "when": "An order has a payment clearance.",
+   "why": "The shop must collect payment before the order can be completed.",
+   "what": "The provider is asked to charge once; losing the clearance undoes it.",
+   "risk": "Double charging is prevented by the idempotency key of each instance.",
+   "policies": "none"
+  },
+  "payment.report_paid_order": {
+   "file": "payment/rules/results.rego",
+   "writes": "derived.payment_result",
+   "reads": [
+    "reply.payment"
+   ],
+   "description": "Once the provider confirms the charge, this publishes a paid result, so the order aggregate can complete the case without knowing how payment works.",
+   "when": "The provider confirmed the charge of the order.",
+   "why": "Completion depends on money received, not on provider details.",
+   "what": "The result of the order is published as paid.",
+   "risk": "A wrong confirmation by the provider completes an unpaid order.",
+   "policies": "none"
+  },
+  "payment.report_pending_payment": {
+   "file": "payment/rules/results.rego",
+   "writes": "derived.payment_result",
+   "reads": [
+    "task.payment"
+   ],
+   "description": "While the money is still awaited, this publishes a pending result, so the order aggregate can expire unpaid orders without reading the payment task.",
+   "when": "The payment task of the order is still pending.",
+   "why": "Unpaid orders must be recognised outside payment.",
+   "what": "The result of the order is published as pending.",
+   "risk": "none",
+   "policies": "none"
+  }
+ },
+ "files": {
+  "approval/rules/clearance.rego": {
+   "description": "Says whether an order may be charged: large orders go to a person, and small or approved orders get a payment clearance. It reads the published order, and the payment aggregate depends only on the clearance.",
+   "reads_from": [],
+   "feeds": [
+    "approval/rules/decisions.rego",
+    "payment/rules/collection.rego"
+   ]
+  },
+  "approval/rules/decisions.rego": {
+   "description": "Publishes where each approval stands, pending or decided, so the order aggregate can reject or expire an order without reading the approval task or its answer.",
+   "reads_from": [
+    "approval/rules/clearance.rego"
+   ],
+   "feeds": [
+    "order/rules/outcomes.rego"
+   ]
+  },
+  "order/rules/deadline.rego": {
+   "description": "Gives every open order a limited time to be approved and paid. The outcome rules of this aggregate use the timer to expire orders that are still waiting.",
+   "reads_from": [],
+   "feeds": [
+    "order/rules/outcomes.rego"
+   ]
+  },
+  "order/rules/outcomes.rego": {
+   "description": "Ends an order case as completed, cancelled, rejected or expired. Besides its own order, delivery and deadline, it reads only the decision published by approval and the result published by payment.",
+   "reads_from": [
+    "approval/rules/decisions.rego",
+    "order/rules/deadline.rego",
+    "payment/rules/results.rego"
+   ],
+   "feeds": []
+  },
+  "payment/rules/collection.rego": {
+   "description": "Charges a cleared order through the payment provider. It depends on approval only through the published clearance, and its payment task is reported by the results rules.",
+   "reads_from": [
+    "approval/rules/clearance.rego"
+   ],
+   "feeds": [
+    "payment/rules/results.rego"
+   ]
+  },
+  "payment/rules/results.rego": {
+   "description": "Publishes where the collection of each order stands, pending or paid, so the order aggregate can complete or expire it without reading the payment task or its answer.",
+   "reads_from": [
+    "payment/rules/collection.rego"
+   ],
+   "feeds": [
+    "order/rules/outcomes.rego"
+   ]
+  }
+ },
+ "aggregates": {
+  "approval": {
+   "order": [
+    "input.order"
+   ]
+  },
+  "order": {
+   "approval": [
+    "derived.approval_decision"
+   ],
+   "payment": [
+    "derived.payment_result"
+   ]
+  },
+  "payment": {
+   "approval": [
+    "derived.payment_clearance"
+   ]
+  }
+ },
+ "nodes": [
+  "derived.approval_decision",
+  "derived.payment_clearance",
+  "derived.payment_result",
+  "goal.order_cancelled",
+  "goal.order_completed",
+  "goal.order_expired",
+  "goal.order_rejected",
+  "input.delivery",
+  "input.order",
+  "issue.approval",
+  "issue.payment",
+  "lifecycle.approval",
+  "lifecycle.payment",
+  "reply.approval",
+  "reply.payment",
+  "task.approval",
+  "task.payment",
+  "timer.payment_deadline"
+ ],
+ "edges": [
+  {
+   "from": "derived.approval_decision",
+   "to": "goal.order_expired",
+   "rule": "order.expire_unapproved_order"
+  },
+  {
+   "from": "derived.approval_decision",
+   "to": "goal.order_rejected",
+   "rule": "order.reject_on_refusal"
+  },
+  {
+   "from": "derived.payment_clearance",
+   "to": "task.payment",
+   "rule": "payment.charge_cleared_order"
+  },
+  {
+   "from": "derived.payment_result",
+   "to": "goal.order_completed",
+   "rule": "order.complete_delivered_order"
+  },
+  {
+   "from": "derived.payment_result",
+   "to": "goal.order_expired",
+   "rule": "order.expire_unpaid_order"
+  },
+  {
+   "from": "goal.order_cancelled",
+   "to": "task.approval",
+   "rule": "unwinds"
+  },
+  {
+   "from": "goal.order_cancelled",
+   "to": "task.payment",
+   "rule": "unwinds"
+  },
+  {
+   "from": "goal.order_expired",
+   "to": "task.approval",
+   "rule": "unwinds"
+  },
+  {
+   "from": "goal.order_expired",
+   "to": "task.payment",
+   "rule": "unwinds"
+  },
+  {
+   "from": "goal.order_rejected",
+   "to": "task.approval",
+   "rule": "unwinds"
+  },
+  {
+   "from": "goal.order_rejected",
+   "to": "task.payment",
+   "rule": "unwinds"
+  },
+  {
+   "from": "input.delivery",
+   "to": "goal.order_completed",
+   "rule": "order.complete_delivered_order"
+  },
+  {
+   "from": "input.order",
+   "to": "derived.payment_clearance",
+   "rule": "approval.clear_approved_order"
+  },
+  {
+   "from": "input.order",
+   "to": "derived.payment_clearance",
+   "rule": "approval.clear_small_order"
+  },
+  {
+   "from": "input.order",
+   "to": "goal.order_cancelled",
+   "rule": "order.cancel_on_request"
+  },
+  {
+   "from": "input.order",
+   "to": "goal.order_completed",
+   "rule": "order.complete_delivered_order"
+  },
+  {
+   "from": "input.order",
+   "to": "goal.order_rejected",
+   "rule": "order.reject_on_refusal"
+  },
+  {
+   "from": "input.order",
+   "to": "task.approval",
+   "rule": "approval.request_large_order"
+  },
+  {
+   "from": "input.order",
+   "to": "timer.payment_deadline",
+   "rule": "order.start_payment_deadline"
+  },
+  {
+   "from": "reply.approval",
+   "to": "derived.approval_decision",
+   "rule": "approval.report_decision"
+  },
+  {
+   "from": "reply.approval",
+   "to": "derived.payment_clearance",
+   "rule": "approval.clear_approved_order"
+  },
+  {
+   "from": "reply.payment",
+   "to": "derived.payment_result",
+   "rule": "payment.report_paid_order"
+  },
+  {
+   "from": "task.approval",
+   "to": "derived.approval_decision",
+   "rule": "approval.report_pending_decision"
+  },
+  {
+   "from": "task.approval",
+   "to": "issue.approval",
+   "rule": "engine"
+  },
+  {
+   "from": "task.approval",
+   "to": "lifecycle.approval",
+   "rule": "engine"
+  },
+  {
+   "from": "task.approval",
+   "to": "reply.approval",
+   "rule": "engine"
+  },
+  {
+   "from": "task.payment",
+   "to": "derived.payment_result",
+   "rule": "payment.report_pending_payment"
+  },
+  {
+   "from": "task.payment",
+   "to": "issue.payment",
+   "rule": "engine"
+  },
+  {
+   "from": "task.payment",
+   "to": "lifecycle.payment",
+   "rule": "engine"
+  },
+  {
+   "from": "task.payment",
+   "to": "reply.payment",
+   "rule": "engine"
+  },
+  {
+   "from": "timer.payment_deadline",
+   "to": "goal.order_expired",
+   "rule": "order.expire_unapproved_order"
+  },
+  {
+   "from": "timer.payment_deadline",
+   "to": "goal.order_expired",
+   "rule": "order.expire_unpaid_order"
+  }
+ ]
+}

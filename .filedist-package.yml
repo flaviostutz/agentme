@@ -9,6 +9,7 @@ sets:
     presets:
       - core
       - basic
+      - stateful-rules-engine
 
   - selector:
       files:
@@ -30,3 +31,14 @@ sets:
           target: .agents/skills
     presets:
       - basic
+      - stateful-rules-engine
+
+  # opt-in reference scope: never part of the basic preset
+  - selector:
+      files:
+        - .xdrs/agentme-ref-stateful-rules-engine/**
+    output:
+      path: .
+      gitignore: false
+    presets:
+      - stateful-rules-engine

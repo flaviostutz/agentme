@@ -1,0 +1,132 @@
+"""Shared helpers: the example case and a driver for the processor."""
+
+import asyncio
+import os
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from google.protobuf.duration_pb2 import Duration
+from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
+from order_payment.models import MODELS as CATALOG
+from temporalio.api.workflowservice.v1 import RegisterNamespaceRequest
+from temporalio.client import Client
+from temporalio.service import RPCError
+from temporalio.testing import WorkflowEnvironment
+
+from stateful_rules.adapters.rego.engine import RegoEngine
+from stateful_rules.adapters.temporal.activities import Activities
+from stateful_rules.adapters.temporal.runtime import Sessions, worker
+from stateful_rules.app.evaluation.monitor import facts_of, stuck
+from stateful_rules.app.evaluation.processor import Processor, new_state
+from stateful_rules.app.facts.naming import fingerprint
+
+SCENARIOS = Path(__file__).parents[2] / "examples" / "order-payment" / "tests" / "order_payment"
+RULES = Path(__file__).parents[2] / "examples" / "order-payment" / "order_payment"
+ENGINE = RegoEngine(RULES)
+SECRET = "test-secret-test-secret-test-secret"
+
+
+def key(session: str, event: str, gen: int = 1, domain: str = "payment", item: str = "o1", **params: Any) -> str:
+    """Idempotency key of a task of the example case; without params, of a payment of `order()`."""
+    return f"{session}.{event}.{domain}.{item}.{gen}-{fingerprint(params or {'amount_minor': 1000})}"
+
+
+@asynccontextmanager
+async def running(provider, catalog=CATALOG):
+    """The example case on a server that skips waiting time."""
+    connectors = {"task.payment": provider, "task.approval": ApprovalDesk()}
+    activities = Activities(Processor(catalog, ENGINE), connectors, SECRET)
+    async with await WorkflowEnvironment.start_time_skipping() as env, worker(env.client, activities):
+        yield env, Sessions(env.client)
+
+
+@asynccontextmanager
+async def real_server():
+    """A client of a server that lists workflows and enforces limits: its own, or the one in TEMPORAL_ADDRESS.
+
+    On a shared server each use gets its own namespace, so that session ids never meet.
+    """
+    address = os.environ.get("TEMPORAL_ADDRESS")
+    if not address:
+        async with await WorkflowEnvironment.start_local(dev_server_log_level="never") as env:
+            yield env.client
+        return
+    yield await new_namespace(address)
+
+
+async def new_namespace(address: str) -> Client:
+    name = f"test-{uuid.uuid4().hex[:8]}"
+    admin = await Client.connect(address)
+    day = Duration(seconds=86_400)
+    await admin.workflow_service.register_namespace(
+        RegisterNamespaceRequest(namespace=name, workflow_execution_retention_period=day)
+    )
+    client = await Client.connect(address, namespace=name)
+    for _ in range(120):  # the server learns about a namespace after a while
+        try:
+            handle = await client.start_workflow("probe", id="probe", task_queue="probe")
+            await handle.terminate()
+            break
+        except RPCError:
+            await asyncio.sleep(0.5)
+    return client
+
+
+def order(amount: int = 1000, status: str = "open") -> dict[str, Any]:
+    return {"order_id": "o1", "amount_minor": amount, "status": status}
+
+
+class Case:
+    """One session driven directly through the processor."""
+
+    def __init__(self, engine=ENGINE, session: str = "ord-1", catalog=CATALOG, **options) -> None:
+        self.catalog = catalog
+        self.processor = Processor(catalog, engine, **options)
+        self.state = new_state(session)
+        self.commands: list[dict[str, Any]] = []
+        self.polls: list[dict[str, Any]] = []
+        self.wake_at = None
+        self.now = 0
+        self.count = 0
+
+    def run(self, *events: dict[str, Any], at: int | None = None) -> list[tuple[str, str]]:
+        """Process events; return the (op, task domain) of the commands."""
+        self.now = self.now + 1 if at is None else at
+        result = self.processor.process(self.state, list(events), self.now)
+        self.state, self.polls, self.wake_at = result["state"], result["polls"], result["wake_at"]
+        self.commands += result["commands"]
+        return [(c["op"], c["type"].split(".")[1]) for c in result["commands"]]
+
+    def event(self, **fields: Any) -> dict[str, Any]:
+        self.count += 1
+        return {"id": f"e{self.count}", **fields}
+
+    def input(self, value: dict[str, Any], name: str = "input.order", at: int | None = None):
+        return self.run(self.event(kind="input", name=name, value=value), at=at)
+
+    def instance(self, domain: str = "payment", gen: int = 1) -> str:
+        found = [i for i in self.state["instances"].values() if i["type"] == f"task.{domain}" and i["gen"] == gen]
+        return found[0]["id"]
+
+    def outcome(self, op: str, result: str, domain: str = "payment", gen: int = 1, at: int | None = None, **extra):
+        instance = self.instance(domain, gen)
+        return self.run(self.event(kind="outcome", instance=instance, op=op, outcome=result, **extra), at=at)
+
+    def paid(self, ref: str = "p1", at: int | None = None):
+        return self.outcome("reply", "applied", ref=ref, data={"payment_id": ref}, at=at)
+
+    def approve(self, decision: str = "approved", gen: int = 1):
+        data = {"decision": decision, "approver": "boss"}
+        return self.outcome("reply", "applied", "approval", gen, ref="a1", data=data)
+
+    @property
+    def facts(self) -> dict[str, Any]:
+        return facts_of(self.state, self.catalog)
+
+    def stuck(self, at: int | None = None) -> list[str]:
+        return stuck(self.state, self.catalog, self.now if at is None else at)
+
+    def issues(self) -> dict[str, Any]:
+        return {name: value for name, value in self.facts["issue"].items() if value["value"]["items"]}

@@ -1,0 +1,8 @@
+%% generated from the .rego files and pydantic models: do not edit
+flowchart LR
+  input_order[input.order] -->|approval.clear_approved_order| derived_payment_clearance[derived.payment_clearance]
+  input_order[input.order] -->|approval.clear_small_order| derived_payment_clearance[derived.payment_clearance]
+  input_order[input.order] -->|approval.request_large_order| task_approval[task.approval]
+  reply_approval[reply.approval] -->|approval.report_decision| derived_approval_decision[derived.approval_decision]
+  reply_approval[reply.approval] -->|approval.clear_approved_order| derived_payment_clearance[derived.payment_clearance]
+  task_approval[task.approval] -->|approval.report_pending_decision| derived_approval_decision[derived.approval_decision]

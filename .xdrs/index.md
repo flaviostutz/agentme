@@ -31,6 +31,14 @@ Opiniated set of decisions and skills for common development tasks
 
 ---
 
+### agentme-ref-stateful-rules-engine
+
+Reference decisions and skills to build stateful business rules engines (facts, rules, external tasks, sessions)
+
+[View scope agentme-ref-stateful-rules-engine](agentme-ref-stateful-rules-engine/index.md)
+
+---
+
 ### _local (reserved)
 
 _local scope is the default scope for new xdrs and might override other scope decisions. These decisions are local and are not supposed to be shared in other contexts.

@@ -1,0 +1,64 @@
+"""Run the order payment case on an in-process Temporal test server (time is skipped, not waited)."""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+from temporalio.testing import WorkflowEnvironment
+
+from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
+from order_payment.models import MODELS
+from order_payment.payment.adapters.connectors.stripe import PaymentProvider
+from stateful_rules.adapters.rego.engine import RegoEngine
+from stateful_rules.adapters.temporal.activities import Activities
+from stateful_rules.adapters.temporal.runtime import Sessions, worker
+from stateful_rules.app.evaluation.processor import Processor
+
+RULES = Path(__file__).parents[2]  # the application folder holds the rules of every aggregate
+
+
+def connectors() -> dict[str, Any]:
+    """Connector of each task type, each from the aggregate that owns it."""
+    return {"task.payment": PaymentProvider(), "task.approval": ApprovalDesk()}
+
+
+def order(order_id: str, amount_minor: int, status: str = "open") -> dict[str, object]:
+    return {"order_id": order_id, "amount_minor": amount_minor, "status": status}
+
+
+async def main() -> None:
+    found = connectors()
+    provider, desk = found["task.payment"], found["task.approval"]
+    activities = Activities(
+        Processor(MODELS, RegoEngine(RULES)), found, secret="example-only-secret-replace-in-real-use"
+    )
+    async with await WorkflowEnvironment.start_time_skipping() as env, worker(env.client, activities):
+        sessions = Sessions(env.client)
+
+        # a small order is paid and delivered
+        await sessions.send_input("order-1", "input.order", order("order-1", 4_000))
+        await env.sleep(5)
+        provider.pay(next(iter(provider.charges)))
+        await env.sleep(120)
+        await sessions.send_input("order-1", "input.delivery", {"order_id": "order-1"})
+        print("order-1:", (await env.client.get_workflow_handle("order-1").result())["goal"])
+
+        # a large order needs approval, is paid, then cancelled: the payment is refunded
+        await sessions.send_input("order-2", "input.order", order("order-2", 90_000))
+        await env.sleep(5)
+        desk.decide(next(iter(desk.tasks)), "approved", "a.manager")
+        await env.sleep(700)
+        provider.pay(next(key for key in provider.charges if key.startswith("order-2.")))
+        await env.sleep(120)
+        await sessions.send_input("order-2", "input.order", order("order-2", 90_000, "cancelled"))
+        await env.sleep(120)  # the session stays open for late replies before it completes
+        print("order-2:", (await env.client.get_workflow_handle("order-2").result())["goal"])
+
+        print(f"charges: {len(provider.charges)}, refunds: {len(provider.refunds)}")
+        if len(provider.charges) != 2 or len(provider.refunds) != 1:
+            msg = "unexpected result"
+            raise SystemExit(msg)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

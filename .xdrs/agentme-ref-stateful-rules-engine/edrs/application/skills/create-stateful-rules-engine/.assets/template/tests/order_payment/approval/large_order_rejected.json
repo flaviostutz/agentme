@@ -1,0 +1,31 @@
+{
+ "description": "A rejected large order is never charged.",
+ "events": [
+  {
+   "kind": "input",
+   "name": "input.order",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 90000,
+    "status": "open"
+   }
+  },
+  {
+   "kind": "outcome",
+   "task": "task.approval",
+   "item": "o1",
+   "op": "reply",
+   "outcome": "applied",
+   "data": {
+    "decision": "rejected",
+    "approver": "a1"
+   }
+  }
+ ],
+ "expect": {
+  "goal": "goal.order_rejected",
+  "commands": [
+   "request approval"
+  ]
+ }
+}

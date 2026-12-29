@@ -1,0 +1,43 @@
+{
+ "description": "A payment arriving after the deadline is returned to the customer.",
+ "events": [
+  {
+   "kind": "input",
+   "name": "input.order",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 4000,
+    "status": "open"
+   }
+  },
+  {
+   "kind": "outcome",
+   "task": "task.payment",
+   "item": "o1",
+   "op": "request",
+   "outcome": "accepted",
+   "ref": "p1"
+  },
+  {
+   "at": 3601
+  },
+  {
+   "kind": "outcome",
+   "task": "task.payment",
+   "item": "o1",
+   "op": "reply",
+   "outcome": "applied",
+   "data": {
+    "payment_id": "p1"
+   }
+  }
+ ],
+ "expect": {
+  "goal": "goal.order_expired",
+  "commands": [
+   "request payment",
+   "cancel payment",
+   "compensate payment"
+  ]
+ }
+}

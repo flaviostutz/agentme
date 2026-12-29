@@ -1,0 +1,69 @@
+---
+name: agentme-ref-stateful-rules-engine-edr-policy-102-connectors
+description: Connector contract for external tasks, normalized outcomes, overrides, inbound webhooks and API events, and session queries. Use when integrating an external party or building the API of a rules engine.
+apply-to: Stateful rules engine integrations and APIs
+valid-from: 2026-12-29
+---
+
+# agentme-ref-stateful-rules-engine-edr-policy-102: Connectors, ingest and query
+
+## Context and Problem Statement
+
+Each external party has its own API, but cancel, retry and compensation logic must be identical and tested once.
+
+What does a project implement to integrate a party and expose a session?
+
+## Decision Outcome
+
+**A project implements a stateless connector (four operations plus configuration); the engine owns the lifecycle.**
+
+### Details
+
+```python
+class Connector(Protocol):
+    async def request(self, ctx: Context) -> Outcome: ...
+    async def status(self, ctx: Context) -> Outcome: ...
+    async def cancel(self, ctx: Context) -> Outcome: ...
+    async def compensate(self, ctx: Context) -> Outcome: ...
+```
+
+#### 01-connectors-must-be-stateless
+
+A connector MUST NOT read session state or decide what happens next. It receives a context and returns an outcome: `accepted`, `applied`, `not_applied`, `not_found`, `refused` or `unknown`. It SHOULD add the party's own code or message as `detail`, without personal data. A decline that the party may still turn into a success is `accepted`, because a failure followed by a success is reported as a contradiction.
+
+#### 02-calls-must-use-the-instance-id
+
+Every mutating call MUST send `ctx.key` as the idempotency key. Any exception MUST become `unknown`, and its type and message MUST be
+recorded and shown in a `call_failed` issue until the party gives a later answer. Exception messages MUST NOT carry
+secrets or personal data, because they are stored with the session. The runtime MUST NOT retry a mutating call by itself.
+
+#### 03-overrides-must-keep-invariants
+
+Projects MAY override timing, approval of compensation and the undo behaviour of a connector. A task type MAY replace the step function only if it passes the invariant test kit of [agentme-ref-stateful-rules-engine-edr-policy-501](../governance/501-testing.md). A new or changed connector MUST pass the connector test kit, for requests and for cancel and compensation, against the provider's sandbox.
+
+Where the party can list its effects, the connector SHOULD implement `list_effects(since)`: every request since that time with its idempotency key and whether it stands, is pending, failed or was undone.
+
+#### 04-inbound-events-must-be-authenticated
+
+Webhooks MUST be signed over timestamp and body, rejected outside a short time window and carry a per-instance reply token. Each event MUST have a unique id, the same for a redelivery. Ingest MUST return an error until the runtime accepted the event. A status query that repeats the last answer MUST NOT be processed as an event.
+
+#### 05-queries-must-read-session-state
+
+Session facts and "why does this task exist" MUST be derived from session state by one set of read functions used by every interface. With Temporal alone, cross-session search is limited to search attributes and to reading running sessions one by one. A read projection database is REQUIRED for fact search or audit beyond retention.
+
+#### 06-privileged-actions-must-be-authorized
+
+Approve, settle, reopen and query MUST require authentication and a role per action, and MUST record the actor.
+
+#### 07-external-calls-must-be-fair
+
+Connectors MUST apply per-provider rate limits and a circuit breaker, per [agentme-edr-129](../../../agentme/edrs/application/129-external-request-fair-use.md).
+
+#### 08-llm-connectors-must-follow-ai-standards
+
+A connector that calls a model or an agent workflow MUST follow [agentme-edr-141](../../../agentme/edrs/application/141-ai-llm-development-standards.md) and [agentme-edr-142](../../../agentme/edrs/application/142-ai-agents-development-standards.md).
+
+## References
+
+- [agentme-ref-stateful-rules-engine-adr-policy-101](../../adrs/application/101-task-saga.md) - Task saga
+- [agentme-edr-124](../../../agentme/edrs/application/124-secrets-management.md) - Connector credentials

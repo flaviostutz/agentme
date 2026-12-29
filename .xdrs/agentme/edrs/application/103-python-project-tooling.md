@@ -77,9 +77,11 @@ Tools MUST NOT write cache or state files to the project root, `src/`, `tests/`,
 │   │       │   └── connectors/ # outbound: one folder per external resource
 │   │       ├── app/            # core business logic
 │   │       └── shared/         # infrastructure-agnostic utilities
-│   ├── tests/
+│   ├── tests/              # mirrors src/ folder by folder
 │   │   ├── conftest.py     # shared fixtures when needed
-│   │   └── *_test.py       # e.g. hello_test.py (named after the tested file)
+│   │   └── <package_name>/
+│   │       ├── adapters/   # *_test.py of the files in the same source folder
+│   │       └── app/        # e.g. hello_test.py for src/<package_name>/app/hello.py
 │   ├── tests_integration/  # optional integration tests for this module
 │   ├── tests_benchmark/    # optional benchmark harnesses and datasets
 │   └── dist/               # wheels / sdists built from lib/
@@ -94,7 +96,7 @@ Tools MUST NOT write cache or state files to the project root, `src/`, `tests/`,
 
 Keep the repository root clean: source code, tests, distribution artifacts, and package metadata live under `lib/`, while the root contains only orchestration and repository-level files.
 
-Use the `lib/src/` layout for import safety and packaging clarity. Keep tests under `lib/tests/` and shared test setup in `lib/tests/conftest.py`. Do not introduce `requirements.txt`, `setup.py`, `setup.cfg`, `tox.ini`, `ruff.toml`, or `ty.toml` by default; keep project metadata and tool configuration in `lib/pyproject.toml`.
+Use the `lib/src/` layout for import safety and packaging clarity. Keep tests under `lib/tests/` and shared test setup in `lib/tests/conftest.py`. The test tree MUST mirror the source folder structure exactly: the tests of `src/<package_name>/a/b/c.py` are in `lib/tests/<package_name>/a/b/c_test.py`, and test data for a folder sits in the matching test folder. This also applies to the tests of examples and applications. Suites organised by another axis, such as `tests_stress/`, `tests_integration/` or `tests_benchmark/`, keep their own layout. Do not introduce `requirements.txt`, `setup.py`, `setup.cfg`, `tox.ini`, `ruff.toml`, or `ty.toml` by default; keep project metadata and tool configuration in `lib/pyproject.toml`.
 
 Internal source code MUST be organized following [agentme-edr-126](126-pragmatic-hexagonal-architecture.md): `adapters/` (inbound and outbound I/O boundaries), `app/` (business logic), and `shared/` (infrastructure-agnostic utilities).
 

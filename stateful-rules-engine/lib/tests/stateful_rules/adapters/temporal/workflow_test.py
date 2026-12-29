@@ -1,0 +1,78 @@
+"""The session workflow on a time-skipping Temporal test server."""
+
+import asyncio
+
+import pytest
+from order_payment.payment.adapters.connectors.stripe import PaymentProvider
+from temporalio.worker import Replayer
+
+from stateful_rules.adapters.temporal.activities import Activities
+from stateful_rules.adapters.temporal.runtime import SessionClosedError
+from stateful_rules.adapters.temporal.workflow import SessionWorkflow
+from stateful_rules.app.evaluation.processor import Processor
+from stateful_rules.app.saga.contract import Outcome, Result
+from support import CATALOG, ENGINE, SECRET, key, order, running
+
+
+def test_pay_order_then_cancel_refunds_once_in_temporal():
+    async def scenario():
+        provider = PaymentProvider()
+        async with running(provider) as (env, sessions):
+            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await env.sleep(5)
+            provider.pay(key("o1", "open"))
+            await env.sleep(120)
+            state = await sessions.state("o1")
+            assert state["instances"][key("o1", "open")]["reply"] == {"payment_id": "pay-1"}
+            await sessions.send_input("o1", "input.order", order(status="cancelled"))
+            await env.sleep(120)
+            result = await env.client.get_workflow_handle("o1").result()
+            assert result["goal"] == "goal.order_cancelled"
+            history = await env.client.get_workflow_handle("o1").fetch_history()
+            await Replayer(workflows=[SessionWorkflow]).replay_workflow(history)
+            assert len(provider.charges) == len(provider.refunds) == 1
+            with pytest.raises(SessionClosedError):
+                await sessions.send_input("o1", "input.order", order())
+            with pytest.raises(SessionClosedError):
+                await sessions.send("o1", {"kind": "reopen"})
+
+    asyncio.run(scenario())
+
+
+def test_refused_refund_keeps_the_session_running_with_an_issue():
+    class NoRefunds(PaymentProvider):
+        async def compensate(self, ctx):
+            return Outcome(Result.REFUSED)
+
+    async def scenario():
+        provider = NoRefunds()
+        async with running(provider) as (env, sessions):
+            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await env.sleep(5)
+            provider.pay(key("o1", "open"))
+            await env.sleep(120)
+            await sessions.send_input("o1", "input.order", order(status="cancelled"))
+            await env.sleep(3600)
+            found = await sessions.state("o1")
+            assert not found["completed"]
+            await sessions.send("o1", {"kind": "settle", "instance": key("o1", "open"), "actor": "ops"})
+            await env.sleep(3600)
+            assert (await sessions.state("o1"))["completed"]
+
+    asyncio.run(scenario())
+
+
+def test_connector_answers_outside_the_contract_are_unknown():
+    class Odd(PaymentProvider):
+        async def request(self, ctx):
+            return Outcome("paid")  # ty: ignore[invalid-argument-type]
+
+    async def scenario():
+        activities = Activities(Processor(CATALOG, ENGINE), {"task.payment": Odd(), "task.approval": Odd()}, SECRET)
+        command = {"type": "task.payment", "op": "request", "session_id": "s", "instance": "i", "key": "i"}
+        answer = await activities.execute({**command, "params": {}, "ref": None})
+        assert answer["outcome"] == "unknown"
+        assert answer["raised"]
+        assert answer["detail"].startswith("ValueError: ")
+
+    asyncio.run(scenario())

@@ -1,0 +1,5 @@
+%% generated from the .rego files and pydantic models: do not edit
+flowchart LR
+  derived_payment_clearance[derived.payment_clearance] -->|payment.charge_cleared_order| task_payment[task.payment]
+  reply_payment[reply.payment] -->|payment.report_paid_order| derived_payment_result[derived.payment_result]
+  task_payment[task.payment] -->|payment.report_pending_payment| derived_payment_result[derived.payment_result]

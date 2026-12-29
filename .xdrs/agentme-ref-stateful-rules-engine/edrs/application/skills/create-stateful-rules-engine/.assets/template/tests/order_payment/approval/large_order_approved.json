@@ -1,0 +1,32 @@
+{
+ "description": "A large order is charged only after a person approves it.",
+ "events": [
+  {
+   "kind": "input",
+   "name": "input.order",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 90000,
+    "status": "open"
+   }
+  },
+  {
+   "kind": "outcome",
+   "task": "task.approval",
+   "item": "o1",
+   "op": "reply",
+   "outcome": "applied",
+   "data": {
+    "decision": "approved",
+    "approver": "a1"
+   }
+  }
+ ],
+ "expect": {
+  "goal": null,
+  "commands": [
+   "request approval",
+   "request payment"
+  ]
+ }
+}

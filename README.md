@@ -27,6 +27,7 @@ mise exec -- pnpm exec agentme check --output . --presets basic
 agentme is published as an npm package and consumed through `filedist`-based extraction. It ships a curated set of reusable artifacts for other repositories:
 
 - XDRs in `.xdrs/agentme/` for engineering, architecture, testing, tooling, and CI/CD standards.
+- Opt-in reference XDRs and skills in `.xdrs/agentme-ref-stateful-rules-engine/`, with its Python library in [stateful-rules-engine/](stateful-rules-engine/README.md) (published separately to PyPI).
 
 The package is intentionally static: consumers install it as a development dependency, extract files into their own repository, and commit the generated output.
 
@@ -36,6 +37,7 @@ The package is intentionally static: consumers install it as a development depen
 | --- | --- |
 | `core` | `xdrs-core` baseline ADRs, `AGENTS.md`, and the skill for selecting relevant XDRs |
 | `basic` | everything in `core` plus all agentme XDRs and the XDRS index |
+| `stateful-rules-engine` | everything in `basic` plus the stateful rules engine reference scope |
 | no preset | all shipped artifacts combined |
 
 Typical consumer workflow:

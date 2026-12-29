@@ -1,0 +1,131 @@
+---
+name: model-facts-catalog
+description: >
+  Derives the facts catalog, task contracts and goals of a business process for a stateful rules engine. Use when modelling a new process or adding facts and external tasks.
+metadata:
+  author: agentme
+  version: "2.0.0"
+  updated: 2026-12-29
+---
+
+## Overview
+
+Turn a description of a business process into catalog code that lint and the engine accept. Follows
+[agentme-ref-stateful-rules-engine-adr-policy-201](../../../../adrs/data/201-facts.md),
+[agentme-ref-stateful-rules-engine-adr-policy-202](../../../../adrs/data/202-catalog.md),
+[agentme-ref-stateful-rules-engine-adr-policy-203](../../../../adrs/data/203-aggregates.md) and
+[agentme-ref-stateful-rules-engine-adr-policy-101](../../../../adrs/application/101-task-saga.md).
+
+### Inputs
+
+#### Required
+- Description of the business process.
+
+#### Optional
+- Existing aggregate `facts.py` files and `models.py`.
+- Sample payloads of inputs and replies.
+
+### Outputs
+
+#### Contents
+- Catalog code and a list of open questions.
+
+#### Changes
+- `<app>/<aggregate>/facts.py` and `<app>/models.py`.
+
+### Halt Conditions
+- No process description.
+- Whether an action can be undone is still unknown after asking.
+
+### User Interaction
+- Ask for each unknown effect type, key fact, goal keep list and unclear aggregate boundary.
+
+### Runtime Requirements
+- Project created by the create skill or using the library.
+
+## Instructions
+
+The API is in `stateful_rules.app.facts.catalog`; follow the
+starter `order_payment/` folder shipped with
+[create-stateful-rules-engine](../create-stateful-rules-engine/SKILL.md) and assemble `MODELS` in `<app>/models.py` with
+`Catalog.from_aggregates`. Each `<aggregate>/facts.py` has `AGGREGATE = Aggregate(name, facts, tasks, goals,
+glossary)`. Every entry takes `description` (6 to 49 words), and every model attribute is declared with
+`attribute(use, business, customer)`. Mark what other aggregates read with `published`.
+
+- `FactType(name, model, keyed)` for `input`, `derived`, `alarm` and `timer` facts
+- `TaskType(name, effect, key_facts, reply_model, compensation, on_change, supports_cancel, supports_compensate,
+  poll_every, visibility_delay, late_window, dispatch_delay, max_age, depends_on, llm, gates, human, params_model)`
+- `Goal(name, keeps, priority, model)`; `Catalog(facts, tasks, goals)`
+
+Rules to get right:
+
+- `key_facts` are full paths such as `input.order.amount_minor`, with `{item}` for per-item values. A wrong path
+  only fails at evaluation time.
+- Validation is strict: JSON strings are rejected for `date`, `Decimal` or `Enum` fields. Use `str`, `int`,
+  `bool` and `Literal`.
+- `on_change` (`correction` or `approval`) is the choice for irreversible tasks.
+- An effect that becomes permanent later is reported by the connector with `final=True`. `late_window` is only
+  how long a finished session still waits for late replies.
+- A person's decision is a task with `effect="read_only"` and `human=True`.
+- `depends_on` lists tasks whose reply the rule for this task reads.
+- `TaskType` defaults are permissive (`mutating`, undo supported). State each one you assumed, and never write a
+  goal with an empty keep list just because the description does not say what it keeps: ask, or leave it out.
+
+Whether an action can be undone is always the user's answer, even when it seems obvious: ask it as an open
+question ("can this be undone?") before writing its effect.
+
+First find the aggregates: the business entities that each keep their own facts consistent. Give each fact one
+owner, and connect aggregates through as few facts as possible, preferably one that states a conclusion.
+
+1. List what arrives unrequested (`input`), what is asked from outside (`task`, with its `reply`), what is
+   concluded (`derived`, `alarm`), deadlines (`timer`) and how a case ends (`goal`).
+2. For every task decide, asking when the description does not say:
+   - effect: `read_only`, `mutating` or `irreversible`
+   - key facts: which values make an earlier result wrong when they change
+   - compensation: `auto` or `approval`; whether the provider supports cancel, status and undo
+   - for `irreversible`, `on_change`: send a `correction` or wait for `approval`. Never leave the default; while unanswered write `approval`
+     and list it as an open question
+   - poll interval, late window, maximum age, `depends_on`
+   - `llm` with `gates`, or `human`
+3. For every goal ask which task types keep their effect. All others are cancelled or compensated. Ask which goal
+   wins when two hold at once and give each a distinct `priority`, lowest first; never choose the order yourself.
+   Model variations of an ending, such as free postage, as attributes of one goal's `model`, not as more goals.
+4. Write pydantic models with stable business ids and integer money in minor units. Reference personal data by
+   id; never put names, documents or addresses in facts.
+5. Items that repeat are a map under `value.items`, never an array, keyed by business id (`A-Z a-z 0-9 _ -`, at most 64 characters).
+6. When the model of an input or reply changes, raise `schema_version` in `Catalog.from_aggregates` and add to the
+   owning aggregate `migrations={<old version>: {"input.<name>": function}}`. Ask how old values become new ones;
+   never invent a default the business did not give.
+7. Run `stateful-rules lint --catalog <app>.models:MODELS --rules <app>` when rules exist. Rules written for
+   another catalog, such as the starter's, fail until rewritten: report that; do not add their facts back.
+
+8. Define in each glossary every word of its names and attributes, in the business's own language. Ask what a term
+   or an attribute means to the business and the customer when it is not stated; do not invent it.
+9. Write one scenario per main path in `tests/<app>/<aggregate>/`, and enough of them to make every rule fire.
+
+10. Declare only what rules use: every fact, task and publication needs a reader, and every task a `sample_reply`
+   and a connector registered for `--connectors`.
+
+Report the open questions that are still unanswered; do not fill them with guesses.
+
+## Examples
+
+- "Model the facts of a travel reimbursement: an employee submits receipts, a manager approves, finance pays."
+  gives input, task, goal and timer entries plus questions such as whether a payment can be reversed.
+
+## Edge Cases
+
+- A reply that is a list (quotes, documents): one item per business id.
+- A process with no external action needs no task types, only derived facts and goals.
+
+## Anti-Patterns
+
+- **Mistake:** Modelling a command such as `cancel payment` as a task.
+  **Why it happens:** The process description says it that way.
+  **Instead:** Declare only the wanted effect; cancel and compensate come from its contract.
+- **Mistake:** Using one large fact for a whole case.
+  **Why it happens:** It mirrors the form or database row.
+  **Instead:** Split by what changes together and what rules react to.
+- **Mistake:** Choosing `mutating` for a sent email or signed contract.
+  **Why it happens:** Most tasks are mutating.
+  **Instead:** Use `irreversible` and decide between correction and approval.

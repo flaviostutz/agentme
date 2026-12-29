@@ -1,0 +1,23 @@
+SHELL := /bin/bash
+export UV_PROJECT_ENVIRONMENT := $(abspath .)/.venv
+
+all: build lint test
+
+setup:
+	mise install
+	$(MAKE) install
+
+install build lint lint-fix test-unit test-integration test-stress test-stress-postgres update-lockfile publish:
+	$(MAKE) -C lib $@
+
+test-examples: build
+	@set -e; for example in examples/*/; do $(MAKE) -C $$example run; done
+
+# test is the fast suite; test-integration and test-stress run apart and must pass before a release
+test: test-unit test-examples
+
+clean:
+	$(MAKE) -C lib clean
+	rm -rf .venv .cache
+
+.PHONY: all setup install build lint lint-fix test-unit test-integration test-stress test-stress-postgres test-examples test update-lockfile publish clean

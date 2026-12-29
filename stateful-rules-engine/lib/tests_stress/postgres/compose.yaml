@@ -1,0 +1,29 @@
+# Temporal on Postgres for `make test-stress-postgres`: thrown away after the run.
+name: stateful-rules-test
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal # only reachable inside this throwaway network
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'temporal']
+      interval: 2s
+      retries: 30
+  temporal:
+    image: temporalio/auto-setup:1.29
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: postgres
+    ports:
+      - '127.0.0.1:${TEMPORAL_PORT:-17233}:7233'
+    healthcheck:
+      test: ['CMD-SHELL', 'temporal operator cluster health --address $$(hostname -i):7233 | grep -q SERVING']
+      interval: 3s
+      retries: 60
