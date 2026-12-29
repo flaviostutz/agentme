@@ -173,3 +173,18 @@ describe('runPrCommentsList', () => {
     ]);
   });
 });
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['issue-get', runIssueGet],
+    ['pr-comments-list', runPrCommentsList],
+    ['pr-metadata-get', runPrMetadataGet],
+  ])('%s prints usage and examples to stdout, exits 0 and makes no gh call', async (name, run) => {
+    const world = createWorld();
+    expect(await run(['--help'], world.deps)).toBe(0);
+    expect(world.stdout.join('')).toContain(`Usage: ${name} --`);
+    expect(world.stdout.join('')).toContain(`Examples:\n  ${name} --`);
+    expect(world.stderr).toEqual([]);
+    expect(world.ghCalls).toEqual([]);
+  });
+});

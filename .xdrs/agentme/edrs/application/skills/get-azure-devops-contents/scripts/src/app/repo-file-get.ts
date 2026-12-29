@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { MAX_REPO_FILE_BYTES } from '../shared/constants';
 import { ExitError, usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { optionalString, parseArgs, requireString } from './args';
 import { errorText } from './pipelines';
@@ -51,6 +52,15 @@ const versionsFor = (name: string | undefined): Version[] => {
 
 // Downloads one repository file into the run folder; --ref is a 40-hex commit, else a branch is tried, then a tag.
 export const runRepoFileGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'repo-file-get --repo-url https://dev.azure.com/contoso/Widgets/_git/widgets-api --path /README.md --ref main',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parseRepoUrl(requireString(parsed, 'repo-url', USAGE));
   const file = repoPath(requireString(parsed, 'path', USAGE));

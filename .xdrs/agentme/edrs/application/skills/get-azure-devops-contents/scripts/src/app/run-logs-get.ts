@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { MAX_LOGS, MAX_LOG_BYTES } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { optionalString, parseArgs, requireString, type ParsedArgs } from './args';
 import { excerptOf, parseExcerptOptions } from './log-excerpt';
@@ -70,6 +71,15 @@ const targetsOf = async (parsed: ParsedArgs, ref: RunRef, deps: Deps): Promise<T
 
 // Downloads the chosen logs of a run (by id, or by step name) into a folder under .tmp; flags add a filtered excerpt.
 export const runRunLogsGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'run-logs-get --run-url "https://dev.azure.com/contoso/Widgets/_build/results?buildId=9001" --step Deploy --grep error',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parseRunUrl(requireString(parsed, 'run-url', USAGE));
   const excerptOptions = parseExcerptOptions(parsed);

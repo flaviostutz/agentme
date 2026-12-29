@@ -49,6 +49,7 @@ Research documents are Markdown files placed inside a subject folder alongside p
 - A research document MAY start with a frontmatter block containing only `sync-date`, per [`_core-adr-policy-024`](024-sync-date-frontmatter.md); the title line follows the block.
 - Be strict about the goal of each section. Avoid duplicating the same material across sections and prefer clarity over rhetorical flourishes.
 - Research documents SHOULD stay under 5000 words total. They MAY exceed that only when the `## Introduction` explicitly states that the study will be lengthy because a very detailed analysis is required.
+- A research document reaching 4500 words (90% of 5000, body without frontmatter) MUST be split instead of squeezed, unless its `## Introduction` declares a lengthy study: an edit that does not reduce the word count MUST first move content to a new research document, updating every inbound link. Each resulting document SHOULD end well below 4500 words.
 - Research documents SHOULD link in `## References` to the Policies, skills, articles, discussions, and external references relevant to the subject or that later cite the work.
 - A 1:1 relationship between one research document and one decision will likely be common in practice, but it is not REQUIRED.
 - One research document MAY also be referenced by multiple Policies, including a mix of ADRs, BDRs, and EDRs, when the same investigation remains relevant across several decisions.

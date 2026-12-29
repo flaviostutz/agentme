@@ -1,5 +1,6 @@
 import { CDP_PORT, DEFAULT_SESSION, MAX_PROMPT_CHARS, MAX_QUERY_CHARS } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { flag, optionalString, parseArgs, requireString } from './args';
 import { runChat } from './chat';
@@ -60,6 +61,17 @@ const common = (
 });
 
 export const searchCommand = async (argv: readonly string[], wiring: Wiring): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      SEARCH_USAGE,
+      wiring.output,
+      'search --query "typescript monorepo tooling" --lang en',
+      'search --query "ai act summary" --engine google --google-confirmed',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const query = validateText(
     requireString(parsed, 'query', SEARCH_USAGE),
@@ -74,6 +86,17 @@ export const searchCommand = async (argv: readonly string[], wiring: Wiring): Pr
 };
 
 export const chatCommand = async (argv: readonly string[], wiring: Wiring): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      CHAT_USAGE,
+      wiring.output,
+      'chat --prompt "What changed in Node 22?" --google-confirmed --new-thread',
+      'chat --prompt "And in npm?" --google-confirmed --close',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const prompt = validateText(
     requireString(parsed, 'prompt', CHAT_USAGE),

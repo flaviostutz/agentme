@@ -12,6 +12,9 @@ all-skills:
 
 STAGE_DIR := .cache/stage
 
+# bundlability of every skill's deps-* declarations (agentme-edr-006 rule 11)
+COMPILER := .xdrs/agentme/edrs/principles/skills/compile-skill-bundle/scripts/src/adapters/cli/compile-skill-bundle.ts
+
 # packing from a staged copy because pnpm pack walks node_modules/.cache dirs even when excluded in "files"
 build: install
 	@echo ">>> .: $@"
@@ -26,7 +29,6 @@ build: install
 lint:
 	@echo ">>> .: $@"
 	$(MISE) pnpm exec xdrs-core lint .
-	$(MAKE) -C stateful-rules-engine lint
 
 lint-fix:
 	@echo ">>> .: $@"

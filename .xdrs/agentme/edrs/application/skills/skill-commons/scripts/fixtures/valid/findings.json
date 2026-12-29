@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "kind": "findings",
+  "generator": "example-producer",
+  "generated_at": "2026-05-01T10:00:00Z",
+  "scope": {
+    "source": "example run"
+  },
+  "required": [
+    "key",
+    "title"
+  ],
+  "warnings": [],
+  "field_meta": {
+    "severity": {
+      "meaning": "How serious the finding is, set by the producer",
+      "sensitive": false
+    },
+    "status": {
+      "meaning": "Handling status: open, in_progress, resolved or closed",
+      "sensitive": false
+    },
+    "target_date": {
+      "meaning": "Date by which the finding must be fixed",
+      "sensitive": false
+    },
+    "resource": {
+      "meaning": "Resource, component or file the finding is about",
+      "sensitive": false
+    },
+    "support_group": {
+      "meaning": "Team that must fix the finding",
+      "sensitive": false
+    },
+    "details": {
+      "meaning": "Full text of the source record, notes and attachment paths",
+      "sensitive": true
+    }
+  },
+  "records": [
+    {
+      "key": "F-1",
+      "title": "Certificate of the payments service expires",
+      "severity": "high",
+      "status": "open",
+      "target_date": "2026-05-10",
+      "resource": "payments-service",
+      "support_group": "Platform"
+    },
+    {
+      "key": "F-2",
+      "title": "Unused feature flag in the checkout",
+      "severity": "low",
+      "status": "open",
+      "resource": "checkout",
+      "support_group": "Platform",
+      "details": "Internal notes of the producer"
+    }
+  ]
+}

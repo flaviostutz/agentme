@@ -1,7 +1,7 @@
 import { usageError } from '../shared/errors';
 
 import { formatReference, inTextNarrative, sortKey } from './apa';
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import { dataFile, loadCandidates, readJsonFile, requireRun } from './model';
 import type { Deps } from './ports';
 import type { ScoreReport } from './scoring';
@@ -11,6 +11,17 @@ const USAGE = 'references-format --run <node-dir> [--json]';
 export type ReferenceLine = { id: string; cite: string; reference: string };
 
 export const runReferencesFormat = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'references-format --run .tmp/perform-literature-review/my-topic/root',
+      'references-format --run .tmp/perform-literature-review/my-topic/root --json',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const run = requireRun(deps.files, requireString(parsed, 'run', USAGE));
   const scoresFile = dataFile(run, 'scores');

@@ -5,8 +5,10 @@ description: >
   Activate this skill when the user asks to create, add, or write a new Policy (ADR, BDR, or EDR).
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-17
+  version: "1.7.0"
+  updated: 2026-12-21
+  deps-res: "../.assets/scope-placement.md, ../.assets/prerequisites-gate.md, ../.assets/scope-selection.md, ../.assets/meta-policy-compliance.md, ../.assets/lint-verification.md, ../../001-xdrs-standards.md, ../../002-policy-standards.md, ../../008-policy-structured-standards.md, ../../017-policy-numbering-ranges.md"
+  deps-bin: "npx>=7"
 ---
 
 ## Overview
@@ -45,16 +47,20 @@ Guides the creation of a well-structured Policy by following the standards in `_
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
 
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../.assets/scope-placement.md`, `../.assets/prerequisites-gate.md`, `../.assets/scope-selection.md`, `../.assets/meta-policy-compliance.md`, `../.assets/lint-verification.md`, `../../001-xdrs-standards.md`, `../../002-policy-standards.md`, `../../008-policy-structured-standards.md`, `../../017-policy-numbering-ranges.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `npx>=7`. Install options when a binary is missing or too old: `npx` (ships with Node.js and npm: `brew install node`, `mise use -g node@lts`, or the installer at https://nodejs.org; upgrade an old one with `npm install -g npm@latest`). If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), show the install options of the failing binaries, and halt unless the user explicitly says to proceed anyway.
+
 ### Phase 0: Scope Placement and Prerequisites Gate — MUST complete before writing
 
-1. Run the scope placement analysis from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/scope-placement.md` to determine and confirm the target scope.
-2. Once the scope is confirmed, run the prerequisites gate from the shared module at `.xdrs/_core/adrs/principles/skills/.assets/prerequisites-gate.md`. Substitute `[DOCUMENT TYPE]` with `policy`.
+1. Run the scope placement analysis from the shared module at [scope-placement.md](../.assets/scope-placement.md) to determine and confirm the target scope.
+2. Once the scope is confirmed, run the prerequisites gate from the shared module at [prerequisites-gate.md](../.assets/prerequisites-gate.md). Substitute `[DOCUMENT TYPE]` with `policy`.
 
 ### Phase 1: Understand the Decision
 
 1. Read the XDRS root `index.md` (default: `.xdrs/index.md`) to discover all active scopes and their canonical indexes. Skip scopes tagged `disabled`; scopes tagged `extends-only` apply only through an extending scope (see `_core-adr-policy-022.08-agent-resolution`).
-2. Read `.xdrs/_core/adrs/principles/001-xdrs-standards.md` in full to internalize structure rules, mandatory language, and the XDRS framework elements.
-3. Read `.xdrs/_core/adrs/principles/002-policy-standards.md` in full to internalize the Policy template and document writing rules.
+2. Read [001-xdrs-standards.md](../../001-xdrs-standards.md) in full to internalize structure rules, mandatory language, and the XDRS framework elements.
+3. Read [002-policy-standards.md](../../002-policy-standards.md) in full to internalize the Policy template and document writing rules.
 4. Treat `001-xdrs-standards` as the canonical source for all core XDRS element definitions (type, scope, subject, numbering, placement). Treat `002-policy-standards` as the canonical source for how to write and structure the document itself.
 5. Ask the user (or infer from context) the topic of the decision. Do NOT proceed to Phase 2 without a clear topic.
    - Ask one focused clarifying question at a time. Wait for the answer before asking the next question.
@@ -70,7 +76,7 @@ Consult `001-xdrs-standards` while making each choice in this phase. The summari
 - **ADR**: system context, integration pattern, overarching architectural choice
 - **EDR**: specific tool/library, coding practice, testing strategy, project structure
 
-**Scope** — confirmed in Phase 0. Follow the external-scope validation and subject selection guidance in `.xdrs/_core/adrs/principles/skills/.assets/scope-selection.md`.
+**Scope** — confirmed in Phase 0. Follow the external-scope validation and subject selection guidance in [scope-selection.md](../.assets/scope-selection.md).
 
 When type, scope, or subject cannot be confidently inferred, ask the user a clarifying question before proceeding. Ask one question at a time and wait for the answer; follow up if the response introduces new ambiguity.
 
@@ -133,7 +139,7 @@ Access logs must be retained for at least 90 days and reviewed monthly for suspi
 All external integrations should be reviewed annually for compliance with current security standards.
 ```
 
-Refer to `_core-adr-policy-008-policy-structured-standards` for full requirements and citation syntax.
+Refer to [`_core-adr-policy-008-policy-structured-standards`](../../008-policy-structured-standards.md) for full requirements and citation syntax.
 
 ```
 ---
@@ -164,6 +170,7 @@ valid-from: [Required. ISO date YYYY-MM-DD. Defaults to today's date when not sp
 ```
 
 Mandatory rules to apply while drafting:
+- Check the body word count while drafting. When the draft reaches 90% of the hard cap defined in `_core-adr-policy-002`, split it before adding more content instead of trimming in rounds: rules of another concern go to a new linked Policy, procedures and templates to a Skill or guide.
 - Always include frontmatter `apply-to:`. Use `All scopes` when the decision applies broadly, or a more specific description when the decision is narrowly scoped.
 - Always include frontmatter `valid-from:`. Use today's date in `YYYY-MM-DD` format when the user does not specify a date.
 - Use `valid-from:` only with `YYYY-MM-DD` ISO format.
@@ -182,7 +189,7 @@ Mandatory rules to apply while drafting:
 
 Check every item before finalizing:
 
-1. **Length**: Is it within the Policy file cap and every template section cap? Trim verbose explanations. Move detailed skills to a separate file and link.
+1. **Length**: Is it within the Policy file cap and every template section cap? Trim verbose explanations. Move detailed skills to a separate file and link. If it is at 90% of the hard cap or more (`_core-adr-policy-002`), split it now rather than squeezing it under the cap in further rounds.
 2. **Frontmatter**: Are `apply-to:` and `valid-from:` both present? `apply-to:` must describe the applicable context (use `All scopes` when broadly applicable). `valid-from:` must be set (use today's date if the user did not specify one).
 3. **Normative language**: Does every normative requirement in the Details and Decision Outcome sections use uppercase BCP 14 keywords per `_core-adr-policy-001`? Replace any lowercase `must`/`should`/`may` that express requirements, prohibitions, or permissions with MUST/MUST NOT, SHOULD/SHOULD NOT, or MAY/OPTIONAL respectively. Lowercase forms are only acceptable in Context sections, question statements, or when used with their ordinary English meaning.
 4. **Originality**: Does every sentence add value that cannot be found in a generic web search? Remove obvious advice. Keep only the project-specific decision.
@@ -190,7 +197,7 @@ Check every item before finalizing:
 6. **Redundancy**: Is the Policy the primary source for the decision itself, with related documents linked instead of duplicated wherever possible?
 7. **Conflicts section**: Is it present and filled if Phase 3 found any conflicts?
 8. **Index entries**: Will the new Policy be added to `[scope]/[type]/index.md` and the Policy root `index.md`?
-9. **Meta-policy compliance**: Run the shared module at `.xdrs/_core/adrs/principles/skills/.assets/meta-policy-compliance.md`. Substitute `[DOCUMENT]` with `policy`.
+9. **Meta-policy compliance**: Run the shared module at [meta-policy-compliance.md](../.assets/meta-policy-compliance.md). Substitute `[DOCUMENT]` with `policy`.
 
 If any check fails, revise and re-run this phase before proceeding.
 
@@ -205,7 +212,7 @@ If any check fails, revise and re-run this phase before proceeding.
 
 ### Phase 9: Verify Package structure with Lint
 
-Follow the lint verification steps in `.xdrs/_core/adrs/principles/skills/.assets/lint-verification.md`.
+Follow the lint verification steps in [lint-verification.md](../.assets/lint-verification.md).
 
 ### Constraints
 

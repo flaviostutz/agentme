@@ -75,9 +75,11 @@ Examples:
 
 Multiple skills under the same `[subject]/skills/` folder MAY share common instruction modules through a sibling `.assets/` directory placed directly under `skills/` (not inside any individual skill package) — for example `skills/.assets/shared-check.md`, referenced with a relative link from any skill in that folder. This keeps shared procedures DRY without duplicating instructions across skills.
 
-A skill's own `.assets/` folder and the shared `skills/.assets/` folder are exempt from orphan-asset tracking: their files do not need to be linked from `SKILL.md`, because they may hold scripts, templates, installed dependencies (e.g., `node_modules/`), or other runtime resources used by the skill. The shared `skills/.assets/` folder is the exception for scripts: it MUST hold only non-executable instruction modules (Markdown, templates), and a script needed by two skills is copied into each skill (see [`_core-adr-policy-021`](021-skill-bundling.md) rule `14`). When `SKILL.md` does link to an asset, the link MUST point either to the skill's own `.assets/` folder or to the shared `../.assets/` folder.
+A skill's own `.assets/` folder and the shared `skills/.assets/` folder are exempt from orphan-asset tracking: their files do not need to be linked from `SKILL.md`, because they may hold scripts, templates, installed dependencies (e.g., `node_modules/`), or other runtime resources used by the skill. The shared `skills/.assets/` folder is the exception for scripts: it MUST hold only non-executable instruction modules (Markdown, templates), and a script needed by two skills is copied into each skill. When `SKILL.md` does link to an asset, the link MUST point either to the skill's own `.assets/` folder or to the shared `../.assets/` folder.
 
-A skill MAY optionally be distributed as a self-contained standalone package (for example, to share it outside this repository) using the bundling mechanism defined in [`_core-adr-policy-021`](021-skill-bundling.md). Bundling is optional; skills that are always consumed as part of the full package do not need it.
+**Skill dependencies**
+
+A skill declares what it needs at runtime in optional `metadata` keys (`deps-skills`, `deps-scripts`, `deps-res`, `deps-bin`) and checks them in a Pre-flight first step that gives install directions for each binary; binaries may carry a `>=` minimum version, and script packages with dependencies add their package manager (`npm`, `pnpm` or `uv`) and its install step. Links in `SKILL.md` are authoring references unless declared as dependencies. The rules, including linting, are defined in [`_core-adr-policy-025`](025-skill-dependencies.md). Bundling or distributing skills with their dependencies is outside this repository's standards.
 
 **Directory roles**
 
@@ -100,11 +102,17 @@ name: [skill-name]              # required: matches the folder name exactly; max
 description: >            # required: what the skill does AND when to activate it; max 1024 chars (SHOULD stay near 250 when the trigger can be stated that tightly)
   Concise explanation of the skill and the situations in which an agent should load it.
 license: <license>        # optional
+permissions:              # optional: tools the skill declares it needs, from a closed vocabulary
+  - shell                        # shell | network | file_read | file_write | env | mcp
 metadata:                 # required
   author: <team-or-person>       # required
   version: "1.0.0"                # required: full semantic versioning
   updated: YYYY-MM-DD              # required: date of the last material content change
   sync-date: YYYY-MM-DD            # optional, opt-in: date of the last verification with other entities (see _core-adr-policy-024)
+  deps-skills: "../other-skill/SKILL.md"   # optional: runtime dependencies, comma-separated strings (see _core-adr-policy-025)
+  deps-scripts: "../other-skill/scripts/src/index.ts"   # optional
+  deps-res: "../../003-skill-standards.md"   # optional
+  deps-bin: "git>=2.30, npx"       # optional: binaries on the PATH, each with an optional >= minimum version
 ---
 
 ## Overview
@@ -165,6 +173,8 @@ Rules:
 - The directory name and the `name:` field MUST contain only lowercase alphanumeric characters and hyphens (e.g., `code-review`, `2fa-setup`).
 - `metadata` is REQUIRED. `metadata.version` MUST use full semantic versioning (`MAJOR.MINOR.PATCH`, e.g. `1.0.0`), consistent with [`_core-adr-policy-005`](005-semantic-versioning-for-xdrs-packages.md); `metadata.author` MUST be non-empty; `metadata.updated` MUST be an ISO `YYYY-MM-DD` date, refreshed whenever the skill's content materially changes.
 - `metadata.sync-date` is OPTIONAL and follows [`_core-adr-policy-024`](024-sync-date-frontmatter.md); it is distinct from `metadata.updated`, which records content changes only.
+- `metadata.deps-skills`, `metadata.deps-scripts`, `metadata.deps-res` and `metadata.deps-bin` are OPTIONAL and follow [`_core-adr-policy-025`](025-skill-dependencies.md).
+- `permissions` is OPTIONAL: a top-level YAML list (block or inline form) of the tool scope the skill declares, each item from the closed vocabulary `shell`, `network`, `file_read`, `file_write`, `env`, `mcp`. When present it MUST be non-empty with no duplicates; omit the key to declare nothing. It is declarative only and the host runtime enforces it. An agent or a scanner such as SkillSpector reads it to compare with the capabilities the skill's scripts use.
 - `description` SHOULD stay near 250 characters when the activation trigger can be stated that tightly, even though the hard cap remains 1024 characters — it is loaded into context on every activation scan.
 - `## Overview` SHOULD state the task objective, expected outcome, and relevant prerequisites or tools when they matter, and MUST contain nested subsections, in order, for `### Inputs`, `### Outputs`, `### Halt Conditions`, then the optional `### User Interaction` and `### Runtime Requirements`.
 - `### Inputs` MUST contain `#### Required` (the bare minimum needed to invoke the skill) then `#### Optional` (helpful extra context), in that order.
@@ -179,6 +189,7 @@ Rules:
 - Key recommendations MAY be tagged `[PROVEN]`, `[RECOMMENDED]`, or `[EXPERIMENTAL]` when a skill offers several viable approaches at different confidence levels.
 - For diagram format preferences and non-Markdown asset rules, see [`_core-adr-policy-020`](020-media-and-asset-standards.md).
 - `SKILL.md` MUST stay under 7000 words. Move lengthy reference material to `references/`; each `references/*.md` file MUST stay under 4000 words, splitting further when a single file grows unwieldy.
+- A `SKILL.md` reaching 6300 words and a `references/*.md` file reaching 3600 words (90% of each hard cap, body without frontmatter) MUST be split instead of squeezed under the cap: an edit that does not reduce the word count MUST first move content to a new `references/` file or a new skill, updating every inbound link. Each resulting file SHOULD end well below the threshold.
 - Use relative paths for all links; MUST NOT use absolute paths starting with `/`.
 - File names MUST be lowercase.
 - MUST NOT use emojis in skill content.
@@ -213,4 +224,4 @@ skills-ref validate .xdrs/[scope]/[type]/[subject]/skills/[skill-name]
 - [_core-adr-policy-023 - Skill runtime standards](023-skill-runtime-standards.md)
 - [_core-adr-policy-005 - Semantic versioning for XDRS packages](005-semantic-versioning-for-xdrs-packages.md)
 - [_core-adr-policy-006 - Research standards](006-research-standards.md)
-- [_core-adr-policy-021 - Skill bundling](021-skill-bundling.md)
+- [_core-adr-policy-025 - Skill dependencies](025-skill-dependencies.md)

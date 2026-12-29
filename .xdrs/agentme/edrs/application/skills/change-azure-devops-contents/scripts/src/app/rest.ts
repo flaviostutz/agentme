@@ -31,6 +31,8 @@ export const rest = async <T>(deps: Deps, options: RestOptions): Promise<T> => {
   );
 };
 
+const MAX_CODE_POINT = 1_114_111;
+
 // Plain text of a HTML fragment, used to compare content that Azure DevOps may re-format.
 export const plainText = (html: string | undefined | null): string =>
   (html ?? '')
@@ -40,6 +42,13 @@ export const plainText = (html: string | undefined | null): string =>
     .replaceAll('&gt;', '>')
     .replaceAll('&quot;', '"')
     .replaceAll('&#39;', "'")
+    .replaceAll(/&#(x[\da-f]+|\d+);/gi, (whole, code: string) => {
+      const point =
+        code.startsWith('x') || code.startsWith('X')
+          ? Number.parseInt(code.slice(1), 16)
+          : Number(code);
+      return point <= MAX_CODE_POINT ? String.fromCodePoint(point) : whole;
+    })
     .replaceAll('&amp;', '&')
     .replaceAll(/\s+/g, ' ')
     .trim();

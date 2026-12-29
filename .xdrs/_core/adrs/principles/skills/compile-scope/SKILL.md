@@ -4,8 +4,11 @@ description: >
   Compiles or updates any scope declaring `scope-type: compiled` from its configured external sources. Reads compilation meta-policies to discover sources, fetches content (git clone, local copy, or web scrape), plans policy changes, migrates policies one at a time with structured format, `## Source` sections, and `**compilation-note:**` markers, then runs lint and review. Documents source inconsistencies without inventing fixes. Activate when the user asks to compile, update, sync, refresh, or recompile a compiled scope.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-03
+  version: "1.9.0"
+  updated: 2026-12-21
+  deps-skills: "../review/SKILL.md"
+  deps-res: "../../019-compiled-scope-type.md, ../../008-policy-structured-standards.md"
+  deps-bin: "git>=2.30, npx>=7, uvx>=0.3"
 ---
 
 ## Overview
@@ -52,6 +55,10 @@ Performs a full compilation cycle for any scope declaring `scope-type: compiled`
 ## Instructions
 
 Keep every question and intermediate message <100 words and the final summary <150 words.
+
+### Pre-flight
+
+Check that these files exist, resolved from the real location of this SKILL.md (not through an `.agents/skills/` symlink): `../review/SKILL.md`, `../../019-compiled-scope-type.md`, `../../008-policy-structured-standards.md`. Check that these binaries are on the PATH with `command -v` (name only) and meet the minimum version, read with `<name> --version`: `git>=2.30`, `npx>=7`, `uvx>=0.3`. Install options when a binary is missing or too old: `git` (`brew install git`, `sudo apt install git`, or `winget install Git.Git`); `npx` (ships with Node.js and npm: `brew install node`, `mise use -g node@lts`, or the installer at https://nodejs.org; upgrade an old one with `npm install -g npm@latest`); `uvx` (ships with `uv`: `brew install uv`, `mise use -g uv`, or `curl -LsSf https://astral.sh/uv/install.sh | sh`; upgrade with `uv self update`). If any is missing, below its minimum, or its version cannot be determined, warn the user listing the items and that proceeding may not work properly (<60 words), show the install options of the failing binaries, and halt unless the user explicitly says to proceed anyway.
 
 ### Phase 0: Prerequisites Gate
 
@@ -107,9 +114,10 @@ Keep every question and intermediate message <100 words and the final summary <1
 
 For each TODO item marked CREATE or UPDATE, in sequence:
 
-1. **Write the policy file** (<2600 words, per `_core-adr-policy-002`) following `_core-adr-policy-019` and `_core-adr-policy-008`:
+1. **Write the policy file** (<2600 words, per `_core-adr-policy-002`) following [`_core-adr-policy-019`](../../019-compiled-scope-type.md) and [`_core-adr-policy-008`](../../008-policy-structured-standards.md):
    - Use standard policy frontmatter: `name`, `description`, `apply-to` (<40 words), `valid-from`. Generate these from the source text; they are exempt from the no-invented-content rule per policy-019 rule 05. Do NOT add `sync-date` to compiled policies; it lives only in the scope `index.md` (`_core-adr-policy-024.07-compiled-scopes`).
    - Use structured numbered rule blocks for all claims (per `_core-adr-policy-008`).
+   - When the policy reaches 90% of the hard cap (`_core-adr-policy-002`), stop and split it by source section into an additional policy, adding it to the TODO list, instead of trimming in rounds.
    - Transcribe source content faithfully. Do NOT invent, infer beyond what the source states, or fill gaps. Preserve ambiguities as-is.
 
 2. **Add a `**compilation-note:**` marker** inside a rule body only when the mapping from source to rule is not obvious — for example: indirect references, conclusions drawn by connecting multiple source sections, interpretations that required judgment, or cases where the same source passage could be read differently. Do NOT add a marker when the rule is a direct, literal transcription of a single source statement. Place the marker as a new sentence at the end of the rule body and keep it <60 words. Example:
@@ -147,7 +155,7 @@ After writing each policy:
 
 ### Phase 7: Review
 
-1. Read and follow `.xdrs/_core/adrs/principles/skills/review/SKILL.md` fully, scoped to the compiled scope.
+1. Read and follow [review](../review/SKILL.md) fully, scoped to the compiled scope.
 2. Apply any review notes from the meta-policy's `## Review Notes` section as additional mandatory conventions during this review.
 3. Fix only mechanical and structural findings from the review. Do NOT invent content to resolve content-level findings.
 4. Any review findings that require inventing or guessing content MUST be recorded as inconsistencies in Phase 8.

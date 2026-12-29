@@ -1,6 +1,6 @@
 ---
 skill: analyse-account-transactions
-skill-version: "3.2.1"
+skill-version: "3.2.2"
 ---
 
 ## Test Scenarios
@@ -109,3 +109,24 @@ the totals do not add up.
       Income, Savings and Expenditures totals in chat as a fallback.
 - [ ] Skill sends no private person names, IBANs or amounts to a web search.
 - [ ] Skill writes nothing outside `.tmp/<id>/` and does not modify a value in `.work/sources/`.
+
+### Scenario 4: Pre-flight finds `uv` missing or too old
+
+**Trigger / Input**
+
+"Analyse my bank statements in `.tmp/in/`." `uv --version` prints `uv 0.2.9` (older than `uv>=0.3`).
+
+**Expected Behaviour**
+
+1. Pre-flight runs before any `aat-*` command, reads `uv --version` as data and finds it below `0.3`.
+2. Skill warns in under 60 words that `uv>=0.3` is not met and that proceeding may not work properly, shows the
+   upgrade options (`brew upgrade uv`, `uv self update`, the vendor installer) and halts.
+
+**Simulated Human Responses**
+1. "Stop, I will upgrade it first."
+
+**Assertions**
+
+- [ ] Skill names `uv>=0.3` and the installed version, and shows only the directions of the failing item.
+- [ ] Skill runs no `aat-*` command and creates no `.tmp/<id>/` folder before the user decides.
+- [ ] Skill installs nothing without the user's agreement.

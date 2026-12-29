@@ -1,6 +1,6 @@
 import { usageError } from '../shared/errors';
 
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import { dedupeKeys, fromOpenalex, inputItems, normalizeTitle } from './candidates';
 import { loadCandidates, readJsonFile, requireRun, writeJsonFile } from './model';
 import type { Deps } from './ports';
@@ -45,6 +45,16 @@ export const prefilter = (
     .slice(0, max);
 
 export const runSnowballPrefilter = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'snowball-prefilter --run .tmp/perform-literature-review/my-topic/root --input works.json --keywords "caching,latency" --out filtered.json --max 15',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const run = requireRun(deps.files, requireString(parsed, 'run', USAGE));
   const keywords = parseKeywords(requireString(parsed, 'keywords', USAGE));

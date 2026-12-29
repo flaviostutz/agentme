@@ -1,8 +1,10 @@
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { parseArgs } from './args';
 import type { Deps } from './ports';
 
+export type Help = { usage: string; examples: readonly string[] };
 export type Item = Record<string, unknown>;
 export type ItemStatus = 'verified' | 'already-present' | 'error';
 export type ItemResult = { status: ItemStatus; [key: string]: unknown };
@@ -57,12 +59,14 @@ export const runBatch = async (
   return results;
 };
 
-// Shared command wrapper: exit 2 on bad input, 1 when any item failed, else 0.
+// Shared command wrapper: exit 2 on bad input, 1 when any item failed, else 0; --help exits 0.
 export const runBatchCommand = async (
   argv: readonly string[],
   handler: Handler,
   deps: Deps,
+  help: Help,
 ): Promise<number> => {
+  if (printHelpIfRequested(argv, help.usage, deps.output, ...help.examples)) return 0;
   const results = await runBatch(readItems(argv, deps), handler, deps);
   deps.output.out(`${JSON.stringify(results, undefined, 2)}\n`);
   return results.some((result) => result.status === 'error') ? 1 : 0;

@@ -45,13 +45,35 @@ describe('runBatch', () => {
 });
 
 describe('runBatchCommand', () => {
+  const help = {
+    usage: 'tool-create [--input <items.json>]',
+    examples: ['tool-create --input items.json'],
+  };
+
   it('returns 0 for success and an empty batch, and 1 when any item failed', async () => {
     const empty = createWorld({ input: '[]' });
-    expect(await runBatchCommand([], async () => ({ status: 'verified' }), empty.deps)).toBe(0);
+    expect(await runBatchCommand([], async () => ({ status: 'verified' }), empty.deps, help)).toBe(
+      0,
+    );
     expect(empty.stdout.join('').trim()).toBe('[]');
     const failing = createWorld({ input: '[{}]' });
     expect(
-      await runBatchCommand([], async () => ({ status: 'error', error: 'e' }), failing.deps),
+      await runBatchCommand([], async () => ({ status: 'error', error: 'e' }), failing.deps, help),
     ).toBe(1);
   });
+
+  it.each([['--help'], ['-h']])(
+    'prints usage and examples for %s, exits 0 and reads no input or item (acceptance)',
+    async (flag) => {
+      const world = createWorld();
+      const handler = jest.fn();
+      const read = jest.spyOn(world.deps.input, 'read');
+      expect(await runBatchCommand([flag], handler, world.deps, help)).toBe(0);
+      expect(world.stdout.join('')).toContain('Usage: tool-create [--input <items.json>]');
+      expect(world.stdout.join('')).toContain('Examples:\n  tool-create --input items.json');
+      expect(world.stderr).toEqual([]);
+      expect(read).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
 });

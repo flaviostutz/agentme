@@ -127,3 +127,22 @@ describe('chatCommand', () => {
     expect(world.calls).toContain('closeTab 1');
   });
 });
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['search', searchCommand],
+    ['chat', chatCommand],
+  ])(
+    '%s prints usage and examples to stdout, exits 0 and never opens the browser',
+    async (name, command) => {
+      const world = createWorld();
+      const seen: { session?: string } = {};
+      expect(await command(['--help'], wiringOf(world, seen))).toBe(0);
+      expect(world.stdout.join('')).toContain(`Usage: ${name} --`);
+      expect(world.stdout.join('')).toContain(`Examples:\n  ${name} --`);
+      expect(world.stderr).toEqual([]);
+      expect(seen.session).toBeUndefined();
+      expect(world.calls).toEqual([]);
+    },
+  );
+});

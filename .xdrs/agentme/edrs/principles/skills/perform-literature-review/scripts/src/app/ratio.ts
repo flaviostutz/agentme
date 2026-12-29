@@ -1,6 +1,6 @@
 import { usageError } from '../shared/errors';
 
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import type { Deps } from './ports';
 import { asEnum } from './validate';
 
@@ -153,6 +153,17 @@ const budgetTable = (preset: Preset): string[] => {
 };
 
 export const runReviewRatioCheck = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'review-ratio-check --preset standard --budgets',
+      'review-ratio-check --preset standard --file .tmp/perform-literature-review/my-topic/root/review.md',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const preset = asEnum(requireString(parsed, 'preset', USAGE), PRESETS, '--preset');
   if (parsed['budgets'] === true) {

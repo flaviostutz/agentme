@@ -1,6 +1,6 @@
 ---
 skill: refine-plan-mode
-skill-version: "3.8.1"
+skill-version: "3.9.0"
 ---
 
 ## Test Scenarios

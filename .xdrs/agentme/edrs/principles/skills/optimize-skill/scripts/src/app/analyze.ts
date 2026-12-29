@@ -2,7 +2,7 @@ import { parseClaudeCode } from '../adapters/harness/claude-code';
 import { parseCopilot } from '../adapters/harness/copilot';
 import { notFoundError, usageError } from '../shared/errors';
 
-import { parseArgs } from './args';
+import { parseArgs, printHelpIfRequested } from './args';
 import { buildDigest, type SkillInfo } from './digest';
 import type { Deps } from './ports';
 import { countWords } from './skill-lint';
@@ -15,6 +15,22 @@ const TEST_OR_CONFIG = /(\.test\.|_mock\.|eslint\.config|jest\.config|\.d\.ts$)/
 const SCRIPT_EXT = /\.(ts|py|sh)$/;
 const ENTRY_DIRS = /(^|\/)scripts\/(src\/)?(adapters\/cli\/)?[^/]+$/;
 
+// A flat compiled bundle (agentme-edr-006) has no folders: `scripts/src/adapters/cli/run.ts` becomes
+// `scripts_src_adapters_cli_run.ts`, and an embedded dependency adds its `<owner>_` prefix.
+const FLAT_ENTRY =
+  /^(?:[^/]+?_)?scripts_(?:src_)?(?:adapters_cli_)?(?!(?:src|app|shared|adapters)_)[^/]+\.(?:ts|py|sh)$/;
+const FLAT_REFERENCE = /^(?!.*scripts_)(?:[^/]+?_)?(?:references|assets)_[^/]+$/;
+
+const isScript = (p: string): boolean =>
+  SCRIPT_EXT.test(p) &&
+  !TEST_OR_CONFIG.test(p) &&
+  (p.includes('/') ? ENTRY_DIRS.test(`/${p}`) : FLAT_ENTRY.test(p));
+
+const isReference = (p: string): boolean =>
+  p.includes('/')
+    ? p.startsWith('references/') || p.startsWith('.assets/')
+    : FLAT_REFERENCE.test(p);
+
 const basename = (p: string): string => p.split('/').at(-1) ?? p;
 
 // Claude Code names a project folder after the working directory, with separators replaced by dashes.
@@ -25,12 +41,8 @@ const readSkillInfo = async (dir: string, deps: Deps): Promise<SkillInfo> => {
   const files = await deps.fs.listFiles(dir);
   return {
     words: countWords(await deps.fs.readText(`${dir}/SKILL.md`)),
-    scripts: files
-      .filter((p) => SCRIPT_EXT.test(p) && !TEST_OR_CONFIG.test(p) && ENTRY_DIRS.test(`/${p}`))
-      .map((p) => basename(p)),
-    references: files
-      .filter((p) => p.startsWith('references/') || p.startsWith('.assets/'))
-      .map((p) => basename(p)),
+    scripts: files.filter((p) => isScript(p)).map((p) => basename(p)),
+    references: files.filter((p) => isReference(p)).map((p) => basename(p)),
   };
 };
 
@@ -73,6 +85,17 @@ const loadTrace = async (args: Record<string, string>, deps: Deps): Promise<Trac
 };
 
 export const runAnalyze = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'analyze --target optimize-skill --skill-dir .xdrs/agentme/edrs/principles/skills/optimize-skill',
+      'analyze --file ~/.claude/projects/<project>/<session>.jsonl --harness claude-code',
+    )
+  ) {
+    return 0;
+  }
   const args = parseArgs(argv, ['file', 'trace', 'harness', 'target', 'skill-dir'], USAGE);
   const trace = await loadTrace(args, deps);
   const info =

@@ -1,4 +1,5 @@
 import { COMMENTS_API_VERSION } from '../shared/constants';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { parseArgs, requireString } from './args';
 import { type Asset, downloadAssets, mergeAssets } from './attachments';
@@ -80,6 +81,15 @@ const readComments = async (
 
 // Reads one work item with comments, project visibility, downloaded attachments and linked URLs.
 export const runWorkItemGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'work-item-get --work-item-url https://dev.azure.com/contoso/Widgets/_workitems/edit/123',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parseWorkItemUrl(requireString(parsed, 'work-item-url', USAGE));
   const base = `${ref.orgUrl}/${ref.project}/_apis/wit/workitems/${ref.id}`;

@@ -179,10 +179,13 @@ const dispatch = (io: Io, cmd: string, file: string, rest: readonly string[]): v
 // Runs one command and returns the process exit code.
 export const run = (argv: readonly string[], io: Io): number => {
   const [cmd, file, ...rest] = argv;
-  const help = cmd === '--help' || cmd === '-h';
-  if (cmd === undefined || help || file === undefined) {
+  if (cmd === '--help' || cmd === '-h') {
+    io.out(usage());
+    return 0;
+  }
+  if (cmd === undefined || file === undefined) {
     io.err(usage());
-    return help ? 0 : 1;
+    return 1;
   }
   try {
     dispatch(io, cmd, file, rest);

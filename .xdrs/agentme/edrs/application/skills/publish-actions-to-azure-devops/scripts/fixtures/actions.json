@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "kind": "actions",
+  "generator": "propose-actions",
+  "generated_at": "2026-05-01T11:00:00Z",
+  "scope": {
+    "findings_files": ["findings.json"]
+  },
+  "required": ["key", "title"],
+  "warnings": [],
+  "field_meta": {
+    "support_group": { "meaning": "Team that does the action", "sensitive": false },
+    "findings": { "meaning": "Findings closed by this action, by producer and key", "sensitive": false },
+    "severity": { "meaning": "Highest severity of the findings", "sensitive": false },
+    "urgency": { "meaning": "When to do it: now, then or later", "sensitive": false },
+    "executive_summary": { "meaning": "One sentence on why the action matters", "sensitive": false },
+    "description": { "meaning": "Numbered steps with the values and snippets to apply", "sensitive": false },
+    "affected_elements": { "meaning": "Elements the action changes", "sensitive": false },
+    "affected_elements[].source": { "meaning": "Where the element value was read", "sensitive": true },
+    "how_to_guides": { "meaning": "Guides that help to do the action", "sensitive": false },
+    "how_to_test": { "meaning": "How to check that the action worked", "sensitive": false },
+    "context_map": { "meaning": "Researched context of the action", "sensitive": false },
+    "team_request": { "meaning": "How to ask another team", "sensitive": false },
+    "target": { "meaning": "Target date with days and source", "sensitive": false },
+    "sensitive": { "meaning": "True when a covered finding is of a sensitive type", "sensitive": false },
+    "clues": { "meaning": "Private investigation hints for the producer", "sensitive": true },
+    "notes": { "meaning": "Free notes of the producer", "sensitive": true }
+  },
+  "records": [
+    {
+      "key": "A-1",
+      "title": "Renew the payments certificate",
+      "support_group": "Platform",
+      "findings": [{ "producer": "example-producer", "key": "F-1" }],
+      "severity": "high",
+      "urgency": "then",
+      "executive_summary": "The payments certificate expires soon.",
+      "description": "1. Request a new certificate\n2. Deploy it to the gateway",
+      "affected_elements": [
+        {
+          "element": "payments-gateway",
+          "where": "tls.certificate",
+          "change": "replace the certificate",
+          "source": "internal-inventory-export-2026-04"
+        }
+      ],
+      "how_to_guides": [
+        { "label": "Certificate guide", "url": "https://docs.example.invalid/certs", "use": "renewal steps" }
+      ],
+      "how_to_test": "Open the gateway and check the new expiry date.",
+      "context_map": {
+        "component": "payments-gateway",
+        "architecture": "Edge gateway in front of the payments service.",
+        "references": [],
+        "teams": [{ "name": "Platform", "role": "owner", "source": "docs/gateway.md" }],
+        "processes": "not_available",
+        "verified_against": ["docs/gateway.md"]
+      },
+      "target": { "date": "2026-05-10" },
+      "clues": "private-hint-do-not-publish-1234",
+      "notes": "private-note-do-not-publish-5678"
+    },
+    {
+      "key": "A-2",
+      "title": "Rotate the exposed access token",
+      "support_group": "Platform",
+      "findings": [
+        { "producer": "example-producer", "key": "F-2" },
+        { "producer": "example-producer", "key": "F-3" }
+      ],
+      "severity": "critical",
+      "urgency": "now",
+      "sensitive": true,
+      "description": "1. Revoke the token\n2. Issue a new one",
+      "context_map": {
+        "component": "token service",
+        "architecture": "Issues the tokens of the payments API.",
+        "references": [],
+        "teams": [{ "name": "Platform", "role": "owner", "source": "docs/tokens.md" }],
+        "processes": "not_available",
+        "verified_against": ["docs/tokens.md"]
+      },
+      "clues": "token-found-in-a-private-channel-9999"
+    },
+    {
+      "key": "A-3",
+      "title": "Document the support rota",
+      "support_group": "Unrouted team",
+      "findings": [{ "producer": "example-producer", "key": "F-4" }],
+      "severity": "low",
+      "urgency": "later"
+    }
+  ]
+}

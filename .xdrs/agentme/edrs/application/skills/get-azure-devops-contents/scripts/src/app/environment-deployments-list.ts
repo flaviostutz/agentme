@@ -1,5 +1,6 @@
 import { DEFAULT_RECORDS, MAX_RECORDS } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { nn } from './pipelines';
 import { intOption, optionalString, parseArgs } from './args';
@@ -31,6 +32,15 @@ export const runEnvironmentDeploymentsList = async (
   argv: readonly string[],
   deps: Deps,
 ): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'environment-deployments-list --project-url https://dev.azure.com/contoso/Widgets --environment production',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const projectUrl = optionalString(parsed, 'project-url');
   const environment = optionalString(parsed, 'environment');

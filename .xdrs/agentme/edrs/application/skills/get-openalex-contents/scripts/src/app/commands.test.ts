@@ -136,3 +136,18 @@ describe('runBudgetGet', () => {
     await expect(runBudgetGet(['--x'], createWorld().deps)).rejects.toThrow(/unknown flag/);
   });
 });
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['works-list', runWorksList],
+    ['work-get', runWorkGet],
+    ['budget-get', runBudgetGet],
+  ])('%s prints usage and examples to stdout, exits 0 and makes no request', async (name, run) => {
+    const world = createWorld();
+    expect(await run(['--help'], world.deps)).toBe(0);
+    expect(world.stdout.join('')).toContain(`Usage: ${name}`);
+    expect(world.stdout.join('')).toContain(`Examples:\n  ${name}`);
+    expect(world.stderr).toEqual([]);
+    expect(world.urls).toEqual([]);
+  });
+});

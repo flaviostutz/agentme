@@ -14,6 +14,8 @@ export default [
     rules: {
       // unicorn/no-null makes undefined the single "absent value", so banning it too is contradictory.
       'no-undefined': 'off',
+      // The standard findings file (agentme-edr-021) uses snake_case keys.
+      camelcase: 'off',
       'unicorn/no-null': 'off',
     },
   },

@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { usageError } from '../shared/errors';
 
-import { parseArgs, type ParsedArgs, requireString } from './args';
+import { parseArgs, type ParsedArgs, printHelpIfRequested, requireString } from './args';
 import { normalizeTitle } from './candidates';
 import { readJsonFile, writeJsonFile } from './model';
 import type { Deps } from './ports';
@@ -266,6 +266,17 @@ const raiseLimits = (deps: Deps, rootDir: string, parsed: ParsedArgs): Outcome =
 };
 
 export const runGraph = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'graph --root-dir .tmp/perform-literature-review/my-topic --action init --id my-topic --question "<question>" --preset standard',
+      'graph --root-dir .tmp/perform-literature-review/my-topic --action show',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const rootDir = requireString(parsed, 'root-dir', USAGE);
   const action = requireString(parsed, 'action', USAGE);

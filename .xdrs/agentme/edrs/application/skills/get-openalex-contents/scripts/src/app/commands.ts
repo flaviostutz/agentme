@@ -1,4 +1,5 @@
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { parseArgs, type ParsedArgs } from './args';
 import {
@@ -100,6 +101,17 @@ const worksListParams = (parsed: ParsedArgs): WorksListParams => {
 };
 
 export const runWorksList = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      WORKS_LIST_USAGE,
+      deps.output,
+      'works-list --search "graph neural networks" --per-page 10',
+      'works-list --filter publication_year:2024 --select id,title,cited_by_count',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   rejectUnknown(
     parsed,
@@ -143,6 +155,17 @@ export const workPath = (id: string | undefined, doi: string | undefined): strin
 };
 
 export const runWorkGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      WORK_GET_USAGE,
+      deps.output,
+      'work-get --id W2741809807',
+      'work-get --doi 10.1234/abc --select id,title',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   rejectUnknown(parsed, ['id', 'doi', 'select'], WORK_GET_USAGE);
   const path = workPath(
@@ -160,6 +183,7 @@ export const runWorkGet = async (argv: readonly string[], deps: Deps): Promise<n
 };
 
 export const runBudgetGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (printHelpIfRequested(argv, 'budget-get', deps.output, 'budget-get')) return 0;
   rejectUnknown(parseArgs(argv), [], 'budget-get');
   const result = await callApi(deps, `works/${BUDGET_PROBE_WORK}`, { select: 'id' });
   print(deps, base(result));

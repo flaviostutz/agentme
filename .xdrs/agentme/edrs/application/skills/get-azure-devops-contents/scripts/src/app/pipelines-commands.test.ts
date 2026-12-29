@@ -925,3 +925,26 @@ describe('run-logs-get', () => {
     expect(json(world).dir).toBe('.tmp/get-azure-devops-contents/mine');
   });
 });
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['environment-deployments-list', runEnvironmentDeploymentsList],
+    ['environments-list', runEnvironmentsList],
+    ['pipeline-get', runPipelineGet],
+    ['pipelines-search', runPipelinesSearch],
+    ['repo-file-get', runRepoFileGet],
+    ['run-approvals-list', runRunApprovalsList],
+    ['run-get', runRunGet],
+    ['run-logs-get', runRunLogsGet],
+    ['run-timeline', runRunTimeline],
+    ['runs-list', runRunsList],
+    ['tags-list', runTagsList],
+  ])('%s prints usage and examples to stdout, exits 0 and makes no az call', async (name, run) => {
+    const world = createWorld();
+    expect(await run(['--help'], world.deps)).toBe(0);
+    expect(world.stdout.join('')).toContain(`Usage: ${name} `);
+    expect(world.stdout.join('')).toContain(`Examples:\n  ${name} `);
+    expect(world.stderr).toEqual([]);
+    expect(world.azCalls).toEqual([]);
+  });
+});

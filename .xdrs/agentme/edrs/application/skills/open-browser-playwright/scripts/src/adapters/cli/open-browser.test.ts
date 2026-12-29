@@ -46,6 +46,19 @@ describe('open-browser CLI', () => {
     expect(world.stderr.join('')).toMatch(/^RESULT: error - no open browser for session s1/);
   });
 
+  it.each([['--help'], ['-h']])(
+    'prints usage and examples to stdout for %s and exits 0 before touching the browser',
+    async (flag) => {
+      const world = makeWorld();
+      await expect(main([flag], world.deps)).resolves.toBe(0);
+      expect(world.stdout.join('')).toContain('Usage: open-browser <session> <url>');
+      expect(world.stdout.join('')).toContain('open-browser tidy <session>');
+      expect(world.stdout.join('')).toContain('Examples:\n  open-browser wiki https://');
+      expect(world.stderr).toEqual([]);
+      expect(world.waits).toEqual([]);
+    },
+  );
+
   it('maps usage errors to exit 64 without any output on stdout', async () => {
     const world = makeWorld();
     await expect(main([], world.deps)).resolves.toBe(64);

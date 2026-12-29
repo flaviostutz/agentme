@@ -1,5 +1,6 @@
 import { DEFAULT_RUNS, MAX_RUNS } from '../shared/constants';
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import {
   enumOption,
@@ -83,6 +84,15 @@ const buildsQuery = (pipelineId: number, filters: Filters): string => {
 
 // Lists the most recent runs of a pipeline with their stages; one timeline request per run.
 export const runRunsList = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'runs-list --pipeline-url "https://dev.azure.com/contoso/Widgets/_build?definitionId=12" --top 5',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parsePipelineUrl(requireString(parsed, 'pipeline-url', USAGE));
   const filters = filtersOf(parsed);

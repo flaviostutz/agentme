@@ -61,6 +61,16 @@ describe('createAz', () => {
     expect(recorded.waits).toEqual(['dev.azure.com', 'acme.visualstudio.com', 'dev.azure.com']);
   });
 
+  it('names the missing binary instead of an empty error when az is not installed (edge case)', async () => {
+    const az = createAz(
+      { ...process.env, AZ_BIN: 'agentme-missing-az-binary' },
+      recordingThrottle().throttle,
+    );
+    await expect(az.run(['version'])).rejects.toThrow(
+      'agentme-missing-az-binary not found on PATH: install it (see the Pre-flight of the skill)',
+    );
+  });
+
   describe('rate limits (agentme-edr-129)', () => {
     it('waits 5 s and retries once after a rate-limit error (integration)', async () => {
       const dir = mkdtempSync(path.join(os.tmpdir(), 'az-rl-'));

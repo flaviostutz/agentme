@@ -1,3 +1,5 @@
+import { printHelpIfRequested } from '../shared/skill-commons';
+
 import { enumOption, optionalString, parseArgs, requireString } from './args';
 import { readTimeline, runWebUrl, stageNameOf, treeOrder, type TimelineRecord } from './pipelines';
 import type { Deps } from './ports';
@@ -43,6 +45,15 @@ const tableOf = (rows: readonly Row[], byId: ReadonlyMap<string, TimelineRecord>
 
 // Lists the stages, jobs and tasks of a run with their results and log ids (feed log ids to run-logs-get).
 export const runRunTimeline = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'run-timeline --run-url "https://dev.azure.com/contoso/Widgets/_build/results?buildId=9001" --format table',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parseRunUrl(requireString(parsed, 'run-url', USAGE));
   const stageFilter = optionalString(parsed, 'stage')?.toLowerCase();

@@ -1,3 +1,5 @@
+import { printHelpIfRequested } from '../shared/skill-commons';
+
 import { parseArgs, requireString } from './args';
 import { displayName, pipelineWebUrl, variablesOf } from './pipelines';
 import type { Deps } from './ports';
@@ -21,8 +23,27 @@ type Definition = {
   variables?: Parameters<typeof variablesOf>[0];
 };
 
+const repositoryOf = (repository: Definition['repository']): object | null =>
+  repository
+    ? {
+        id: repository.id ?? null,
+        name: repository.name ?? null,
+        type: repository.type ?? null,
+        defaultBranch: repository.defaultBranch ?? null,
+      }
+    : null;
+
 // Reads one pipeline definition: YAML file, repository, triggers, tags and variables.
 export const runPipelineGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'pipeline-get --pipeline-url "https://dev.azure.com/contoso/Widgets/_build?definitionId=12"',
+    )
+  )
+    return 0;
   const ref = parsePipelineUrl(requireString(parseArgs(argv), 'pipeline-url', USAGE));
   const definition = await restGet<Definition>(
     deps.az,
@@ -41,14 +62,7 @@ export const runPipelineGet = async (argv: readonly string[], deps: Deps): Promi
     authoredBy: displayName(definition.authoredBy),
     processType: definition.process?.type ?? null,
     yamlFilename: definition.process?.yamlFilename ?? null,
-    repository: definition.repository
-      ? {
-          id: definition.repository.id ?? null,
-          name: definition.repository.name ?? null,
-          type: definition.repository.type ?? null,
-          defaultBranch: definition.repository.defaultBranch ?? null,
-        }
-      : null,
+    repository: repositoryOf(definition.repository),
     tags: definition.tags ?? [],
     triggers: definition.triggers ?? [],
     variables: variablesOf(definition.variables),

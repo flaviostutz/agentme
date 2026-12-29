@@ -11,6 +11,8 @@ Layered per [agentme-edr-126](../../../../application/126-pragmatic-hexagonal-ar
 - `src/adapters/connectors/local-fs/files.ts` - file listing with `.gitignore` support
 - `src/app/check.ts`, `hub.ts`, `dates.ts` - the `check` command, hub parsing with the single item list `ITEMS`, review date rules
 - `src/app/discover.ts`, `keywords.ts` - the `discover` command, keyword and pattern tables
+- `src/app/findings.ts` - the `findings` command: converts `check` findings and the judged findings into the standard `findings.json` records
+- `src/shared/skill-commons.ts` - the single re-export of the `skill-commons` library (`deps-scripts`), which validates and writes the file
 - `*.test.ts`, `testkit_mock.ts` - Jest tests and their synthetic fixture helpers
 
 ## Usage
@@ -22,6 +24,7 @@ npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts check --dir . --today 2026-11
 npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts discover --dir ../my-app
 npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts discover --dir ../my-app --json --out-id 20261123120000
 npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts discover --dir ../my-app --keywords extra-keywords.json
+npx -y tsx@4.23.15 src/adapters/cli/review-gdpr.ts findings --dir ../my-app --out-id 20261123120000 --judged judged.json
 ```
 
 ### check
@@ -71,13 +74,26 @@ Add words to a JSON file and pass it with `--keywords`. Multi-word keywords use 
 { "pii": ["loyalty_card", "matrikelnummer"], "special": ["blutgruppe"] }
 ```
 
+### findings
+
+Runs `check` and writes the standard `findings.json` ([agentme-edr-policy-021](../../../../principles/021-findings-and-actions-standard.md)) to `<dir>/.tmp/review-gdpr/<id>/`, validated by `skill-commons` before writing. Generator `review-gdpr`; ERROR gives severity `high`, WARNING gives `medium`; status is `open`; `key` is `<rule>@<file[:line]>` (a repeat gets `#2`, `#3`); `resource` is the location. It prints the overview of the file, then `results-path: <path>`. Only rule ids, titles and locations are written, never values found in the audited application.
+
+`--judged <file>` merges the findings of the judgement phases: a JSON array of `{ severity: "ERROR"|"WARNING", rule, file, line?, title, description? }`. Unknown attributes and text that looks like an email or a number of 9 or more digits are rejected (exit 2) without echoing the text. Without `--judged` the file holds the `check` findings only, and a warning says so.
+
+| Option | Meaning |
+|---|---|
+| `--dir <path>` | Directory to audit (default: current directory) |
+| `--judged <file>` | Judged findings to merge |
+| `--out-id <id>` | Run folder id, `[A-Za-z0-9._-]+` (default: local time `YYYYMMDDHHMMSS`) |
+| `--today YYYY-MM-DD` | Override today's date (testing) |
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | Success (`check` found no ERROR; `discover` completed) |
+| 0 | Success (`check` found no ERROR; `discover` and `findings` completed) |
 | 1 | `check` reported an ERROR, or a runtime failure such as an unwritable run folder |
-| 2 | Usage error: unknown command or option, missing value, invalid `--today`, `--dir`, `--out-id` or keywords file |
+| 2 | Usage error: unknown command or option, missing value, invalid `--today`, `--dir`, `--out-id`, keywords file or judged file; or `findings.json` rejected by the `skill-commons` validator |
 
 ## Application API
 
@@ -99,4 +115,4 @@ const resultsPath = writeDiscover('../my-app', 'run-1', found);
 - `make test` runs Jest on synthetic fixtures with an 80% coverage floor. A test fails when `ITEMS` in `hub.ts` differs from the item table of agentme-adr-policy-501 rule 06
 - `make clean` removes `node_modules` and caches
 
-The skill-level `Makefile` in the parent folder delegates to these targets and bundles the runtime sources into `dist/build/` and `dist/review-gdpr.zip`.
+The skill-level `Makefile` in the parent folder delegates to these targets. It does not bundle: `build` is a no-op, and `test` also runs the CLI entry point from its repository path to check the usage-error exit code. Distribution is done by `compile-skill-bundle` from the `deps-*` declarations in `SKILL.md`.

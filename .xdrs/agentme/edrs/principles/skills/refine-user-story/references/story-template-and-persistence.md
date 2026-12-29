@@ -154,7 +154,7 @@ After the story is written, persist it according to the active initiative contex
    linking the current story. Number them after the highest existing NNN and insert
    ` — pending` task links in the same Milestone (or a new one for a distinct Feature). Do not offer
    TODO.md for deferred slices.
-5. Add the back-link at the bottom: `**Epic initiative:** [NNN-epic-slug.md](../NNN-epic-slug.md)`.
+5. Add the back-link at the bottom, using the `**Epic initiative:**` line of the template above.
 
 **When no XDRS initiative doc is active:** ask where to save the story (default
 `userstory-NNN-slug.md` at the workspace root). With deferred stories, ask whether to add them to an

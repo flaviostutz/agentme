@@ -1,4 +1,5 @@
 import { DEFAULT_SEARCH_LIMIT, MAX_ENVIRONMENTS } from '../shared/constants';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { displayName } from './pipelines';
 import { intOption, optionalString, parseArgs, requireString } from './args';
@@ -19,6 +20,15 @@ type Environment = {
 
 // Lists ADO Environments of a project; the server only filters by exact name, so --name is a substring match done here.
 export const runEnvironmentsList = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'environments-list --project-url https://dev.azure.com/contoso/Widgets --name prod',
+    )
+  )
+    return 0;
   const parsed = parseArgs(argv);
   const ref = parseProjectUrl(requireString(parsed, 'project-url', USAGE));
   const name = optionalString(parsed, 'name')?.toLowerCase();

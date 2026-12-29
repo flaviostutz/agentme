@@ -1,6 +1,6 @@
 import { usageError } from '../shared/errors';
 
-import { parseArgs, requireString } from './args';
+import { parseArgs, printHelpIfRequested, requireString } from './args';
 import { dataFile, readJsonFile, requireRun, writeJsonFile } from './model';
 import type { Deps } from './ports';
 import type { ScoreReport, Scored } from './scoring';
@@ -164,6 +164,16 @@ export const consensusTable = (rows: readonly ItemConsensus[]): string => {
 };
 
 export const runConsensus = (argv: readonly string[], deps: Deps): number => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'consensus --run .tmp/perform-literature-review/my-topic/root --now-year 2026',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const run = requireRun(deps.files, requireString(parsed, 'run', USAGE));
   const scoresFile = dataFile(run, 'scores');

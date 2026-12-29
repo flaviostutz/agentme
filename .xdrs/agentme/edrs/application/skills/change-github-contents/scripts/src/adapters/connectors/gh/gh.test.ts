@@ -69,6 +69,16 @@ describe('createGh', () => {
     ).rejects.toMatchObject({ stderr: 'gh: HTTP 404' });
   });
 
+  it('names the missing binary instead of an empty error when gh is not installed (edge case)', async () => {
+    const gh = createGh(
+      { ...process.env, GH_BIN: 'agentme-missing-gh-binary' },
+      recordingThrottle().throttle,
+    );
+    await expect(gh.run(['version'])).rejects.toThrow(
+      'agentme-missing-gh-binary not found on PATH: install it (see the Pre-flight of the skill)',
+    );
+  });
+
   describe('rate limits (agentme-edr-129)', () => {
     const flaky = (dir: string): string => {
       const marker = path.join(dir, 'seen');

@@ -216,3 +216,18 @@ describe('runPrCommentsList', () => {
     expect(JSON.parse(world.stdout.join(''))).toEqual([]);
   });
 });
+
+describe('--help (agentme-edr-104)', () => {
+  it.each([
+    ['pr-comments-list', runPrCommentsList],
+    ['pr-metadata-get', runPrMetadataGet],
+    ['work-item-get', runWorkItemGet],
+  ])('%s prints usage and examples to stdout, exits 0 and makes no az call', async (name, run) => {
+    const world = createWorld();
+    expect(await run(['-h'], world.deps)).toBe(0);
+    expect(world.stdout.join('')).toContain(`Usage: ${name} `);
+    expect(world.stdout.join('')).toContain(`Examples:\n  ${name} `);
+    expect(world.stderr).toEqual([]);
+    expect(world.azCalls).toEqual([]);
+  });
+});

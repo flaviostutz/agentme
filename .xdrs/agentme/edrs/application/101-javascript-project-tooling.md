@@ -154,11 +154,12 @@ The examples folder MUST exist for any libraries and utilities that are publishe
 
 #### Skill scripts
 
-TypeScript scripts bundled in skills use this toolchain with `scripts/` as the module root, as defined by [agentme-edr-005](../principles/005-skill-scripts-and-composition.md) rules 05 to 07. They MUST NOT be written as CommonJS or plain JavaScript.
+TypeScript scripts bundled in skills use this toolchain with `scripts/` as the module root, as defined by [agentme-edr-005](../principles/005-skill-scripts-and-composition.md) rules 05 to 07. They MUST NOT be written as CommonJS or plain JavaScript. Every dependency in a skill's `scripts/package.json` MUST be an exact version without `^` or `~`, per [agentme-edr-022](../principles/022-skill-security-and-quality-standard.md) rule 01.
 
 ## References
 
 - [agentme-edr-122](122-unit-test-requirements.md) — Coverage and unit-test baseline
+- [agentme-edr-022](../principles/022-skill-security-and-quality-standard.md) — Exact dependency pins and scanned security rules for skills
 - [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) — Internal adapter/application layer separation for applications
 - [create-javascript-project](skills/create-javascript-project/SKILL.md) — scaffolds a new project following this structure
 

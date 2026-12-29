@@ -23,16 +23,17 @@ LABELS = {
         "nationalité", "citoyenneté", "nacionalidad", "ciudadanía",
     ],
     "ethnicity": [
-        "ethnicity", "ethnic origin", "race", "etniciteit", "afkomst", "etnia", "raça",
+        "ethnicity", "ethnic origin", "race", "etniciteit", "afkomst", "etnia", "raça", "raza",
         "ethnische herkunft", "ethnie", "origine ethnique", "origen étnico",
     ],
     "marital_status": [
         "marital status", "civil status", "relationship status", "burgerlijke staat",
         "estado civil", "familienstand", "situation familiale", "état civil",
+        "situación familiar", "situación sentimental",
     ],
     "children": [
         "children", "kids", "dependants", "dependents", "kinderen", "filhos", "kinder",
-        "enfants", "hijos",
+        "enfants", "hijos", "personas a cargo",
     ],
     "religion": [
         "religion", "religious affiliation", "faith", "religie", "geloof", "religião",

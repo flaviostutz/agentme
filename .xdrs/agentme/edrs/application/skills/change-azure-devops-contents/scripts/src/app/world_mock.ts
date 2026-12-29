@@ -7,7 +7,12 @@ export type FakeThread = {
   threadContext?: unknown;
   comments: { id: number; content: string; isDeleted?: boolean }[];
 };
-export type FakeWorkItem = { id: number; rev: number; fields: Record<string, unknown> };
+export type FakeWorkItem = {
+  id: number;
+  rev: number;
+  fields: Record<string, unknown>;
+  relations?: { rel: string; url: string }[];
+};
 
 type Options = {
   threads?: FakeThread[];
@@ -104,8 +109,13 @@ const handleWorkItemCreate = (ctx: Ctx, type: string): string => {
   const { world, options, body } = ctx;
   guard(ctx);
   const fields: Record<string, unknown> = { 'System.WorkItemType': decodeURIComponent(type) };
-  for (const patch of body as Patch[]) fields[fieldName(patch)] = patch.value;
-  const item = { id: 900 + world.workItems.length, rev: 1, fields };
+  const relations: { rel: string; url: string }[] = [];
+  for (const patch of body as Patch[]) {
+    if (patch.path.startsWith('/relations/')) relations.push(patch.value as (typeof relations)[0]);
+    else fields[fieldName(patch)] = patch.value;
+  }
+  const item: FakeWorkItem = { id: 900 + world.workItems.length, rev: 1, fields };
+  if (relations.length > 0) item.relations = relations;
   if (!options.dropWrites) world.workItems.push(item);
   return JSON.stringify(item);
 };

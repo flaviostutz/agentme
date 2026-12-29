@@ -1,4 +1,5 @@
 import { usageError } from '../shared/errors';
+import { printHelpIfRequested } from '../shared/skill-commons';
 
 import { parseArgs, requireString } from './args';
 import { extractAssets, extractLinks } from './assets';
@@ -43,6 +44,16 @@ type RestRepo = { private: boolean; archived: boolean; full_name: string };
 
 // Reads one issue with its comments, repo visibility, downloaded attachments and linked URLs.
 export const runIssueGet = async (argv: readonly string[], deps: Deps): Promise<number> => {
+  if (
+    printHelpIfRequested(
+      argv,
+      USAGE,
+      deps.output,
+      'issue-get --issue-url https://github.com/acme/widgets/issues/42',
+    )
+  ) {
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const url = requireString(parsed, 'issue-url', USAGE);
   const { owner, repo, issue: number } = parseIssueUrl(url);

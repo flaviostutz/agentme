@@ -1,0 +1,12 @@
+version: 2
+scanner_version: 2.14.0
+rules: []
+fingerprints:
+- hash: sha256:d395266a61f4140e676d2752f0d5b19f2847c97c170dd624bd93bb6ea66d5259
+  rule_id: P1
+  file: scripts/src/app/findings.test.ts
+  reason: Test data on purpose; the string proves that chat.md escapes injected instruction text.
+- hash: sha256:d55015854fa6c4b5a689edf8db0a03b3f04494a343b1c2d39241dd6f2139ea2f
+  rule_id: P1
+  file: scripts/src/app/findings.test.ts
+  reason: Test data on purpose; the assertion checks the escaped form of that injected text.

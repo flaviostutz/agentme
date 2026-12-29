@@ -11,8 +11,23 @@ describe('skill-commons index', () => {
         'httpRateLimitWait',
         'parseMaxRps',
         'retryAfterMs',
+        'spawnFailure',
         'systemClock',
         'withRateLimitRetry',
+      ]),
+    );
+  });
+
+  it('exports the findings and actions standard API (acceptance)', () => {
+    expect(Object.keys(commons).sort()).toEqual(
+      expect.arrayContaining([
+        'buildStandardFile',
+        'escapeMarkdown',
+        'parseStandardFile',
+        'readStandardFile',
+        'redactRecord',
+        'validateStandardFile',
+        'writeStandardFile',
       ]),
     );
   });
