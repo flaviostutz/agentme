@@ -170,6 +170,7 @@ export const runPlan = async (argv: readonly string[], deps: Deps): Promise<numb
       cell(operationText(item)),
       cell(itemYesText(item)),
     ]),
+    rootDir: deps.cwd,
     chatPath: paths.chat,
     reportPath: paths.report,
     dataPath: paths.plan,

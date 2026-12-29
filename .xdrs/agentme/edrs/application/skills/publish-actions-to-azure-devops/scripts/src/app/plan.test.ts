@@ -108,11 +108,24 @@ describe('plan', () => {
     await run(w, '--config', '/c.json');
     const chat = w.files.get('/r/dry-run-chat.md') ?? '';
     const reportLines = (w.files.get('/r/dry-run.md') ?? '').split('\n');
-    const rows = [...chat.matchAll(/^\| (\d+) \| .*?\| \[[^\]]+\]\(\/r\/dry-run\.md:(\d+)\) \|/gm)];
+    const rows = [
+      ...chat.matchAll(/^\| (\d+) \| .*?\| \[[^\]]+\]\(\.\.\/r\/dry-run\.md:(\d+)\) \|/gm),
+    ];
     expect(rows.length).toBeGreaterThan(0);
     for (const [, number, line] of rows) {
       expect(reportLines[Number(line) - 1]).toMatch(new RegExp(`^### ${number}\\. `));
     }
+  });
+
+  it('writes only relative local links: to the repository root in the chat, to its own folder in the report (rule 11 of policy 020)', async () => {
+    const w = world();
+    await run(w, '--config', '/c.json');
+    expect(w.files.get('/r/dry-run-chat.md')).toContain(
+      '[chat](../r/dry-run-chat.md) | [report](../r/dry-run.md) | [data](../r/.work/plan.json)',
+    );
+    expect(w.files.get('/r/dry-run.md')).toContain(
+      '[chat](dry-run-chat.md) | [report](dry-run.md) | [data](.work/plan.json)',
+    );
   });
 
   it('sends no parentId without a parent_id in the routing (regression)', async () => {

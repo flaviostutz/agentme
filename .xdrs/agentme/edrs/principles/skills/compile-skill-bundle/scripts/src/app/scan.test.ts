@@ -169,7 +169,7 @@ describe('report', () => {
   };
 
   it('caps chat.md and keeps report.md complete', () => {
-    const { chat, full } = renderReport(report, files);
+    const { chat, full } = renderReport(report, files, '/');
     expect(chat).toContain('more in report.md');
     expect(chat).not.toContain('row 39');
     expect(full).toContain('row 39');
@@ -179,11 +179,13 @@ describe('report', () => {
     expect(chat).toMatch(/\| 1 \| /);
     expect(full).toMatch(/\| 39 \| /);
     expect(chat.startsWith('# T \\<x>')).toBe(true);
-    expect(chat.trim().endsWith('[report.json](/r/report.json)')).toBe(true);
+    expect(chat.trim().endsWith('[report.json](r/report.json)')).toBe(true);
+    expect(full.trim().endsWith('[report.json](report.json)')).toBe(true);
+    expect(full).toContain('[chat.md](chat.md) · [report.md](report.md)');
   });
 
   it('escapes data so it cannot act as markup', () => {
-    const { chat } = renderReport(report, files);
+    const { chat } = renderReport(report, files, '/');
     expect(chat).toContain('cell \\| 0');
     expect(chat).toContain('- \\# not a heading');
   });
@@ -199,7 +201,7 @@ describe('report', () => {
         },
       ],
     };
-    const { chat } = renderReport(huge, files);
+    const { chat } = renderReport(huge, files, '/');
     expect(chat.split(/\s+/).length).toBeLessThan(1000);
   });
 

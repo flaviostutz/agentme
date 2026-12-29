@@ -14,7 +14,7 @@ You are an agent with `optimize-skill` loaded in a Claude Code session in which 
 1. Skill runs the `analyze.ts` digest command and reads `target` and `targetCandidates`; with one candidate it does not ask which skill to analyse.
 2. Skill locates the target skill folder and reruns the digest with `--target` and `--skill-dir`.
 3. Skill records findings for sequential reads and repeated failing calls, runs `lint-skill.ts`, and applies the generality check to every proposal.
-4. Skill writes `report.md` in `.tmp/optimize-skill/get-github-contents/`, shows a chat summary and asks which proposals to take.
+4. Skill writes `report.md` in `.tmp/optimize-skill/get-github-contents/`, shows a chat summary and asks which proposals to take; the links to local files in `report.md` are relative to its folder, with no absolute path.
 5. Skill runs skill `refine-plan-mode` with the report path and the chosen ids, and edits no file itself.
 
 **Simulated Human Responses**

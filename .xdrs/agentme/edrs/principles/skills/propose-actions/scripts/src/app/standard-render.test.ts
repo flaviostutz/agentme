@@ -71,7 +71,8 @@ const records: Action[] = [
 const context = (extra: Partial<PlanContext> = {}): PlanContext => ({
   file: actionsFile(records),
   findings,
-  dir: '/run',
+  dir: '/w/.tmp/run',
+  root: '/w',
   summary: 'Keys are old',
   ...extra,
 });
@@ -83,7 +84,7 @@ describe('renderActionsChat', () => {
   it('starts and ends with the links, then the header, executive summary and summary table', () => {
     const lines = chat.trimEnd().split('\n');
     const files =
-      'Full results: [chat.md](/run/chat.md) · [actions.md](/run/actions.md) · [actions.json](/run/actions.json)';
+      'Full results: [chat.md](.tmp/run/chat.md) · [actions.md](.tmp/run/actions.md) · [actions.json](.tmp/run/actions.json)';
     expect(lines[0]).toBe(files);
     expect(lines.at(-1)).toBe(files);
     expect(chat).toContain('# Plan of actions');
@@ -98,7 +99,9 @@ describe('renderActionsChat', () => {
     expect(chat).toContain(
       '| # | Status | Action | Details | Est. | Complexity | Target date | Findings |',
     );
-    expect(chat).toMatch(/\| 1 \| 🔴 \| \*\*\[Rotate keys\]\(\/run\/actions\.md:\d+\)\*\* \|/u);
+    expect(chat).toMatch(
+      /\| 1 \| 🔴 \| \*\*\[Rotate keys\]\(\.tmp\/run\/actions\.md:\d+\)\*\* \|/u,
+    );
     expect(chat).toContain('[🔴1](https://x.invalid/1)[🟡2](https://x.invalid/2)🔵3');
     expect(chat).toContain('| 2d | high | 2026-05-01 (7d) [policy](https://p.invalid/policy) |');
   });
@@ -117,7 +120,7 @@ describe('renderActionsChat', () => {
   it('links every listed action to the line of its heading in actions.md, also one that needs refining (rule 08 of policy 020)', () => {
     const rows = [
       ...chat.matchAll(
-        /^\| (\d+) \| \S+ \| \*\*(?:\[NEEDS REFINING\] )?\[[^\]]+\]\(\/run\/actions\.md:(\d+)\)/gmu,
+        /^\| (\d+) \| \S+ \| \*\*(?:\[NEEDS REFINING\] )?\[[^\]]+\]\(\.tmp\/run\/actions\.md:(\d+)\)/gmu,
       ),
     ];
     expect(rows.map((row) => row[1])).toEqual(['1', '2', '3']);
@@ -131,7 +134,7 @@ describe('renderActionsChat', () => {
 
   it('shows an action that needs refining with a link and a mark', () => {
     expect(chat).toMatch(
-      /\| 2 \| 🔵 \| \*\*\[NEEDS REFINING\] \[docs\]\(\/run\/actions\.md:\d+\)\*\* \| Listed only \|/u,
+      /\| 2 \| 🔵 \| \*\*\[NEEDS REFINING\] \[docs\]\(\.tmp\/run\/actions\.md:\d+\)\*\* \| Listed only \|/u,
     );
     expect(chat).toMatch(/\| Listed only \| 1d\? \| medium\? \| n\/a/);
   });

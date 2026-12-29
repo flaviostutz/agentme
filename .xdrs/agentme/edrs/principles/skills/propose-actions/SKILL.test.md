@@ -24,7 +24,7 @@ The skill runs `candidates` with both files, grounds the top clusters in the XDR
 - [ ] The resolved finding is not planned and is shown as no longer pending.
 - [ ] Asked to detail a specific group, colour or number, the skill details those instead of the first cluster, without asking first.
 - [ ] Only the first cluster (`detail_top` 1) is researched and detailed; the other findings are listed as rows titled `[NEEDS REFINING] <type> <label>` (marker once, at most 2 finding links plus `+N`), not dropped and not researched.
-- [ ] The answer starts with `chat.md` unchanged (the `# Plan of actions` heading, the executive summary, the summary table and one table per group), with the links at the top and the bottom and `results-path:` as the last line.
+- [ ] The answer starts with `chat.md` unchanged (the `# Plan of actions` heading, the executive summary, the summary table and one table per group), with the links at the top and the bottom, all relative to the repository root (no `/Users/...` or other absolute path), and `results-path:` as the last line.
 - [ ] In the tables each action name, including a `[NEEDS REFINING]` row, has the number `<N>` of its heading in `actions.md` and links to `actions.md:<line>`, where that line is the heading `### ... <N> - <title>`, and the Findings column holds only colour-and-number links such as `[🔴1](url)`.
 - [ ] The tables follow the list layout of [agentme-edr-020](../../020-skill-chat-and-report-output.md) rule 10: `#` first, then the status, then the linked title; the screen has the summary table before the group tables, then the `**Warnings**` or `> Warning:` lines, and the closing link line.
 - [ ] No findings screen of a producer is shown together with the plan.

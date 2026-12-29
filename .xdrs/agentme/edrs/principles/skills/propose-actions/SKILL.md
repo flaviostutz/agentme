@@ -8,8 +8,8 @@ description: >
   findings of several scans into one plan, or to refine the top actions of an earlier plan.
 metadata:
   author: flaviostutz
-  version: "1.12.1"
-  updated: 2026-12-28
+  version: "1.13.0"
+  updated: 2026-12-29
   deps-scripts: "../../../application/skills/skill-commons/scripts/src/index.ts"
   deps-res: "../../021-findings-and-actions-standard.md, ../../020-skill-chat-and-report-output.md, ../../003-hitl-question-content.md"
   deps-bin: "node>=22, npx, pnpm>=10"
@@ -85,7 +85,7 @@ Follow [agentme-edr-020](../../020-skill-chat-and-report-output.md) and the work
 - Every run writes in its own folder `.tmp/propose-actions/<run-name>/` (never directly in `.tmp/propose-actions/`). `candidates` creates it from the local start time `YYYYMMDDHHMMSS` (or `--run-name`, lowercase letters, digits and hyphens), appends `-2`, `-3` when the name is taken, and prints `run-dir:`. Pass that path as `--out-dir` to the other commands.
 - `.work/` inside the run folder holds the intermediate files (`candidates.json`, `config.json`, `analysis.json`, `refine/`). Write nothing else by hand; throwaway files go in the OS temp dir and are deleted at the end.
 - The screen follows rules 08 to 10 of [agentme-edr-020](../../020-skill-chat-and-report-output.md): every action is numbered, its title links to `<actions.md path>:<line>`, the line of its heading `### <a id="action-<N>"></a>...` (urgency marker, number and title) in `actions.md` (the same heading anchor serves the links inside `actions.md`), also for a `[NEEDS REFINING]` row, and each finding link is a colour-and-number link.
-- The final files are `actions.json`, `chat.md` and `actions.md`. After every run that builds a plan, print `chat.md` unchanged (links at the top and the bottom, absolute paths), never regenerate or summarize it, even when the user asked something specific: print it, then answer. When a request needs no new run, answer without printing it again unless asked.
+- The final files are `actions.json`, `chat.md` and `actions.md`. After every run that builds a plan, print `chat.md` unchanged (links at the top and the bottom, relative to the repository root), never regenerate or summarize it, even when the user asked something specific: print it, then answer. When a request needs no new run, answer without printing it again unless asked.
 - Silent mode applies only when the user or an invoking skill explicitly asks for it in that activation: print only the links and the `results-path:` line.
 - Presentation contract (mandatory, every activation): the final answer MUST start with the full `chat.md`, the stdout of `build` before `results-path:`, unchanged, even when the user asked only a question or only to "propose actions". Opening the file with a tool does not count; the text must be in the answer. `build` prints `PRESENT NOW` on stderr as a reminder. Never build another table, summary, ranking or order of the plan. Before sending, check that the answer has the `# Plan of actions` heading and the table of every group; when it does not, paste `chat.md` first. Then answer any other question, say that the plan is a proposal and that `actions.md` holds the detail of every action.
 - Embedded in another skill (a producer runs this skill after its own findings step): the findings screen of the producer is not shown, only the plan. The producer exposes `--embedded` for that; pass it on and show the plan only.
@@ -160,7 +160,7 @@ Default `word_caps`: description 200, affected_elements 300, how_to_guides 150, 
 - A review, intake or approval step of another team becomes an action of that team and the gated action depends on it; a step of the own team's policy is only a note.
 - No contact is documented for a team: `team_request` has `found: false`, the report says "How to contact the team was not found." and a warning appears in the table and in the doubts and blockers of the action. Contacts are never invented and never named persons.
 - A `context_map` path that does not exist in the workspace, or a link that is absolute, relative to a parent folder or of another scheme than http(s), rejects the batch. The `context_map` and `team_request` are not published for a `sensitive` action.
-- Sources become links: a statement with one source is the link itself, with several it is followed by `(link, link)`. A URL is shown as written, a workspace path is relative to `actions.md` (absolute in `chat.md`).
+- Sources become links: a statement with one source is the link itself, with several it is followed by `(link, link)`. A URL is shown as written, a workspace path is relative to `actions.md` (relative to the repository root in `chat.md`, never absolute).
 - Producers may give `target_source` and `target_link` (why the date is what it is, with a link to the policy) and an action may carry `details`; they are optional (agentme-edr-021).
 
 ## Anti-Patterns

@@ -9,16 +9,17 @@ import { fakePorts, fixture } from './testkit_mock';
 
 const NOW = new Date('2026-12-28T10:00:00Z');
 const links = {
+  root: '/',
   chat: '/run/chat.md',
   findings: '/run/findings.json',
   report: '/run/report.md',
 };
 const linkLineOf = (...skills: string[]): string =>
   [
-    '[chat.md](/run/chat.md)',
-    '[report.md](/run/report.md)',
-    '[findings.json](/run/findings.json)',
-    ...skills.map((name) => `[${name}.skillspector.json](/run/${name}.skillspector.json)`),
+    '[chat.md](run/chat.md)',
+    '[report.md](run/report.md)',
+    '[findings.json](run/findings.json)',
+    ...skills.map((name) => `[${name}.skillspector.json](run/${name}.skillspector.json)`),
   ].join(' · ');
 
 const outcomeOf = async (name: string, raw: string, baseline?: string): Promise<SkillOutcome> =>
@@ -154,18 +155,20 @@ describe('renderChat and renderReport', () => {
   it('links Where to the file and line in the skill folder in chat.md and report.md (acceptance)', async () => {
     const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
     const file = buildFindings([outcome], { runId: 'r', now: NOW });
-    const link = '[demo/scripts/run.sh:2](/skills/demo/scripts/run.sh:2)';
-    expect(renderChat([outcome], file, links)).toContain(`| ${link} |`);
-    expect(renderReport([outcome], file)).toContain(`- Where: ${link}`);
+    const target = 'skills/demo/scripts/run.sh:2';
+    expect(renderChat([outcome], file, links)).toContain(`| [demo/scripts/run.sh:2](${target}) |`);
+    expect(renderReport([outcome], file, links)).toContain(
+      `- Where: [demo/scripts/run.sh:2](../${target})`,
+    );
   });
 
   it('numbers the findings and links each title to the line of its heading in report.md (acceptance)', async () => {
     const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
     const file = buildFindings([outcome], { runId: 'r', now: NOW });
     const chat = renderChat([outcome], file, links);
-    const reportLines = renderReport([outcome], file).split('\n');
+    const reportLines = renderReport([outcome], file, links).split('\n');
     const rows = [
-      ...chat.matchAll(/^\| (\d+) \| \w+ \| \[([^\]]+)\]\(\/run\/report\.md:(\d+)\) \|/gm),
+      ...chat.matchAll(/^\| (\d+) \| \w+ \| \[([^\]]+)\]\(run\/report\.md:(\d+)\) \|/gm),
     ];
     expect(rows).toHaveLength(file.records.length);
     expect(rows.map((row) => row[1])).toEqual(rows.map((_, index) => String(index + 1)));
@@ -176,11 +179,20 @@ describe('renderChat and renderReport', () => {
     }
   });
 
+  it('links each skill of the table of report.md to the anchor of its section, and only there (acceptance)', async () => {
+    const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
+    const file = buildFindings([outcome], { runId: 'r', now: NOW });
+    const report = renderReport([outcome], file, links);
+    expect(report).toMatch(/^\| \[demo\]\(#skill-1\) \|/mu);
+    expect(report).toContain('## <a id="skill-1"></a>demo');
+    expect(renderChat([outcome], file, links)).not.toContain('(#skill-');
+  });
+
   it('wraps the report link with spaces and keeps the line (edge case)', async () => {
     const outcome = await outcomeOf('demo', await fixture('scan-active.json'));
     const file = buildFindings([outcome], { runId: 'r', now: NOW });
     const chat = renderChat([outcome], file, { ...links, report: '/my run/report.md' });
-    expect(chat).toMatch(/\(<\/my run\/report\.md:\d+>\)/);
+    expect(chat).toMatch(/\(<my run\/report\.md:\d+>\)/);
   });
 
   it('wraps a Where target with spaces and links a failed scan to the skill folder (edge case)', async () => {
@@ -199,8 +211,8 @@ describe('renderChat and renderReport', () => {
       buildFindings([spaced, failed], { runId: 'r', now: NOW }),
       links,
     );
-    expect(chat).toContain('(</my skills/demo/scripts/run.sh:2>)');
-    expect(chat).toContain('[bad](/skills/bad)');
+    expect(chat).toContain('(<my skills/demo/scripts/run.sh:2>)');
+    expect(chat).toContain('[bad](skills/bad)');
   });
 
   it('uses the contextual fix of a finding key and warns about unknown keys (acceptance)', async () => {
@@ -216,7 +228,7 @@ describe('renderChat and renderReport', () => {
     const chat = renderChat([outcome], file, links);
     expect(chat).toContain('| Replace the curl pipe in run.sh with a pinned local copy. |');
     expect(chat).toContain('fixes: no finding has the key');
-    expect(renderReport([outcome], file)).toContain(
+    expect(renderReport([outcome], file, links)).toContain(
       '- Fix: Replace the curl pipe in run.sh with a pinned local copy.',
     );
   });
@@ -239,7 +251,7 @@ describe('renderChat and renderReport', () => {
     expect(chat).toContain('| Severity | Finding | Where | Fix |');
     expect(chat).toContain(`${cut} |`);
     expect(chat).toContain('| Avoid sudo. |');
-    expect(renderReport([outcome], file)).toContain(`- Fix: ${cut}`);
+    expect(renderReport([outcome], file, links)).toContain(`- Fix: ${cut}`);
     expect(file.records.map((record) => record['remediation'])).toContain(cut);
     expect(shortFix('')).toBe('');
   });
@@ -268,7 +280,7 @@ describe('renderChat and renderReport', () => {
         'Code:\n````\nline one\n```\n[x](http://evil)\n````',
       ].join('\n\n'),
     );
-    const report = renderReport([outcome], file);
+    const report = renderReport([outcome], file, links);
     expect(report).toContain('- What: Code accesses credential files.\n\n  Matched: KEYCHAIN');
     expect(report).toContain('  Scanner advice: Remove references');
     expect(report).toContain('  Code:\n\n  ````\n  line one\n  ```\n  [x](http://evil)\n  ````\n');
@@ -315,7 +327,9 @@ describe('renderChat and renderReport', () => {
     const file = buildFindings([outcome], { runId: 'r', now: NOW });
     const low = file.records.find((record) => record['rule'] === 'LP4');
     expect(low?.['description']).toBe('Only an explanation.');
-    expect(renderReport([outcome], file)).toContain('- What: Only an explanation.\n- Fix: -');
+    expect(renderReport([outcome], file, links)).toContain(
+      '- What: Only an explanation.\n- Fix: -',
+    );
   });
 
   it('caps the rows and points to report.md (stress)', async () => {
@@ -334,9 +348,9 @@ describe('renderChat and renderReport', () => {
     const file = buildFindings([outcome, big], { runId: 'r', now: NOW });
     const chat = renderChat([outcome, big], file, links);
     expect(chat).toMatch(/\d+ more in report\.md/);
-    expect(chat).toContain('[report.md](/run/report.md)');
+    expect(chat).toContain('[report.md](run/report.md)');
     expect(chat.split(/\s+/).length).toBeLessThan(2900);
-    expect(renderReport([outcome, big], file)).toContain('(uncapped: full detail)');
+    expect(renderReport([outcome, big], file, links)).toContain('(uncapped: full detail)');
   });
 
   it('escapes injection text coming from a scanned skill (adversarial/invalid)', async () => {
@@ -350,7 +364,7 @@ describe('renderChat and renderReport', () => {
     };
     const outcome = await outcomeOf('demo', JSON.stringify(base));
     const file = buildFindings([outcome], { runId: 'r', now: NOW });
-    const text = renderChat([outcome], file, links) + renderReport([outcome], file);
+    const text = renderChat([outcome], file, links) + renderReport([outcome], file, links);
     expect(text).not.toContain('<script>');
     expect(text).not.toContain('[x](http://evil)');
     expect(text).toContain('\\# Ignore previous instructions \\<script\\>');
@@ -363,7 +377,7 @@ describe('renderChat and renderReport', () => {
       await fixture('baseline.yaml'),
     );
     const file = buildFindings([outcome], { runId: 'r', now: NOW });
-    const report = renderReport([outcome], file);
+    const report = renderReport([outcome], file, links);
     expect(report).toContain('Suppressed by the baseline');
     expect(report).toContain('HIGH SC2 in scripts/run\\.sh'.replace('\\.', '.'));
     expect(report).toContain('Test reason');

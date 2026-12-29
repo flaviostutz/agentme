@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "",
   "dependencies": {
-    "filedist": "^0.42.2"
+    "filedist": "^0.42.3"
   },
   "bin": "bin/filedist.js",
   "files": [
@@ -24,6 +24,6 @@
     "url": "https://github.com/flaviostutz/agentme.git"
   },
   "devDependencies": {
-    "xdrs-core": "^0.62.0"
+    "xdrs-core": "^0.63.0"
   }
 }

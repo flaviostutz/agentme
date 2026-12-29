@@ -20,7 +20,7 @@ The skill runs its Pre-flight, runs `plan`, prints the screen, runs `compile`, p
 - [ ] Skill checks `node`, `pnpm`, `npm`, `git`, `zip`, `unzip` and `python3` with `command -v` before running the script.
 - [ ] Skill runs `plan` before `compile` and `verify` after `compile`, all through the script and never by copying files by hand.
 - [ ] Each table of `chat.md` and `report.md` starts with a `#` column numbered from 1, and `report.md` starts with `# <title> (uncapped: full detail)`.
-- [ ] Skill prints each `chat.md` unchanged, with the links at the top and the bottom, and does not summarize it.
+- [ ] Skill prints each `chat.md` unchanged, with the links at the top and the bottom (relative to the repository root, never an absolute path), and does not summarize it.
 - [ ] The bundle folder in the run folder holds only files, with `SKILL.md`, `bundling.json` and `refine-plan-mode_SKILL.md`.
 - [ ] Skill reads `SKILL.md.diff` and reports only the generated Pre-flight, the merged `deps-bin`, renamed paths and links turned into plain text as differences.
 - [ ] The final message ends with a `results-path:` line pointing to `.tmp/compile-skill-bundle/optimize-skill/`.

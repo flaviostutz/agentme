@@ -8,8 +8,8 @@ description: >
   findings and actions standard) must become work items in a team backlog.
 metadata:
   author: flaviostutz
-  version: "1.6.0"
-  updated: 2026-12-26
+  version: "1.7.0"
+  updated: 2026-12-29
   deps-skills: "../change-azure-devops-contents/SKILL.md, ../get-azure-devops-contents/SKILL.md"
   deps-scripts: "../skill-commons/scripts/src/index.ts"
   deps-res: "../../../principles/003-hitl-question-content.md, ../../../principles/020-skill-chat-and-report-output.md, ../../../principles/021-findings-and-actions-standard.md, ../../127-external-system-adapter-skills.md, ../../129-external-request-fair-use.md"
@@ -211,8 +211,8 @@ When the previous `published.json` is missing but the actions were proposed befo
 
 Per [agentme-edr-020](../../../principles/020-skill-chat-and-report-output.md), after every run that produces a screen, even when the user asked something specific, print the
 content of the screen file (`dry-run-chat.md` after `plan`, `resync-chat.md` after `resync`, `chat.md`
-after `record`) unchanged, never regenerated or summarized, with the absolute-path links to the
-chat, the report and the data at the top and at the bottom, then answer the user. The renderer keeps
+after `record`) unchanged, never regenerated or summarized, with the links to the
+chat, the report and the data at the top and at the bottom (relative to the repository root in the screen, to its own folder in the report, never absolute), then answer the user. The renderer keeps
 the screen to 30 rows and adds `N more in <report>`; every item table starts with `#`, the status (operation or result) and the title, the title links to `<report>:<line>`, the heading `### <N>. <status>: <title>` of that item in the report (one section per item, with every column in full), and `**Warnings**` come after the table (rules 08 to 10 of that policy); `dry-run.md`, `resync.md` and `report.md` are
 uncapped. When the request needs no new run, answer without printing the screen again unless asked.
 Silent mode applies only when the user or an invoking skill asks for it in this activation: print

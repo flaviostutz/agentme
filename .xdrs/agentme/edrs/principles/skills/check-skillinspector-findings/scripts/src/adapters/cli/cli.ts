@@ -180,12 +180,13 @@ const execute = async (
     fixes: reuse?.fixes,
   });
   const paths = {
+    root: cwd,
     findings: path.join(runDir, 'findings.json'),
     report: path.join(runDir, 'report.md'),
     chat: path.join(runDir, 'chat.md'),
   };
   await writeStandardFile(paths.findings, file);
-  await writeText(paths.report, renderReport(outcomes, file, flags.osvDb));
+  await writeText(paths.report, renderReport(outcomes, file, paths, flags.osvDb));
   const chat = renderChat(outcomes, file, paths, flags.osvDb);
   await writeText(paths.chat, chat);
   io.out(`${chat}\nresults-path: ${runDir}\n`);

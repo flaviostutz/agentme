@@ -4,8 +4,8 @@ description: >
   Audits a whole application and its docs against the agentme GDPR policies: checks the applicability hub or opt-out, finds personal data, judges consent, code, storage, retention and runbooks, and reports findings with fixes. Activate when asked to review, audit or check GDPR compliance, privacy or personal data handling.
 metadata:
   author: flaviostutz
-  version: "1.3.0"
-  updated: 2026-12-22
+  version: "1.4.0"
+  updated: 2026-12-29
   deps-res: "../../../../adrs/governance/501-gdpr-applicability-and-declarations.md, ../../../../adrs/governance/502-privacy-by-design-architecture.md, ../../../../adrs/data/201-personal-data-retention-and-erasure.md, ../../../../bdrs/governance/501-gdpr-organisational-obligations.md, ../../../../bdrs/operations/406-gdpr-request-and-breach-workflow.md, ../../../application/161-consent-and-privacy-ux.md, ../../../application/162-personal-data-handling-in-code.md, ../../../data/202-personal-data-storage-and-erasure.md, ../../../operations/408-gdpr-runbooks.md, ../../504-gdpr-automated-checks.md"
   deps-bin: "node>=22, npx, pnpm>=10"
   deps-scripts: "../../../application/skills/skill-commons/scripts/src/index.ts"
@@ -109,7 +109,7 @@ Read the application files relevant to each area and judge them against the poli
 
 ### Phase 6: Report
 
-1. Write the report using [references/report-template.md](references/report-template.md) to `.tmp/review-gdpr/<id>/report.md` and show the same content in chat. Cap each finding field per the template.
+1. Write the report using [references/report-template.md](references/report-template.md) to `.tmp/review-gdpr/<id>/report.md` and show the same content in chat (links to local files relative to the workspace root in chat and to the folder of `report.md` in the file, never absolute, per the template). Cap each finding field per the template.
 2. For each missing hub or item, add a proposed draft from [references/declaration-drafts.md](references/declaration-drafts.md) in the report. Never create or edit policy, code or documentation files; tell the user to ask for them explicitly.
 3. Suggest protections for personal data found, in the Fix field, according to the cited rules.
 4. Write `.tmp/review-gdpr/<id>/judged.json`: a JSON array with one entry `{ "severity": "ERROR"|"WARNING", "rule": "<policy-name.NN-rule>", "file": "<path>", "line": <number, optional>, "title": "<under 15 words>", "description": "<under 20 words, optional>" }` for each finding of Phases 3 to 5 that is not already a `check` finding (write `[]` when there are none). Use the same location and rule as in `report.md`. Never put a personal data value in it: only the type, the rule and the location.

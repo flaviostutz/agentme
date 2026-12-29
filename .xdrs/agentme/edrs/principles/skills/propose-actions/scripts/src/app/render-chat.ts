@@ -5,7 +5,7 @@ import nodePath from 'node:path';
 import { CHAT_MAX_ROWS, CHAT_MAX_WORDS, wordCount } from '../shared/skill-commons';
 import type { Action } from '../shared/skill-commons';
 
-import { cell, filesLine, groupsOf, listedOf, table, word } from './render-common';
+import { cell, filesLine, fromRoot, groupsOf, listedOf, table, word } from './render-common';
 import type { PlanContext } from './render-common';
 import {
   actionRow,
@@ -60,10 +60,11 @@ const headingLines = (report: string): Map<number, number> => {
 // The title of every listed action links to the heading of its section in actions.md, also an action
 // that still needs refining, because actions.md has a section for it.
 const chatOnce = (ctx: PlanContext, maxActions: number, lineOf: Map<number, number>): string => {
-  const dir = ctx.dir ?? '.';
-  const actionsPath = nodePath.join(dir, 'actions.md');
+  const root = ctx.root ?? '.';
+  const dir = ctx.dir ?? root;
+  const actionsPath = fromRoot(root, nodePath.join(dir, 'actions.md'));
   const numbers = positionOf(ctx);
-  const files = filesLine(dir);
+  const files = filesLine(dir, root);
   const lines = [files, '', ...headerLines(ctx)];
   let budget = maxActions;
   const hidden: { group: string; actions: Action[] }[] = [];
@@ -102,7 +103,7 @@ const chatOnce = (ctx: PlanContext, maxActions: number, lineOf: Map<number, numb
 // chat.md of a plan: the first `maxActions` actions, fewer when the word cap of the screen would
 // be exceeded (agentme-edr-policy-020 rule 04); the rest is counted in the "Not shown" section.
 export const renderActionsChat = (plan: PlanContext): string => {
-  const ctx: PlanContext = { ...plan, absoluteLinks: true };
+  const ctx: PlanContext = { ...plan, rootRelativeLinks: true };
   const maxWords = ctx.maxWords ?? CHAT_MAX_WORDS;
   const lineOf = headingLines(renderActionsReport(plan));
   const fit = (rows: number): string => {

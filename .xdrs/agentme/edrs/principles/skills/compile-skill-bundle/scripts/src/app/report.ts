@@ -29,8 +29,18 @@ export const plain = (text: string): string =>
 
 const wordCount = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
 
-const link = (label: string, file: string): string =>
-  `[${label}](${/\s/.test(file) ? `<${file}>` : file})`;
+// Local links are never absolute (agentme-edr-policy-020 rule 11): `from` is the folder that the reader resolves them from.
+const link = (label: string, file: string, from: string): string => {
+  const target = path.relative(from, file).split(path.sep).join('/');
+  return `[${label}](${/\s/.test(target) ? `<${target}>` : target})`;
+};
+
+const linkLine = (files: { chat: string; report: string; json: string }, from: string): string =>
+  [
+    link('chat.md', files.chat, from),
+    link('report.md', files.report, from),
+    link('report.json', files.json, from),
+  ].join(' · ');
 
 const table = (
   columns: readonly string[],
@@ -83,20 +93,23 @@ const render = (report: Report, links: string, cap: number, mark: string): strin
   ].join('\n');
 
 // chat.md keeps the highest-priority rows (sections are ordered by priority) under the word cap; report.md has everything.
+// The links of chat.md are relative to the repository root `root`, those of report.md to its own folder.
 export const renderReport = (
   report: Report,
   files: { chat: string; report: string; json: string },
+  root: string,
 ): { chat: string; full: string } => {
-  const links = [
-    link('chat.md', files.chat),
-    link('report.md', files.report),
-    link('report.json', files.json),
-  ].join(' · ');
+  const links = linkLine(files, root);
   const chat =
     ROW_CAPS.map((cap) => render(report, links, cap, '')).find(
       (text) => wordCount(text) < CHAT_WORD_CAP,
     ) ?? render(report, links, 0, '');
-  const full = render(report, links, Number.MAX_SAFE_INTEGER, ' (uncapped: full detail)');
+  const full = render(
+    report,
+    linkLine(files, path.dirname(files.report)),
+    Number.MAX_SAFE_INTEGER,
+    ' (uncapped: full detail)',
+  );
   return { chat, full };
 };
 
@@ -106,7 +119,7 @@ export const writeReport = (deps: Deps, runDir: string, report: Report): string 
     report: path.join(runDir, 'report.md'),
     json: path.join(runDir, 'report.json'),
   };
-  const { chat, full } = renderReport(report, files);
+  const { chat, full } = renderReport(report, files, deps.cwd);
   deps.fs.mkdirp(runDir);
   deps.fs.writeFile(files.json, `${JSON.stringify(report, null, 2)}\n`);
   deps.fs.writeFile(files.chat, chat);

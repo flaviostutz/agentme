@@ -59,6 +59,7 @@ export const createWorld = (seed: Record<string, string> = {}): World => {
       files: filesPort,
       output: { out: (text) => stdout.push(text), err: (text) => stderr.push(text) },
       now: () => NOW,
+      cwd: '/w',
     },
   };
 };

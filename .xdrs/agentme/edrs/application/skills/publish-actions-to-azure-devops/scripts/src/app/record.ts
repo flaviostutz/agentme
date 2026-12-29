@@ -230,6 +230,7 @@ export const countResults = (records: readonly Published[]): Record<string, numb
 const finalScreen = (
   file: PublishedFile,
   paths: { chat: string; report: string; data: string },
+  rootDir: string,
 ): { chat: string; report: string } => {
   const counts = countResults(file.records);
   const rows = [...file.records]
@@ -249,6 +250,7 @@ const finalScreen = (
     rows,
     statusColumn: 2,
     titleColumn: 1,
+    rootDir,
     chatPath: paths.chat,
     reportPath: paths.report,
     dataPath: paths.data,
@@ -291,11 +293,15 @@ export const runRecord = async (argv: readonly string[], deps: Deps): Promise<nu
     chat: nodePath.join(outDir, 'chat.md'),
     report: nodePath.join(outDir, 'report.md'),
   };
-  const screen = finalScreen(file, {
-    chat: paths.chat,
-    report: paths.report,
-    data: paths.published,
-  });
+  const screen = finalScreen(
+    file,
+    {
+      chat: paths.chat,
+      report: paths.report,
+      data: paths.published,
+    },
+    deps.cwd,
+  );
   await deps.files.writeStandard(paths.published, file);
   await deps.files.writeText(paths.chat, screen.chat);
   await deps.files.writeText(paths.report, screen.report);

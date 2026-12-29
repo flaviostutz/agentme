@@ -47,7 +47,7 @@ A script MUST render `chat.md` and `report.md` from `report.json` where [agentme
 
 #### 05-print-verbatim
 
-After every run that produces a screen, the skill MUST print the content of `chat.md` unchanged, MUST NOT regenerate or summarize it, and MUST print it at least once per run. The links to `chat.md`, `report.md` (when written) and `report.json` MUST be absolute-path Markdown links, shown at the top and at the bottom of the printed screen. The `results-path:` line of [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md) stays the last line of the message.
+After every run that produces a screen, the skill MUST print the content of `chat.md` unchanged, MUST NOT regenerate or summarize it, and MUST print it at least once per run. The links to `chat.md`, `report.md` (when written) and `report.json` MUST be Markdown links with relative paths (rule 11), shown at the top and at the bottom of the printed screen. The `results-path:` line of [_core-adr-policy-023](../../../_core/adrs/principles/023-skill-runtime-standards.md) stays the last line of the message.
 
 #### 06-activation-and-silent-mode
 
@@ -57,17 +57,17 @@ Silent mode MUST apply only when the user or an invoking skill explicitly reques
 
 #### 07-testing
 
-`SKILL.test.md` MUST contain assertions that the skill runs the render script, prints `chat.md` unchanged with the links at the top and the bottom, respects the caps, and prints only the links in silent mode, per [agentme-edr-policy-017-skill-testing](017-skill-testing.md). The render script SHOULD have a golden test: a fixed `report.json` (or `findings.json`) renders to a fixed `chat.md`, with the run folder path as a placeholder, per [agentme-edr-policy-005-skill-scripts-and-composition.14-script-steps-are-tested](005-skill-scripts-and-composition.md). Tests SHOULD cover an empty result, a screen at the cap boundaries, invalid `report.json`, a data field containing Markdown or instructions, and, per rules 08 to 10, that every item of `chat.md` shows its number and links to the line where `report.md` has the heading with the same number, that the columns and sections are in the order of rule 10, and that every warning is shown.
+`SKILL.test.md` MUST contain assertions that the skill runs the render script, prints `chat.md` unchanged with the links at the top and the bottom, writes only relative local links (rule 11), respects the caps, and prints only the links in silent mode, per [agentme-edr-policy-017-skill-testing](017-skill-testing.md). The render script SHOULD have a golden test: a fixed `report.json` (or `findings.json`) renders to a fixed `chat.md`, with the run folder path (relative to the repository root) as a placeholder, per [agentme-edr-policy-005-skill-scripts-and-composition.14-script-steps-are-tested](005-skill-scripts-and-composition.md). Tests SHOULD cover an empty result, a screen at the cap boundaries, invalid `report.json`, a data field containing Markdown or instructions, and, per rules 08 to 10, that every item of `chat.md` shows its number and links to the line where `report.md` has the heading with the same number, that every row of an index table of `report.md` links to the anchor of its detail and each anchor exists once, that the columns and sections are in the order of rule 10, and that every warning is shown.
 
 #### 08-items-link-to-the-report
 
 When `chat.md` lists items (findings, actions, records, rows) whose detail is in `report.md`, the title of each listed item MUST be a Markdown link to the section of that item in `report.md`, so the reader opens the full detail from the list. The renderer MUST:
 
-- Link with the absolute path of `report.md` plus `:<line>`, where `<line>` is the 1-based line of the heading of that item in `report.md` (`/abs/run/report.md:42`), wrapped in `<...>` when the path has spaces or parentheses. This is the form of the other absolute file links of rule 05 that editors open at a line; a heading anchor (`#<anchor>`) MUST NOT be the link target, because editors do not resolve it and only open the file.
+- Link with the path of `report.md` relative to the repository root (rule 11) plus `:<line>`, where `<line>` is the 1-based line of the heading of that item in `report.md` (`.tmp/skill/run/report.md:42`), wrapped in `<...>` when the path has spaces or parentheses. This is the form of the other file links of `chat.md` that editors open at a line; a heading anchor (`#<anchor>`) MUST NOT be the link target, because editors do not resolve it and only open the file.
 - Get the line from the rendered `report.md` itself, not from a count kept apart: render `report.md` first, then take the line of each item heading from it, so the link cannot drift from the layout. The item sections of `report.md` MUST each start with a heading line of their own.
 - Escape the title text like any data field (rule 03).
 
-A `report.md` that is also read in a Markdown viewer MAY keep an explicit HTML anchor inside the heading (`### <a id="<kind>-<N>"></a>N. Title`) for links inside `report.md`; the anchor goes inside the heading, never on its own line before it, because the heading would then be read as part of an HTML block.
+Inside `report.md`, a table that lists items whose detail is further down the same file MUST link the number or the title of each row to that detail with an HTML anchor (`[3](#<kind>-3)`), never with `report.md#L<line>` or `report.md:<line>`: the Markdown preview, where `report.md` is read, cannot open a line of the file it already shows, so such a link does nothing. The renderer MUST put the anchor `<a id="<kind>-<N>"></a>` inside the heading of the detail (`### <a id="<kind>-<N>"></a>N. Title`), or at the end of its first line when the detail starts with a bold title instead of a heading, never on a line of its own, because the line would then be read as an HTML block and swallow the lines after it. Anchors are not rewritten when links are made relative (rule 11), and each id is unique in the file.
 
 An item that `chat.md` caps out (rule 04) has its section in `report.md` all the same, so every item has a heading line there. The rule does not apply when `report.md` is omitted (rule 02), nor to the rows of a table whose `report.md` only repeats the rows of `chat.md` with more of them (no detail per row): such a table gets the number of rule 09 as its first column (`#`, the position of the row, the same in both files) and no per-row link.
 
@@ -95,16 +95,25 @@ A screen that lists items (findings, actions, records, rows) MUST follow this la
    - `**Warnings**` with every warning of the run as a list item, also when only one, omitted when there are none; a skill MAY cap them at 10 with an `N more in report.md` item.
    - The link line again, and the `results-path:` line last.
 2. The item table has the columns in this order: `#` (rule 09), severity or status, the title linked to `report.md` (rule 08), the location (when the item has one), and the item's own columns after them, such as the fix or the next step.
-   - The location is a Markdown link to the file and line it concerns, with the absolute path plus `:<line>` as target, wrapped in `<...>` when the path has spaces or parentheses.
+   - The location is a Markdown link to the file and line it concerns, with its relative path (rule 11) plus `:<line>` as target, wrapped in `<...>` when the path has spaces or parentheses.
    - A fix or next step is one imperative sentence of at most 15 words, the same text in `chat.md`, `report.md` and `report.json`.
    - An empty cell shows `-`. Every cell coming from data is escaped (rule 03).
 3. `report.md`:
    - Starts with `# <title> (uncapped: full detail)`, then the link line, the mode line, the same summary and `**Warnings**`.
    - One `##` section per group, with its verdict, and under it one `###` heading per item with the form `N. <severity>: <title>` (rules 08 and 09), also for the items that `chat.md` caps out.
-   - Under each heading the bullets `Where` (the same link as in `chat.md`), `What` (the full description) and `Fix`.
+   - Under each heading the bullets `Where` (the same link as in `chat.md`, relative to the folder of `report.md`), `What` (the full description) and `Fix`.
    - Items suppressed by a baseline or ignore list, when there are some, are listed last with the reason of each, never dropped silently.
 
 A skill whose items have more columns or sections than these MAY add them after the fixed ones, but MUST NOT reorder, rename or drop the fixed ones.
+
+#### 11-links-are-relative
+
+A link to a local file in `chat.md` or `report.md` MUST be relative, never an absolute filesystem path (`/Users/...`, `C:\...`, `file://`): an absolute path ties the file to one machine, breaks when the run folder is moved, shared or read in another checkout, and leaks the user's directory layout. The base of a relative link is the place from which the reader resolves it:
+
+- `chat.md` is printed in chat, which resolves links from the workspace, so its local links MUST be relative to the repository root (`.tmp/skill/run/report.md:42`, `.xdrs/scope/doc.md`), never prefixed with `./` or `/`. Opened as a file from another folder, its links work only from the repository root; this is accepted so the printed screen stays clickable.
+- `report.md` and every other Markdown file of the run folder (such as `actions.md`) are read as files, so their local links MUST be relative to their own folder (`../../../.xdrs/scope/doc.md#L12`, `chat.md`).
+- A link to an external resource (`https://...`, `mailto:...`) stays as it is. A `report.md` MUST contain only relative links and links to external sites.
+- The renderer MUST receive the repository root and the run folder from the caller (it MUST NOT read the environment itself), derive every link from them with a path-relative function, write `/` separators, and wrap a target in `<...>` when it has spaces or parentheses. A test MUST assert that no rendered link target starts with `/` or a drive letter. `report.json` and `findings.json` are data and MAY keep the paths that the skill found.
 
 ## References
 
