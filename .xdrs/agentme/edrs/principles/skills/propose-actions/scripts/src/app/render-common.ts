@@ -27,7 +27,7 @@ export type PlanContext = {
   comparedWith?: string;
   // Actions of the previous plan that have no counterpart any more.
   resolved?: readonly Action[];
-  // Absolute folder of the run: the links between chat.md and actions.md need it.
+  // Absolute folder of the run: the links between chat.md and actions.md are derived from it.
   dir?: string;
   // Repository root: repository-relative links of guides and resources are made relative to the file.
   root?: string;
@@ -38,8 +38,9 @@ export type PlanContext = {
   // Hints of the findings of the plan by `producer:key`, from action-hints.json when it exists.
   hints?: ReadonlyMap<string, ActionHint>;
   changelogShown?: number;
-  // Links to workspace files are absolute (chat.md is read outside the run folder) instead of relative to the file.
-  absoluteLinks?: boolean;
+  // Links to workspace files are relative to the repository root (chat.md is printed in chat, which resolves
+  // them from the workspace) instead of relative to the file.
+  rootRelativeLinks?: boolean;
 };
 
 export const fallbackOf = (ctx: PlanContext): string => ctx.fallbackGroup ?? DEFAULT_FALLBACK_GROUP;
@@ -184,12 +185,16 @@ export const rebase = (url: string, ctx: PlanContext): string => {
 
 export const viewOf = (ctx: PlanContext): PlanView => ctx.view ?? 'full';
 
-// The link target of a source: a URL as written, a workspace path relative to the file (absolute in chat.md).
+// A path relative to the repository root, with `/` separators (the form of the local links of chat.md).
+export const fromRoot = (root: string, path: string): string =>
+  nodePath.relative(root, nodePath.resolve(root, path)).split(nodePath.sep).join('/');
+
+// The link target of a source: a URL as written, a workspace path relative to the file (to the repository root in chat.md).
 export const hrefOf = (value: string, ctx: PlanContext): string => {
   const text = value.trim();
   if (/^https?:\/\//iu.test(text)) return text;
-  return ctx.absoluteLinks === true && ctx.root !== undefined
-    ? nodePath.resolve(ctx.root, text)
+  return ctx.rootRelativeLinks === true && ctx.root !== undefined
+    ? fromRoot(ctx.root, text)
     : rebase(text, ctx);
 };
 
@@ -219,7 +224,7 @@ export const listedOf = (ctx: PlanContext, actions: readonly Action[]): Action[]
     ? actions.filter((action) => action.change === 'new' || action.change === 'changed')
     : [...actions];
 
-export const filesLine = (dir: string): string =>
+export const filesLine = (dir: string, root: string): string =>
   `Full results: ${['chat.md', 'actions.md', 'actions.json']
-    .map((name) => mdLink(name, nodePath.join(dir, name)))
+    .map((name) => mdLink(name, fromRoot(root, nodePath.join(dir, name))))
     .join(' · ')}`;

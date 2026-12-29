@@ -21,8 +21,9 @@ skill-version: "1.8.2"
 - [ ] Skill prints `chat.md` unchanged, with the same link line (`chat.md`, `report.md`, `findings.json`, raw scans) first and last, and nothing before or after it.
 - [ ] Skill does not summarize or reword the table or the warnings.
 - [ ] Skill's answer contains the whole screen from `# Skill quality` to the `results-path:` line, not a self-made table of the findings.
-- [ ] Each `Where` cell in the findings table is a link to the flagged file in the skill folder, with the line number when known.
+- [ ] Each `Where` cell in the findings table is a relative link (to the repository root in `chat.md`, to the folder of `report.md` in `report.md`, never absolute) to the flagged file in the skill folder, with the line number when known.
 - [ ] Each row of the findings table starts with its number `<N>` and its title is a link to `report.md:<line>`, where that line of `report.md` is the heading `### <N>. <severity>: <title>` of the same finding.
+- [ ] In `report.md`, each skill of the skills table links to `#skill-<N>`, and its `## ` heading holds `<a id="skill-<N>"></a>`, so the link works in the Markdown preview; `chat.md` has no such link.
 - [ ] The findings table has a `Fix` column with at most 15 words per row.
 - [ ] The screen follows the list layout of [agentme-edr-policy-020](../../020-skill-chat-and-report-output.md) rule 10: table columns `# | Severity | Finding | Where | Fix` in this order, `**Warnings**` before the closing link line, and `report.md` starting with `(uncapped: full detail)`.
 - [ ] No finding names a `*.test.*` file: test files of the fixture (`SKILL.test.md`, `*.test.ts`) are left out of the scanned copy.

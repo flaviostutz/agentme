@@ -156,7 +156,7 @@ describe('end to end on the disk: candidates, upsert-action, build, check', () =
 
     const chat = await fs.readFile(nodePath.join(runDir, 'chat.md'), 'utf8');
     const golden = await fs.readFile(nodePath.join(FIXTURES, 'golden/chat.md'), 'utf8');
-    expect(chat.replaceAll(runDir, '<RUN>')).toBe(golden);
+    expect(chat.replaceAll('.tmp/propose-actions/dry-run', '<RUN>')).toBe(golden);
     const report = await fs.readFile(nodePath.join(runDir, 'actions.md'), 'utf8');
     const goldenReport = await fs.readFile(nodePath.join(FIXTURES, 'golden/actions.md'), 'utf8');
     expect(report.replaceAll(runDir, '<RUN>')).toBe(goldenReport);

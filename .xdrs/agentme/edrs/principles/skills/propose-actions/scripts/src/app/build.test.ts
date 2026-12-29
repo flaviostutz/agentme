@@ -80,7 +80,7 @@ describe('build', () => {
     expect(result.out.match(/\[NEEDS REFINING\]/g)).toHaveLength(1);
     expect(result.err).toContain('PRESENT NOW');
     expect(
-      result.out.startsWith('Full results: [chat.md](/w/.tmp/propose-actions/run1/chat.md)'),
+      result.out.startsWith('Full results: [chat.md](.tmp/propose-actions/run1/chat.md)'),
     ).toBe(true);
     expect(result.out.trimEnd().endsWith(`results-path: ${RUN}/`)).toBe(true);
     expect(world.text(`${RUN}/chat.md`)).toBe(result.out.replace(`results-path: ${RUN}/\n`, ''));

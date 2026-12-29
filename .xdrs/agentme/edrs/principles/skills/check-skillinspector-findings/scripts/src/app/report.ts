@@ -14,7 +14,10 @@ import {
 import { countBySeverity, fenceFor, osvMode, verdictOf } from './findings';
 import type { SkillOutcome } from './scan-skill';
 
+// Absolute paths of the files of the run and the repository root. Local links are never absolute
+// (agentme-edr-policy-020 rule 11): chat.md links relative to the root, report.md to its own folder.
 export type Links = {
+  readonly root: string;
   readonly chat: string;
   readonly findings: string;
   readonly report: string;
@@ -37,16 +40,23 @@ const table = (header: readonly string[], rows: readonly string[][]): string[] =
   ...rows.map((row) => `| ${row.join(' | ')} |`),
 ];
 
+const hrefOf = (target: string): string => (/[\s()]/.test(target) ? `<${target}>` : target);
+
+const relativePath = (from: string, target: string): string =>
+  path.relative(from, target).split(path.sep).join('/');
+
 // A skill whose scan failed has no raw SkillSpector file, so it gets no link.
 const linkLine = (links: Links, outcomes: readonly SkillOutcome[]): string =>
   [
-    `[chat.md](${links.chat})`,
-    `[report.md](${links.report})`,
-    `[findings.json](${links.findings})`,
+    ['chat.md', links.chat],
+    ['report.md', links.report],
+    ['findings.json', links.findings],
     ...outcomes
       .filter((outcome) => outcome.scan !== undefined)
-      .map((outcome) => `[${path.basename(outcome.rawFile)}](${outcome.rawFile})`),
-  ].join(' · ');
+      .map((outcome): [string, string] => [path.basename(outcome.rawFile), outcome.rawFile]),
+  ]
+    .map(([label, target]) => `[${label}](${hrefOf(relativePath(links.root, target))})`)
+    .join(' · ');
 
 const compact = (counts: ReturnType<typeof countBySeverity>): string =>
   `${counts.critical}/${counts.high}/${counts.medium}/${counts.low}`;
@@ -56,9 +66,13 @@ const coverageOf = (outcome: SkillOutcome): string =>
     ? '-'
     : `${outcome.scan.coveragePercent}%${outcome.scan.complete ? '' : ' partial'}`;
 
-const skillRows = (outcomes: readonly SkillOutcome[]): string[][] =>
-  outcomes.map((outcome) => [
-    cell(outcome.name),
+const skillAnchor = (index: number): string => `skill-${index + 1}`;
+
+// In report.md the skill links to its section below, by anchor because the preview cannot open a line of its own file
+// (agentme-edr-policy-020 rule 08).
+const skillRows = (outcomes: readonly SkillOutcome[], linked: boolean): string[][] =>
+  outcomes.map((outcome, index) => [
+    linked ? `[${cell(outcome.name)}](#${skillAnchor(index)})` : cell(outcome.name),
     verdictOf(outcome),
     cell(outcome.scan?.score),
     coverageOf(outcome),
@@ -80,18 +94,16 @@ const byPriority = (a: Finding, b: Finding): number =>
   a.key.localeCompare(b.key);
 
 // The resource is `<skill>/<file>[:<line>]`; the link points to that file in the real skill folder.
-const whereLink = (outcomes: readonly SkillOutcome[], finding: Finding): string => {
+const whereLink = (outcomes: readonly SkillOutcome[], finding: Finding, from: string): string => {
   const resource = String(finding.resource ?? '');
   const outcome = outcomes.find((item) => item.name === finding['skill']);
   if (outcome === undefined || resource === '') return cell(resource);
   const rest = resource.slice(outcome.name.length + 1);
   const target = rest === '' ? outcome.dir : path.join(outcome.dir, rest.replace(/:\d+$/, ''));
   const line = /:(\d+)$/.exec(rest)?.[1];
-  const href = `${target}${line === undefined ? '' : `:${line}`}`;
-  return `[${cell(resource)}](${/[\s()]/.test(href) ? `<${href}>` : href})`;
+  const href = `${relativePath(from, target)}${line === undefined ? '' : `:${line}`}`;
+  return `[${cell(resource)}](${hrefOf(href)})`;
 };
-
-const hrefOf = (target: string): string => (/[\s()]/.test(target) ? `<${target}>` : target);
 
 // Both files number the findings by the same priority order (agentme-edr-policy-020 rule 09), so the
 // number in chat.md is the number of the heading in report.md.
@@ -104,7 +116,7 @@ const findingRows = (
   outcomes: readonly SkillOutcome[],
   sorted: readonly Finding[],
   shown: readonly Finding[],
-  reportLink: string,
+  links: Links,
   lineOf: ReadonlyMap<number, number>,
 ): string[][] =>
   shown.map((finding) => {
@@ -114,8 +126,10 @@ const findingRows = (
     return [
       String(number),
       cell(finding.severity),
-      line === undefined ? title : `[${title}](${hrefOf(`${reportLink}:${line}`)})`,
-      whereLink(outcomes, finding),
+      line === undefined
+        ? title
+        : `[${title}](${hrefOf(`${relativePath(links.root, links.report)}:${line}`)})`,
+      whereLink(outcomes, finding, links.root),
       cell(finding['remediation']),
     ];
   });
@@ -130,7 +144,7 @@ export const renderChat = (
 ): string => {
   const sorted = [...file.records].sort(byPriority);
   const { warnings } = file;
-  const { lineOf } = layoutReport(outcomes, file, osvDb);
+  const { lineOf } = layoutReport(outcomes, file, links, osvDb);
   const build = (rows: number): string => {
     const shown = sorted.slice(0, rows);
     const more = sorted.length - shown.length;
@@ -141,7 +155,7 @@ export const renderChat = (
       '',
       `SkillSpector static scan (no LLM). OSV lookups: ${osvMode(osvDb)}.`,
       '',
-      ...table(SKILL_HEADER, skillRows(outcomes)),
+      ...table(SKILL_HEADER, skillRows(outcomes, false)),
       '',
       sorted.length === 0
         ? 'No active findings.'
@@ -149,7 +163,7 @@ export const renderChat = (
       '',
       ...(sorted.length === 0
         ? []
-        : table(FINDING_HEADER, findingRows(outcomes, sorted, shown, links.report, lineOf))),
+        : table(FINDING_HEADER, findingRows(outcomes, sorted, shown, links, lineOf))),
       '',
       more > 0 ? `${more} more in report.md` : '',
       '',
@@ -206,10 +220,12 @@ const skillSection = (
   outcomes: readonly SkillOutcome[],
   outcome: SkillOutcome,
   records: readonly Finding[],
+  from: string,
+  index: number,
 ): Line[] => {
   const own = records.filter((finding) => finding['skill'] === outcome.name);
   return [
-    `## ${escapeMarkdown(outcome.name)}`,
+    `## <a id="${skillAnchor(index)}"></a>${escapeMarkdown(outcome.name)}`,
     '',
     outcome.failure === undefined
       ? `Verdict ${verdictOf(outcome)}, score ${cell(outcome.scan?.score)}, coverage ${coverageOf(outcome)}.`
@@ -223,7 +239,7 @@ const skillSection = (
             text: `### ${numberOf(records, finding)}. ${cell(finding.severity)}: ${cell(finding.title)}`,
           },
           '',
-          `- Where: ${whereLink(outcomes, finding)}`,
+          `- Where: ${whereLink(outcomes, finding, from)}`,
           ...bodyLines(finding.description),
           `- Fix: ${cell(finding['remediation'])}`,
           '',
@@ -237,6 +253,7 @@ const skillSection = (
 const layoutReport = (
   outcomes: readonly SkillOutcome[],
   file: FindingsFile,
+  links: Links,
   osvDb?: string,
 ): { readonly text: string; readonly lineOf: ReadonlyMap<number, number> } => {
   const sorted = [...file.records].sort(byPriority);
@@ -245,12 +262,14 @@ const layoutReport = (
     '',
     `SkillSpector static scan (no LLM). OSV lookups: ${osvMode(osvDb)}.`,
     '',
-    ...table(SKILL_HEADER, skillRows(outcomes)),
+    ...table(SKILL_HEADER, skillRows(outcomes, true)),
     '',
     '**Warnings**',
     ...file.warnings.map((warning) => `- ${escapeMarkdown(warning)}`),
     '',
-    ...outcomes.flatMap((outcome) => skillSection(outcomes, outcome, sorted)),
+    ...outcomes.flatMap((outcome, index) =>
+      skillSection(outcomes, outcome, sorted, path.dirname(links.report), index),
+    ),
   ];
   const lineOf = new Map<number, number>();
   let next = 1;
@@ -266,5 +285,6 @@ const layoutReport = (
 export const renderReport = (
   outcomes: readonly SkillOutcome[],
   file: FindingsFile,
+  links: Links,
   osvDb?: string,
-): string => layoutReport(outcomes, file, osvDb).text;
+): string => layoutReport(outcomes, file, links, osvDb).text;

@@ -10,4 +10,4 @@ export type Files = {
   writeStandard: (path: string, file: StandardFile) => Promise<void>;
 };
 
-export type Deps = { files: Files; output: Output; now: () => string };
+export type Deps = { files: Files; output: Output; now: () => string; cwd: string };

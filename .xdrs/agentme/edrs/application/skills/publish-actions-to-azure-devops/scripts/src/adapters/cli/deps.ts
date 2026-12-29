@@ -10,6 +10,7 @@ export const defaultDeps = (): Deps => ({
     err: (text) => process.stderr.write(text),
   },
   now: () => new Date().toISOString(),
+  cwd: process.cwd(),
 });
 
 // Usage errors and invalid standard files exit 2; every other failure exits 1.

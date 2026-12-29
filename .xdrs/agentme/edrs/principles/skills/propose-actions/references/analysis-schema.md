@@ -49,7 +49,7 @@ List of `{ on, links }`: `on` is the statement and `links` are 1 to 5 workspace 
 | `grounding` | The grounding reasoning (needs a reasoning text) |
 | `doubts.N`, `not_available.N` | Item N (from 1) of that list |
 
-`build` renders the statement as a link to its source (one source) or as the statement followed by `(link, link)` (several). A URL is shown as written; a workspace path is relative to `actions.md` and absolute in `chat.md`. Use sources freely: the more of the statements are linked, the easier it is to check them. The links are not counted in the word caps.
+`build` renders the statement as a link to its source (one source) or as the statement followed by `(link, link)` (several). A URL is shown as written; a workspace path is relative to `actions.md` and to the repository root in `chat.md`. Use sources freely: the more of the statements are linked, the easier it is to check them. The links are not counted in the word caps.
 
 ## Context map
 

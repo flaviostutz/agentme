@@ -1,6 +1,6 @@
 # Report template
 
-Show this in chat and save it as `.tmp/review-gdpr/<id>/report.md`. Findings are uncapped in number; each field has a hard cap. Keep `## Summary` under 50 words. Never include personal data values.
+Show this in chat and save it as `.tmp/review-gdpr/<id>/report.md`. Findings are uncapped in number; each field has a hard cap. Keep `## Summary` under 50 words. Never include personal data values. Local file links are never absolute: the template shows them as in chat, relative to the workspace root; in the saved `report.md` each relative path gets the prefix `../../../` (the run folder is three levels below the root), so it is relative to the folder of the report. Links to external sites stay as they are.
 
 ```text
 ### GDPR Review

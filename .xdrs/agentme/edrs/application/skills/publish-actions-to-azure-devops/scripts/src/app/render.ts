@@ -1,5 +1,7 @@
 // Mechanical screens of the three commands (agentme-edr-020 rules 03, 04 and 08 to 10): a capped chat
 // screen and an uncapped report with one numbered section per item. Text from the files is data and is escaped.
+import nodePath from 'node:path';
+
 import { CHAT_MAX_ROWS, escapeMarkdown } from '../shared/skill-commons';
 
 const CELL_CHARS = 70;
@@ -17,6 +19,8 @@ export type Screen = {
   // the screen shows `#`, the status and the title (linked to its section in the report) first.
   statusColumn: number;
   titleColumn: number;
+  // Repository root: the local links of the chat are relative to it, the ones of the report to its own folder.
+  rootDir: string;
   // Absolute paths of the written files, used for the links at the top and the bottom.
   chatPath: string;
   reportPath: string;
@@ -44,10 +48,21 @@ const table = (header: readonly string[], rows: readonly (readonly string[])[]):
   ...rows.map((row) => `| ${row.join(' | ')} |`),
 ];
 
-const linksLine = (screen: Screen): string =>
-  `[chat](${screen.chatPath}) | [report](${screen.reportPath}) | [data](${screen.dataPath})`;
-
 const hrefOf = (target: string): string => (/[\s()]/.test(target) ? `<${target}>` : target);
+
+// A local link is never absolute (agentme-edr-020 rule 11): relative to `from`, the folder
+// that the reader of the file resolves it from.
+const relativePath = (from: string, target: string): string =>
+  nodePath.relative(from, target).split(nodePath.sep).join('/');
+
+const linksLine = (screen: Screen, from: string): string =>
+  [
+    ['chat', screen.chatPath],
+    ['report', screen.reportPath],
+    ['data', screen.dataPath],
+  ]
+    .map(([label, path]) => `[${label}](${hrefOf(relativePath(from, path))})`)
+    .join(' | ');
 
 const warningLines = (warnings: readonly string[], limit: number, reportName: string): string[] => {
   if (warnings.length === 0) return [];
@@ -105,7 +120,7 @@ const layoutReport = (screen: Screen): { text: string; lineOf: ReadonlyMap<numbe
   const lines: Line[] = [
     `# ${escapeMarkdown(screen.heading)} (uncapped: full detail)`,
     '',
-    linksLine(screen),
+    linksLine(screen, nodePath.dirname(screen.reportPath)),
     '',
     screen.summary,
     '',
@@ -131,7 +146,8 @@ const chatRow = (
 ): string[] => {
   const cells = withNumber(screen, row, position).map((value) => brief(value));
   const title = cells[2] ?? '-';
-  if (line !== undefined) cells[2] = `[${title}](${hrefOf(`${screen.reportPath}:${line}`)})`;
+  if (line !== undefined)
+    cells[2] = `[${title}](${hrefOf(`${relativePath(screen.rootDir, screen.reportPath)}:${line}`)})`;
   return cells;
 };
 
@@ -143,7 +159,7 @@ export const renderScreen = (screen: Screen): { chat: string; report: string } =
   const chat = [
     `# ${escapeMarkdown(screen.heading)}`,
     '',
-    linksLine(screen),
+    linksLine(screen, screen.rootDir),
     '',
     screen.summary,
     '',
@@ -156,7 +172,7 @@ export const renderScreen = (screen: Screen): { chat: string; report: string } =
     ...(more > 0 ? ['', `${more} more in ${reportName}`] : []),
     '',
     ...warningLines(screen.warnings, MAX_WARNINGS, reportName),
-    linksLine(screen),
+    linksLine(screen, screen.rootDir),
     '',
   ].join('\n');
   return { chat, report };
