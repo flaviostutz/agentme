@@ -9,12 +9,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from stateful_rules.app.evaluation.bounds import short_ref
 from stateful_rules.app.evaluation.views import Instance, State
 from stateful_rules.app.facts.catalog import Catalog
 from stateful_rules.app.saga.contract import Effect, Result
 from stateful_rules.app.saga.step import FAILED, HAPPENED, kinds
 
-_KEY_PARTS = 5  # session, first event, domain, item, generation
+_KEY_PARTS = 6  # session, first event, aggregate, name, item, generation
 Event = dict[str, Any]
 
 
@@ -47,7 +48,7 @@ def _known(instance: Instance, effect: Effect) -> Event | None:
     refs = {e["ref"] for e in instance["evidence"] if e["kind"] in HAPPENED and e["ref"]}
     believed = bool(seen & HAPPENED)
     if effect.result is Result.APPLIED:
-        if effect.ref and refs and effect.ref not in refs:
+        if effect.ref and refs and short_ref(effect.ref) not in refs:
             return _event(key, "applied", effect, "a second effect in the party's list")
         if not believed:
             return _event(key, "applied", effect, "found in the party's list")

@@ -9,14 +9,14 @@ from datetime import timedelta
 from typing import Any
 
 from temporalio import workflow
-from temporalio.common import RetryPolicy, SearchAttributeKey
+from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
+from stateful_rules.adapters.temporal.search import GOAL_ATTRIBUTE, LABELS_ATTRIBUTE
 from stateful_rules.app.evaluation.loop import SessionLoop
 from stateful_rules.app.evaluation.processor import new_state
 
 WORKFLOW_NAME = "StatefulSession"
-GOAL_ATTRIBUTE = SearchAttributeKey.for_keyword("SrGoal")
 PASS_ATTEMPTS = 5
 MAX_CALLS = 20  # calls one session runs at the same time
 
@@ -96,11 +96,20 @@ class SessionWorkflow:
             # only our own messages are safe to keep: others may quote fact values
             detail = f"{kind}: {error.cause}" if kind == "EvaluationError" else kind
             loop.failed(events, new_state(session_id), detail, self._now())
+            self._label_failure()
             return
         # the state is saved in the history before any of its commands runs
         self._spawn(loop.absorb(result, self._now()))
         if self._start.get("search_attributes"):
-            workflow.upsert_search_attributes([GOAL_ATTRIBUTE.value_set(result["state"]["goal"] or "none")])
+            goal = GOAL_ATTRIBUTE.value_set(result["state"]["goal"] or "none")
+            workflow.upsert_search_attributes([goal, LABELS_ATTRIBUTE.value_set(result["labels"])])
+
+    def _label_failure(self) -> None:
+        """A failed pass returns no labels: keep the old ones and add why it failed."""
+        if self._start.get("search_attributes"):
+            old = list(workflow.info().typed_search_attributes.get(LABELS_ATTRIBUTE) or [])
+            if "issue:pass_failed" not in old:
+                workflow.upsert_search_attributes([LABELS_ATTRIBUTE.value_set(["issue:pass_failed", *old][:20])])
 
     def _spawn(self, calls: list[dict[str, Any]]) -> None:
         for call in calls:

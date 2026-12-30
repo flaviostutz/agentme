@@ -41,6 +41,7 @@ This keeps the user-facing command predictable while preserving a clean library 
 - Organize the application layer by action so the mapping stays direct and obvious.
   - `extract` command -> `app/extract(...)`
   - `validate` command -> `app/validate(...)`
+  - With aggregates ([agentme-edr-130](130-aggregates-and-contexts.md)), the action lives in its aggregate, such as `order/app/validate(...)`
 - Avoid one generic `run()` entry point that hides action-specific contracts behind switches or string commands.
 
 #### Application API shape

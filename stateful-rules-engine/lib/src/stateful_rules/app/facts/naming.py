@@ -9,7 +9,11 @@ FACT_TYPES = ("input", "reply", "task", "lifecycle", "issue", "derived", "goal",
 RULE_WRITABLE = ("derived", "task", "goal", "alarm", "timer")
 MAX_ID_LENGTH = 64
 
-_FACT_NAME = re.compile(rf"^({'|'.join(FACT_TYPES)})\.[a-z][a-z0-9_]*$")
+NAME_PARTS = 3  # type.aggregate.name
+ENGINE_ISSUES = "issue.engine.rules"
+INGEST_ISSUES = "issue.engine.ingest"
+
+_FACT_NAME = re.compile(rf"^({'|'.join(FACT_TYPES)})\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 _ITEM_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -18,17 +22,27 @@ class InvalidFactError(ValueError):
 
 
 def split_name(name: str) -> tuple[str, str]:
-    """Return (type, domain) of a `type.domain_name` fact name."""
-    if not _FACT_NAME.match(name):
+    """Return (type, `aggregate.name`) of a `type.aggregate.name` fact name."""
+    if not _FACT_NAME.fullmatch(name):
         msg = f"invalid fact name: {name!r}"
         raise InvalidFactError(msg)
     fact_type, domain = name.split(".", 1)
     return fact_type, domain
 
 
+def aggregate_of(name: str) -> str:
+    """The aggregate segment of a fact name."""
+    return split_name(name)[1].split(".")[0]
+
+
+def fact_of(path: str) -> str:
+    """The fact name a dotted path below `input.facts` starts with."""
+    return ".".join(path.split(".")[:NAME_PARTS])
+
+
 def check_item_id(item: str) -> str:
     """Validate a business id used as item key or session id."""
-    if len(item) > MAX_ID_LENGTH or not _ITEM_ID.match(item):
+    if len(item) > MAX_ID_LENGTH or not _ITEM_ID.fullmatch(item):
         msg = f"invalid id: {item!r}"
         raise InvalidFactError(msg)
     return item

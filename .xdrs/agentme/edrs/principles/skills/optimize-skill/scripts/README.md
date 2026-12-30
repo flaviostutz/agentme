@@ -7,7 +7,7 @@ TypeScript scripts behind the `optimize-skill` skill. They turn a session log in
 Follows [agentme-edr-126](../../../../application/126-pragmatic-hexagonal-architecture.md) layering:
 
 - `src/adapters/cli/` - `analyze.ts` (digest) and `lint-skill.ts` (rules) entry points, plus `deps.ts` with the real file system
-- `src/adapters/harness/` - one adapter per harness log format; `claude-code.ts` and `copilot.ts` convert Claude Code and Copilot session logs into the neutral trace
+- `src/adapters/connectors/harness/` - one adapter per harness log format; `claude-code.ts` and `copilot.ts` convert Claude Code and Copilot session logs into the neutral trace
 - `src/app/` - trace schema and validation, digest, skill lint and the commands, with every dependency injected
 - `src/shared/` - constants and the `ExitError` type
 - `*_mock.ts` - reusable in-memory world used by the tests
@@ -23,7 +23,7 @@ Exit codes: 0 success, 1 runtime failure or lint errors, 2 invalid input, 3 sess
 
 ## Neutral trace
 
-`schemaVersion: 1` JSON with `harness`, `malformedLines`, `activations` and `turns` (one turn per model message, its `calls` are one batch). It holds names, sizes and counts only. To support another harness, add `src/adapters/harness/<name>.ts` that emits this shape, with tests.
+`schemaVersion: 1` JSON with `harness`, `malformedLines`, `activations` and `turns` (one turn per model message, its `calls` are one batch). It holds names, sizes and counts only. To support another harness, add `src/adapters/connectors/harness/<name>.ts` that emits this shape, with tests.
 
 ## Development
 

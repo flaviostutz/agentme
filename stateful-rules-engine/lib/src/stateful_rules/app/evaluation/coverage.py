@@ -1,7 +1,7 @@
 """What the business scenarios show: rules that never fire, and engines that disagree."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
 from stateful_rules.app.evaluation.ports import Evaluation, RulesEngine
@@ -30,7 +30,7 @@ class _Recording:
     def __init__(self, engine: RulesEngine, reference: Evaluator, fired: set[str], differences: set[str]) -> None:
         self.engine, self.reference = engine, reference
         self.fired, self.differences = fired, differences
-        self.version, self.digest = engine.version, engine.digest
+        self.depends_on = engine.depends_on
 
     def evaluate(self, facts: dict[str, Any]) -> Evaluation:
         result = self.engine.evaluate(facts)
@@ -51,7 +51,7 @@ def check_scenarios(
     engines: tuple[Load, Callable[[str], Evaluator]],
     rules_dir: str,
     scenarios: dict[str, dict[str, Any]],
-    rule_ids: set[str],
+    rule_ids: Mapping[str, str],
 ) -> list[str]:
     """Scenarios that break the rules or show the engines apart, or else the rules that never fire.
 
@@ -67,7 +67,7 @@ def check_scenarios(
     for name, scenario in scenarios.items():
         differences: set[str] = set()
         try:
-            result = simulate(Processor(catalog, load(rules_dir)), scenario["events"], load_rules=load)
+            result = simulate(Processor(catalog, load(rules_dir)), scenario["events"])
         except Exception as error:  # noqa: BLE001 - a broken scenario is one more finding
             errors.append(f"{name}: cannot run: {error}")
             continue
@@ -77,4 +77,5 @@ def check_scenarios(
             for number, step in enumerate(result["steps"], 1)
             if "failed" in step
         ]
-    return errors or [f"{rule_id}: fires in no scenario; add one that needs it" for rule_id in sorted(rule_ids - fired)]
+    unfired = sorted(set(rule_ids) - fired)
+    return errors or [f"{rule_ids[rule_id]}: fires in no scenario; add one that needs it" for rule_id in unfired]

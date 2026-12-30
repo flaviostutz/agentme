@@ -10,7 +10,7 @@ from pathlib import Path
 from order_payment.models import MODELS as CATALOG
 from temporalio.client import Client
 
-from stateful_rules.adapters.rego.engine import RegoEngine
+from stateful_rules.adapters.connectors.rego.engine import RegoEngine
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import worker
 from stateful_rules.app.evaluation.processor import Processor
@@ -94,7 +94,7 @@ async def main() -> None:
     killer = Killer(Path(folder), point)
     catalog = Catalog(list(CATALOG.facts.values()), FAST, list(CATALOG.goals.values()))
     provider = LedgerProvider(killer)
-    processor = MortalProcessor(killer, catalog, RegoEngine(RULES))
+    processor = MortalProcessor(killer, catalog, RegoEngine(RULES, verify=False))  # faster tasks: not the build
     activities = Activities(processor, dict.fromkeys(CATALOG.tasks, provider), "s" * 32)
     async with worker(await Client.connect(address, namespace=namespace), activities, task_queue=point):
         await asyncio.Event().wait()

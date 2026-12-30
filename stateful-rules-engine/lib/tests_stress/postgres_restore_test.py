@@ -56,7 +56,7 @@ async def until(condition, seconds: float = 60) -> None:
 @pytest.mark.skipif("TEMPORAL_ADDRESS" not in os.environ, reason="run it with make test-stress-postgres")
 def test_restored_database_does_not_charge_twice_and_refunds_what_it_forgot():
     provider = PaymentProvider()
-    connectors = {"task.payment": provider, "task.approval": ApprovalDesk()}
+    connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
     processor = Processor(CATALOG, ENGINE)
 
     def activities(*, frozen: bool = False) -> Activities:
@@ -66,19 +66,21 @@ def test_restored_database_does_not_charge_twice_and_refunds_what_it_forgot():
         address = os.environ["TEMPORAL_ADDRESS"]
         client = await new_namespace(address)
         sessions = Sessions(client)
-        events = [{"session": "o1", "name": "input.order", "value": order(n), "event_id": f"e{n}"} for n in (100, 70)]
+        events = [
+            {"session": "o1", "name": "input.order.details", "value": order(n), "event_id": f"e{n}"} for n in (100, 70)
+        ]
         first, second = key("o1", "e100", amount_minor=100), key("o1", "e100", 2, amount_minor=70)
 
         async def charged(name: str) -> bool:
             return name in provider.charges
 
         async with worker(client, activities()):
-            await sessions.send_input("o1", "input.order", order(100), event_id="e100")
+            await sessions.send_input("o1", "input.order.details", order(100), event_id="e100")
             await until(lambda: charged(first))
             await asyncio.sleep(1)
         backup()
         async with worker(client, activities()):  # after the backup: a new amount, so a second payment
-            await sessions.send_input("o1", "input.order", order(70), event_id="e70")
+            await sessions.send_input("o1", "input.order.details", order(70), event_id="e70")
             await until(lambda: charged(second))
             provider.pay(second)
             await asyncio.sleep(1)

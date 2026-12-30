@@ -15,7 +15,7 @@ from temporalio.client import Client
 from temporalio.service import RPCError
 from temporalio.testing import WorkflowEnvironment
 
-from stateful_rules.adapters.rego.engine import RegoEngine
+from stateful_rules.adapters.connectors.rego.engine import RegoEngine
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import Sessions, worker
 from stateful_rules.app.evaluation.monitor import facts_of, stuck
@@ -23,12 +23,15 @@ from stateful_rules.app.evaluation.processor import Processor, new_state
 from stateful_rules.app.facts.naming import fingerprint
 
 SCENARIOS = Path(__file__).parents[2] / "examples" / "order-payment" / "tests" / "order_payment"
+# what a build records and the engine needs to start
+BUILT = {"catalog": CATALOG.digest(), "depends_on": {"task.payment.charge": ["task.approval.review"]}}
 RULES = Path(__file__).parents[2] / "examples" / "order-payment" / "order_payment"
 ENGINE = RegoEngine(RULES)
+UNBUILT = RegoEngine(RULES, processes=1, verify=False)
 SECRET = "test-secret-test-secret-test-secret"
 
 
-def key(session: str, event: str, gen: int = 1, domain: str = "payment", item: str = "o1", **params: Any) -> str:
+def key(session: str, event: str, gen: int = 1, domain: str = "payment.charge", item: str = "o1", **params: Any) -> str:
     """Idempotency key of a task of the example case; without params, of a payment of `order()`."""
     return f"{session}.{event}.{domain}.{item}.{gen}-{fingerprint(params or {'amount_minor': 1000})}"
 
@@ -36,10 +39,14 @@ def key(session: str, event: str, gen: int = 1, domain: str = "payment", item: s
 @asynccontextmanager
 async def running(provider, catalog=CATALOG):
     """The example case on a server that skips waiting time."""
-    connectors = {"task.payment": provider, "task.approval": ApprovalDesk()}
-    activities = Activities(Processor(catalog, ENGINE), connectors, SECRET)
-    async with await WorkflowEnvironment.start_time_skipping() as env, worker(env.client, activities):
-        yield env, Sessions(env.client)
+    connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
+    engine = ENGINE if catalog is CATALOG else UNBUILT
+    activities = Activities(Processor(catalog, engine), connectors, SECRET)
+    async with (
+        await WorkflowEnvironment.start_time_skipping() as env,
+        worker(env.client, activities, search_attributes=False),
+    ):
+        yield env, Sessions(env.client, search_attributes=False)
 
 
 @asynccontextmanager
@@ -83,6 +90,8 @@ class Case:
 
     def __init__(self, engine=ENGINE, session: str = "ord-1", catalog=CATALOG, **options) -> None:
         self.catalog = catalog
+        if engine is ENGINE and catalog is not CATALOG:
+            engine = UNBUILT  # a test that changes the catalog, which the engine refuses for a real build
         self.processor = Processor(catalog, engine, **options)
         self.state = new_state(session)
         self.commands: list[dict[str, Any]] = []
@@ -103,14 +112,16 @@ class Case:
         self.count += 1
         return {"id": f"e{self.count}", **fields}
 
-    def input(self, value: dict[str, Any], name: str = "input.order", at: int | None = None):
+    def input(self, value: dict[str, Any], name: str = "input.order.details", at: int | None = None):
         return self.run(self.event(kind="input", name=name, value=value), at=at)
 
-    def instance(self, domain: str = "payment", gen: int = 1) -> str:
+    def instance(self, domain: str = "payment.charge", gen: int = 1) -> str:
         found = [i for i in self.state["instances"].values() if i["type"] == f"task.{domain}" and i["gen"] == gen]
         return found[0]["id"]
 
-    def outcome(self, op: str, result: str, domain: str = "payment", gen: int = 1, at: int | None = None, **extra):
+    def outcome(
+        self, op: str, result: str, domain: str = "payment.charge", gen: int = 1, at: int | None = None, **extra
+    ):
         instance = self.instance(domain, gen)
         return self.run(self.event(kind="outcome", instance=instance, op=op, outcome=result, **extra), at=at)
 
@@ -119,7 +130,7 @@ class Case:
 
     def approve(self, decision: str = "approved", gen: int = 1):
         data = {"decision": decision, "approver": "boss"}
-        return self.outcome("reply", "applied", "approval", gen, ref="a1", data=data)
+        return self.outcome("reply", "applied", "approval.review", gen, ref="a1", data=data)
 
     @property
     def facts(self) -> dict[str, Any]:
@@ -129,4 +140,9 @@ class Case:
         return stuck(self.state, self.catalog, self.now if at is None else at)
 
     def issues(self) -> dict[str, Any]:
-        return {name: value for name, value in self.facts["issue"].items() if value["value"]["items"]}
+        """Aggregates with open issues, each with its issue facts."""
+        found = {
+            aggregate: {name: fact for name, fact in facts.items() if fact["value"]["items"]}
+            for aggregate, facts in self.facts["issue"].items()
+        }
+        return {aggregate: facts for aggregate, facts in found.items() if facts}

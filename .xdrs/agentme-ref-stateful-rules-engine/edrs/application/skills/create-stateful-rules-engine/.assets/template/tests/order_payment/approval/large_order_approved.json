@@ -3,7 +3,7 @@
  "events": [
   {
    "kind": "input",
-   "name": "input.order",
+   "name": "input.order.details",
    "value": {
     "order_id": "o1",
     "amount_minor": 90000,
@@ -12,7 +12,7 @@
   },
   {
    "kind": "outcome",
-   "task": "task.approval",
+   "task": "task.approval.review",
    "item": "o1",
    "op": "reply",
    "outcome": "applied",
@@ -25,8 +25,8 @@
  "expect": {
   "goal": null,
   "commands": [
-   "request approval",
-   "request payment"
+   "request approval.review",
+   "request payment.charge"
   ]
  }
 }

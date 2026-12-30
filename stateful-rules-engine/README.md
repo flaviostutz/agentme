@@ -41,9 +41,9 @@ stateDiagram-v2
 | Decision | Consequence |
 |---|---|
 | Rules state only what is needed now | Cancel and refund logic is written once, in the engine |
-| Facts are typed `type.domain_name` | Outside facts are kept; rule conclusions are rebuilt on every change |
+| Facts are typed `type.aggregate.name` | Outside facts are kept; rule conclusions are rebuilt on every change |
 | Temporal holds the session state | No search across sessions beyond Temporal; add a projection if you need it |
-| Sessions move to new rules on their next event | `preview` shows the effect on open sessions first; there is no automatic rollout or brake |
+| No versioning of rules, models or code | A session must be served by the release that started it, see [Releases](#releases-of-your-application) |
 | The fact model imports no engine, workflow or web library | OPA/Rego and Temporal can be replaced |
 
 Policies behind these: [agentme-ref-stateful-rules-engine](../.xdrs/agentme-ref-stateful-rules-engine/index.md).
@@ -65,10 +65,11 @@ To start your own project, use the skill
 
 A project writes three things:
 
-1. A **catalog** (`Catalog`, `FactType`, `TaskType`, `Goal`): one `Aggregate` per folder, such as
-   [payment/facts.py](examples/order-payment/order_payment/payment/facts.py), assembled in
+1. A **catalog** (`Catalog`, `FactType`, `TaskType`, `Goal`): per aggregate folder, facts and goals in
+   [payment/facts.py](examples/order-payment/order_payment/payment/facts.py) and tasks in
+   [payment/tasks.py](examples/order-payment/order_payment/payment/tasks.py), all assembled in
    [models.py](examples/order-payment/order_payment/models.py).
-2. **Rules** in Rego plus `manifest.json`: [example](examples/order-payment/order_payment/payment/rules/collection.rego).
+2. **Rules** in Rego plus `manifest.json`, written by `build`: [example](examples/order-payment/order_payment/payment/rules/collection.rego).
 3. A **connector** per task type with `request`, `status`, `cancel` and `compensate`:
    [example](examples/order-payment/order_payment/payment/adapters/connectors/stripe.py). `cancel` reports the fate of the request:
    `not_applied` when stopped, `applied` when too late. Put the provider's own code or message in
@@ -79,12 +80,10 @@ Then start a worker and send inputs:
 ```python
 activities = Activities(Processor(MODELS, RegoEngine("order_payment")), connectors, secret=reply_secret)
 async with worker(client, activities):
-    await Sessions(client).send_input("order-1", "input.order", {...})
+    await Sessions(client).send_input("order-1", "input.order.details", {...})
 ```
 
-HTTP API: `create_app(Sessions(client), MODELS, Secrets(tokens, webhook_secret, reply_secret))` in
-`stateful_rules.adapters.http.api`. It serves inputs, operator actions, signed reply webhooks, session facts,
-task explanations, stuck sessions and Prometheus metrics. Terminate TLS in front of it.
+Operators use the [operations API](#operations-api), in Python, over HTTP or from the command line.
 
 ### How a project is organised
 
@@ -101,30 +100,113 @@ Every command takes `--catalog module:attribute`.
 
 | Command | Purpose |
 |---|---|
-| `stateful-rules lint --rules app [--write] [--confirm rule] [--connectors module:attr]` | Static checks; `--write` regenerates `_generated/` and bumps the ruleset version |
+| `stateful-rules build --rules app [--connectors module:attr]` | Write `manifest.json` and `_generated/` |
+| `stateful-rules lint --rules app [--connectors module:attr]` | Static checks, up-to-date build and scenarios; writes nothing |
 | `stateful-rules graph --rules app [--check]` | Write only `_generated/` |
 | `stateful-rules scenarios --rules app [--tests folder]` | Run the business scenarios of every aggregate |
 | `stateful-rules simulate --rules app --events events.json` | Try a scenario without external calls |
-| `stateful-rules preview --rules new-rules [--details] [--follow]` | What these rules would do to every open session, now and as replies arrive; sends nothing |
 | `stateful-rules reconcile [--connectors module:attr]` | Ask providers about every open task and compare their own lists with the sessions |
 | `stateful-rules replay --events events.json` | Deliver input events again, one by one per session |
 | `stateful-rules sessions`, `show`, `explain`, `stuck` | Inspect sessions |
-| `stateful-rules send`, `approve`, `settle`, `resolve`, `reopen` | Act on a session |
+| `stateful-rules search [--label x] [--goal g]`, `history <session>` | Find sessions; read what happened to one |
+| `stateful-rules send`, `approve`, `settle`, `resolve`, `reopen`, `pause`, `resume`, `undo` | Act on a session |
+| `stateful-rules stop <task> [--op request]`, `lift <task> --rate 60`, `stops` | Hold the calls of a task and release them |
 
 `lint` and `graph` need the `opa` binary; evaluation uses `regopy`. `lint` also loads the rules in `regopy`,
 rejects rules that may give one fact two values, and runs the scenarios to find rules that never fire and places
-where `regopy` and `opa` disagree. It asks for `--confirm` when a rule or task type disappears.
+where `regopy` and `opa` disagree.
+
+### Operations API
+
+For finding the cases of an incident, seeing what happened, and holding or resuming work. `Operations` is the
+library; `create_router` puts the same over HTTP inside your application.
+
+```python
+operations = Operations(client, MODELS, inputs=engine.inputs)
+app.include_router(create_router(operations, actor), prefix="/ops")  # actor: your dependency that returns who asks
+app.include_router(create_webhook_router(Sessions(client), webhook_secret=..., reply_secret=...))
+```
+
+```mermaid
+flowchart LR
+  APP[Your app: authentication] --> R[HTTP router] --> OPS[Operations]
+  CLI --> OPS
+  OPS -->|search, count| VIS[(Temporal visibility)]
+  OPS -->|state, history, actions| S[Session workflows]
+  OPS -->|stop, release| C[Control workflow]
+  S -->|each pass reads| C
+```
+
+```mermaid
+stateDiagram-v2
+  Running --> Paused: pause
+  Paused --> Running: resume, timers continue
+  Running --> Held: call blocked by a stop
+  Held --> Running: released at rate, or control lost
+```
+
+| Route | Purpose |
+|---|---|
+| `GET /sessions?label=&goal=&cursor=`, `/counts` | Sessions with all the labels |
+| `GET /sessions/{id}`, `/history`, `/export`, `/tasks/{instance}` | State, why it waits, allowed actions, what happened |
+| `POST /sessions/{id}/inputs`, `/actions`, `/preview` | Send an input; act; see the calls an action would cause |
+| `POST /bulk/preview`, `/bulk` | The same action on many sessions |
+| `POST /stops`, `/stops/lift`; `GET /stops` | Hold calls of a task type, release at a rate a minute |
+| `GET /reindex/preview`; `POST /reindex` | Wake idle sessions so they get labels |
+| `GET /health/providers`, `/health/system`, `/impact`, `/rejected`, `/stuck`, `/metrics` | Reports |
+
+Labels look like `status:paused`, `issue:call_failed`, `waiting:task.payment.charge`, `held:task.payment.charge:request`,
+`failing:task.payment.charge`, `claimed:ana`, `rules:2` and `tag.customer_id:c-42`. Declare tags per aggregate
+(`Aggregate(..., tags={"customer_id": "input.order.details.customer_id"})`), or give them with `send_input(tags=...)`.
+An incident is `bulk("tag", tags={"incident": "i-1"}, ...)`.
+
+```python
+found = await operations.search(["tag.customer_id:c-42", "issue:call_failed"])  # items, next
+await operations.stop("task.payment.charge", actor="ana", ops=["request"], reason="provider down")
+await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["request"])  # 60 sessions a minute
+```
+
+What to know:
+
+- There is **no authentication or masking**. Your application protects every route and names the actor.
+- **Sizes are limited.** A party's reply is trimmed, never refused; a `ref` over 400 characters is shortened, so your
+  connector cannot use it, and raises a `reference_cut` issue with the original (up to 5,000 characters). Operator
+  and source requests that are too long, or not valid text, get a 422.
+- **A busy session refuses inputs.** With about 5 MB waiting or recorded, `send_input` raises `SessionBusyError`
+  (429 over HTTP): send the same input again later, with the same `event_id`. Signals sent without the library are
+  not checked. `make test-stress-attack` replays the floods and hostile requests this protects against.
+- **Workers register the search attributes** `SrGoal` and `SrLabels`, and do not start when they cannot. On a test
+  server without search, pass `search_attributes=False` to both `worker` and `Sessions`.
+- Temporal is the only store: finished sessions, and older runs of long ones, disappear after the namespace
+  retention. `history` says when it is cut off.
+- A **paused** session records events, evaluates rules and asks for the status of sent calls, but sends no request,
+  cancel or undo, and its deadlines stand still.
+- A **stop** takes effect within 5 seconds; calls already dispatched finish. If the control workflow cannot be
+  read, **sessions run as if there were no stop**, and `stops` reports `readable: false`.
+- **`undo`** compensates one task of a session that already reached its goal, and keeps the goal. It opens a completed
+  session again while Temporal retains it, and is refused when the effect cannot be undone or another task built on it
+  still stands. Before a goal, change the facts instead: the rules would only ask for the task again.
+  `operations.act("o-1", "undo", actor="ana", instance=...)`
+- Bulk actions never approve, settle, resolve, reopen or undo. Manual overrides of facts and outcomes are not supported.
+
+See the [operator actions policy](../.xdrs/agentme-ref-stateful-rules-engine/edrs/operations/402-operator.md).
 
 ### Goals
 
 A session ends with one goal. Give each a distinct `priority`: if several hold in the same pass, the lowest number
 wins. Put variations of an ending in the goal's `model`, which the rule fills through `value`, instead of adding goals.
 
-### Changing stored data
+### Releases of your application
 
-Raise `schema_version` in `Catalog.from_aggregates` and give the owning aggregate the step:
-`Aggregate("order", ..., migrations={1: {"input.order": add_currency}})`. Each session is migrated at its next
-event. If it cannot be, its events wait, nothing is sent and an issue is raised, until a release fixes it.
+The library does not handle changes. It records no version, migrates no data and does not check that the code reading
+a session is the code that started it. Keep every session, until nothing can reopen it, on the release that started
+it: the same rules, models, connectors and library. A task queue per release does this
+(`worker(..., task_queue="orders-r7")`, and the same value for `Sessions`, `Operations` and `--task-queue`), with that
+release's containers left running. Two things to plan for:
+
+- A late reply or `undo` that reopens a finished session starts it on the queue of whoever sends it. Send it from
+  the release that started the session.
+- Stops and bulk releases are held per task queue, so apply them to each release.
 
 ### Test what you plug in
 
@@ -140,12 +222,12 @@ A connector may also implement `list_effects(since)`, as the example's `PaymentP
 
 ## When a provider misbehaves
 
-The engine never guesses. It stops sending, keeps the session open and shows an `issue.<domain>` item with the
+The engine never guesses. It stops sending, keeps the session open and shows an `issue.<aggregate>.<name>` item with the
 idempotency key, the provider's reference, the last answers with time and message, and the problem:
 
 | The provider | Problem shown | The engine meanwhile |
 |---|---|---|
-| reports a payment as done and as failed | `contradictory_answers` | keeps it as paid; rules can hold the next step on `issue.<domain>` |
+| reports a payment as done and as failed | `contradictory_answers` | keeps it as paid; rules can hold the next step on `issue.<aggregate>.<name>` |
 | reports a refund as done and as refused | `compensation_failed` | waits for an operator |
 | confirms a request or refund, then does not know it | `forgotten_by_party` | keeps asking, does not send again |
 | denies a request or refund `max_sends` times (10) | `never_arrives` | keeps asking, does not send again |
@@ -165,10 +247,8 @@ session. Only the comparison with the provider's own list finds it: run
   refunds still run.
 - Finding stuck sessions reads running sessions one by one.
 - After a restore, tasks created after the backup are only found when their connector has `list_effects`.
-- `preview --follow` is a forecast: every party answers alike, no new input arrives and replies are each task type's
-  `sample_reply`.
 - Not tested against a real payment provider or a production Temporal cluster.
-- Not provided: batch rollout with a brake, personal data store, read projection. Each has an entry in [TODO.md](TODO.md).
+- Not provided: personal data store, read projection. Each has an entry in [TODO.md](TODO.md).
 - A state above the cap holds new tasks until the case ends; settled tasks are not pruned.
 - Idempotency keys contain the id of the first event. Use a new event id when a business id is used again after
   Temporal's retention expired.
@@ -205,8 +285,8 @@ server:
 - Keep packages at 25 rules or fewer; lint checks it. The second line shows the cost of one large package.
 - `regopy` needs time that grows with the square of the items: above about 300 items in one session a pass takes
   more than a second. Split larger cases into several sessions.
-- 300 sessions started at once reached 28 to 34 payment requests per second. Reading 1,000 open sessions for `stuck`,
-  `preview` or metrics takes 15 to 20 seconds.
+- 300 sessions started at once reached 28 to 34 payment requests per second. Reading 1,000 open sessions for `stuck`
+  or metrics takes 15 to 20 seconds.
 
 ## Release
 

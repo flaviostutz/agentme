@@ -73,3 +73,19 @@ creating the full `lib/` structure and root `README.md`.
 
 - [ ] Output does not create an `examples/` directory.
 - [ ] Output's root `Makefile` does not include a delegation step to `examples/`.
+
+### Scenario 4: Two aggregates use the aggregate layout
+
+**Trigger / Input**
+
+"Create a project called `shop-orders` that manages orders and payments, each with its own business rules."
+
+**Expected Behaviour**
+
+Per Phase 1, the skill identifies two aggregates and places code per agentme-edr-130: one folder for
+`order`, one for `payment` and a `shared` folder.
+
+**Assertions**
+
+- [ ] Output creates separate `order` and `payment` folders, each with its own `app/`.
+- [ ] Output does not create a root `app/` or `adapters/` folder.

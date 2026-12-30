@@ -73,16 +73,16 @@ Direct installation of project-required Go CLIs with `go install ...@latest` as 
 
 **Key layout rules:**
 
-- Internal source code is organized following [agentme-edr-126](126-pragmatic-hexagonal-architecture.md): `adapters/` (inbound and outbound I/O boundaries), `app/` (business logic), and `shared/` (infrastructure-agnostic utilities).
+- Internal source code is organized following [agentme-edr-126](126-pragmatic-hexagonal-architecture.md): `adapters/` (inbound and outbound I/O boundaries), `app/` (business logic), and `shared/` (infrastructure-agnostic utilities). The tree above is level 2, shown from the module root. A module with two or more aggregates MUST organize the module root by aggregate instead, per [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) rule `11` and [agentme-edr-130](130-aggregates-and-contexts.md).
 - One Go module per project (`go.mod` at the project root). In a monorepo, each Go project has its own `go.mod` in its subdirectory. No nested modules within a single project unless explicitly justified.
 - In a multi-module repository, each Go module MUST live in its own folder root with its own `Makefile`, `README.md`, `dist/`, and `.cache/`.
 - `main.go` is solely an argument dispatcher — it reads `os.Args[1]` and delegates to an `adapters/cli/<feature>/Run*()` function. No domain logic lives in `main.go`.
 - Business logic lives in named feature packages under `app/` (e.g., `app/ownership/`, `app/changes/`). These packages are importable and testable without any CLI or adapter concerns.
 - `adapters/cli/` packages own flag parsing, output formatting, and the wiring between flags and `app/` functions. No business logic lives in adapter packages.
 - Outbound adapters live under `adapters/connectors/` with one subfolder per external resource, named descriptively (e.g., `postgres/`, `stripe-api/`, `redis-cache/`).
-- `shared/` MUST contain only infrastructure-agnostic utilities — not business rules or domain logic.
+- At level 2, `shared/` MUST contain only infrastructure-agnostic utilities — not business rules or domain logic.
 - Packages are flat by default; sub-packages are only introduced when a feature package itself exceeds ~400 lines or has clearly separable sub-concerns.
-- Application MAY import from Adapters when it simplifies the design (pragmatic coupling per edr-022 rule 05).
+- Application MAY import from Adapters when it simplifies the design (pragmatic coupling per [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) rule `05`). At levels 3 and 4, use cases declare interfaces instead, per [agentme-edr-130](130-aggregates-and-contexts.md) rule `06`.
 - Consumer examples for reusable libraries belong in a sibling `examples/` folder and MUST import the public module path rather than reaching into internal source paths. Because Go libraries are not typically consumed from a local packaged artifact, local example validation may use a temporary module replacement for resolution, but the import path MUST remain the public module path.
 
 #### go.mod

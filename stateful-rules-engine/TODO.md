@@ -2,12 +2,12 @@
 
 <!-- Format: see agentme-edr-001 -->
 
-## [BACKLOG] 26- Throttled sweep with a brake for rule changes (2026-12-29)
+## [BACKLOG] 27- Manual overrides of facts, outcomes and goals (2026-12-30)
 
 - status: open
-- prompt: Implement a throttled sweep in `lib/src/stateful_rules/adapters/temporal/` that moves idle open sessions to the deployed ruleset by sending them a `check` event (`Sessions.check_all` does it without a limit), with a brake that stops when the undos or problems counted by `app/evaluation/preview.py` pass configured thresholds. The dry run exists as `stateful-rules preview`. See agentme-ref-stateful-rules-engine-adr-policy-102 rule 08.
-- deferred reason: Only the dry run half of entry 18 was requested.
-- why this is important: Idle sessions keep old rules until their next event.
+- prompt: In plan mode, design manual overrides on top of `app/evaluation/control.py` and `adapters/temporal/operations.py`. Proposed API shape, each needing actor and evidence and shown in history: `override_fact(session_id, name, value)` recorded as a fact with source `operator`; `override_outcome(session_id, instance, outcome, ref)` recorded as evidence like a reply; `override_goal(session_id, goal)` that seals the session. Never by editing state or restarting a workflow (agentme-ref-stateful-rules-engine-edr-policy-402 rule 09). Preview the calls each would cause first.
+- deferred reason: Asked for as a later step.
+- why this is important: Some incidents cannot be fixed by retry, settle or resolve.
 
 ## [BACKLOG] 25- Prune settled tasks from the session state (2026-12-29)
 

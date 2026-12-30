@@ -38,8 +38,8 @@ def _clash(one: Condition, other: Condition) -> bool:
         return other.op != "absent" and other.path[: len(one.path)] == one.path
     # engine rule: a reply exists exactly when its task is done
     waiting = one.op == "eq" and one.value == ("string", "pending") and one.path[0] == "task"
-    if waiting and one.path[2:] == ("value", "items", None, "status"):
-        return other.op != "absent" and other.path[:2] == ("reply", one.path[1])
+    if waiting and one.path[3:] == ("value", "items", None, "status"):
+        return other.op != "absent" and other.path[:3] == ("reply", *one.path[1:3])
     return one.path == other.path and _same_path(one, other)
 
 
@@ -59,7 +59,7 @@ def check_conflicts(rules: list[Rule]) -> list[str]:
     """Every pair of rules that may give one thing two values."""
     outputs = [rule for rule in rules if rule.writes and rule.kind != "helper"]
     return [
-        f"{one.rule_id} and {other.rule_id} may give {one.writes} different values at once; "
+        f"{one.where} and {other.where} may give {one.writes} different values at once; "
         "give the same value, or make their conditions exclude each other in the rule bodies"
         for one, other in combinations(outputs, 2)
         if one.writes == other.writes and not _same_value(one, other) and not exclusive(one, other)

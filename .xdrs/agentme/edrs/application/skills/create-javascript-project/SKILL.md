@@ -7,8 +7,8 @@ description: >
   package, or similar project structure.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-22
+  version: "1.6.0"
+  updated: 2026-12-30
   deps-res: "../../../principles/003-hitl-question-content.md"
   deps-bin: "make, mise, node, pnpm"
 ---
@@ -85,6 +85,10 @@ Pure information requests (e.g. the package name) MAY skip options and the recom
    - **Node.js version** (default: `24`)
    - **GitHub repo URL** (optional, for `package.json` fields)
 2. Confirm the target directory (default: current workspace root).
+
+Ask which business entities with rules of their own the project has. With two or more, scaffold at structure level 3 or 4 of
+[agentme-edr-126](../../126-pragmatic-hexagonal-architecture.md) rule `11`: place the sample code per
+[agentme-edr-130](../../130-aggregates-and-contexts.md) instead of the root `app/`, `adapters/` and `shared/` shown below.
 
 ---
 

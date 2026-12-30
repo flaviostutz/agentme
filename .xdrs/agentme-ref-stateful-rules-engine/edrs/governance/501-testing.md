@@ -46,9 +46,8 @@ Restore drills MUST also run against Temporal with its production kind of databa
 
 #### 05-deploy-gates
 
-Every migration step MUST have a test that migrates a session holding data of the older schema.
-
-A deployment MUST be blocked when graph lint fails, when rules changed without a new version, or when it removes a task type or connector that open sessions still use.
+A deployment MUST be blocked when graph lint fails, or when it would serve sessions that another release started, per
+[agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) rule `07`.
 
 #### 06-stress-tests-are-required
 
@@ -64,7 +63,7 @@ cannot fix by itself is reported as an issue. There MUST be tests for each kind 
 | Misbehaving parties | lost, late, duplicated, unreadable, contradicting and false answers |
 | Resource limits | memory exhaustion, oversized state and replies, floods, history growth and engine defects |
 | Recovery | killed processes, restored backups, replayed events and comparison with the other party |
-| Rule changes | new, broken and older rules while cases are open, which MUST adapt and continue |
+| Rule failures | rules that fail for a while with cases open, which MUST keep events and continue |
 | Dead ends | loops, deadlocks, rules waiting for each other and goals never reached |
 | Time | just before, at and after every deadline, cancel and completion |
 | Randomness | random event sequences and orders, with a seed that reproduces a failure |

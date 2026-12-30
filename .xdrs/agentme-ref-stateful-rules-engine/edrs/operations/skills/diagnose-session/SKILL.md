@@ -4,8 +4,8 @@ description: >
   Explains why a session of a stateful rules engine is stuck or behaved as it did, and proposes operator actions. Use for stuck cases, unexpected charges, refunds or missing tasks.
 metadata:
   author: agentme
-  version: "1.2.0"
-  updated: 2026-12-29
+  version: "2.0.0"
+  updated: 2026-12-30
 ---
 
 ## Overview
@@ -29,14 +29,14 @@ Read a session's facts and task evidence and explain it. Follows
 - Cause, evidence and proposed action, under 200 words.
 
 #### Changes
-- Operator events, only after explicit approval.
+- Operator events, stops and releases, only after explicit approval.
 
 ### Halt Conditions
 - Session not found.
 - Evidence does not show the cause.
 
 ### User Interaction
-- Ask before any `approve`, `settle`, `resolve` or `reopen`.
+- Ask before any `approve`, `settle`, `resolve`, `reopen`, `undo`, `pause`, `resume`, `stop` or `lift`.
 
 ### Runtime Requirements
 - Library installed.
@@ -46,11 +46,13 @@ Read a session's facts and task evidence and explain it. Follows
 
 With a saved report, explain from it and skip steps 1 and 2; say what is missing. Add `--address`, `--namespace`
 and `--task-queue` to every command when the service is not the local default. To find sessions, run
-`stateful-rules stuck --catalog <app>.models:MODELS`.
+`stateful-rules stuck --catalog <app>.models:MODELS`, or `stateful-rules search --label <label>` with labels such as
+`tag.customer_id:c-42`, `issue:call_failed`, `status:paused` or `held:task.payment.charge:request`.
+`stateful-rules history <session>` shows each fact change with its cause, and the calls made.
 
 1. Run `stateful-rules show <session> --catalog <app>.models:MODELS`. Start from `summary.stuck`.
 2. For each task involved run `stateful-rules explain <session> <instance> --catalog <app>.models:MODELS`.
-   Issue and lifecycle keys are `task.<domain>:<instance>`; pass only `<instance>`.
+   Issue and lifecycle keys are `task.<aggregate>.<name>:<instance>`; pass only `<instance>`.
 3. Explain from the evidence. An issue item holds what the provider needs to find the case: `key`, `ref` and the
    latest answers with `at` and `detail`. Name them in the proposed action:
 
@@ -73,29 +75,32 @@ and `--task-queue` to every command when the service is not the local default. T
 | `effect_after_settlement`, `undone_while_wanted` | the provider did something after an operator settled, or undid a wanted effect | correct at the provider, then `resolve` |
 | a kept task that never answers after the goal | nobody will close it | get proof, then `settle` |
 | `next_step: wait_approval` | the engine holds a send or undo for an operator | `approve` |
-| a pending `task.approval` or other human task | waits for that person's reply | nothing; `approve` does not answer it |
+| a pending `task.approval.review` or other human task | waits for that person's reply | nothing; `approve` does not answer it |
 | `overdue task`, `overdue cleanup` | older than the task's maximum age | chase the party |
 | `evaluation_failed` | rules cannot run | fix and release; the session evaluates again within 5 minutes |
-| `migration_failed` | the stored data cannot reach the worker's schema; `held` events wait and nothing runs | release the missing or fixed migration; held events are then applied in order |
 | `call_failed` | a connector call raised; `detail` holds the exception | fix the adapter or the party; it clears at the party's next answer |
-| `rules_mismatch` | the worker has older rules, or other rules under the same version | finish the deployment, or release with a higher version |
 | `input_after_seal` | an input changed after the case ended | `reopen`, or `resolve` to ignore |
 | dead end | the rules do not cover this state | change rules; `reopen` alone changes nothing |
 | goal value lists `overrode` | several goals held at once and the lowest priority number won | nothing, unless the business wants another order |
 | `frozen: true` | workers run frozen after a restore; `unchecked` lists tasks whose provider has not answered yet | run `stateful-rules reconcile` until `unchecked` is empty, then start workers without the freeze |
+| `reference_cut` | the party's reference was over 400 characters; `full_ref` has the original, the connector gets a short one | check status, cancel and refund by idempotency key at the party, fix the party or connector, then `resolve` |
+| `more_rejected` | over 100 messages were rejected; only the count of the rest is kept | fix the source, then `resolve --instance more` |
 | `invalid_input`, `unknown_instance`, `<action>_rejected` | a message or command was not accepted | read it, then `resolve --instance <event id>` |
+
+When the goal was reached and one effect is wrong (a duplicate), `undo --instance <instance>` compensates it; undo
+what depends on it first. Before a goal, correct the facts instead.
+
+For one broken provider, `stateful-rules stop task.<aggregate>.<name>` holds its calls and `lift task.<aggregate>.<name> --rate <n>`
+releases them; a paused or held session is not reported as stuck.
 
 4. Before `settle`, get proof from the provider (refund reference, statement); `settle` records that no cleanup remains.
 5. Do not print personal data beyond what the question needs.
 6. After approval run the command with `--instance <instance> --evidence "<proof>"` (`reopen` needs neither).
 7. Show the session again. A command prints an event id even when rejected: check that no `<action>_rejected`
-   item appeared. A completed session rejects every command.
+   item appeared. A completed session rejects every command except `undo`.
 
 A session named `<session>.late` holds an effect that was reported after the state of `<session>` was gone. Undo it
 at the provider by hand, then `resolve <session>.late --instance <instance>`.
-
-The ruleset version in `explain` is the session's last evaluation, which can be newer than the one that created
-the task; the `rule` id is the task's own.
 
 ## Examples
 
@@ -116,4 +121,4 @@ the task; the `rule` id is the task's own.
   **Instead:** Unknown is not failed; the engine queries status with the same key.
 - **Mistake:** Explaining from current rules only.
   **Why it happens:** The rules are at hand.
-  **Instead:** Use the instance's recorded rule id and check which ruleset version the session ran.
+  **Instead:** Use the instance's recorded rule id and read that rule in the release that serves the session.

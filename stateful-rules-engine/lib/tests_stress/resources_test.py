@@ -13,9 +13,9 @@ from order_payment.payment.adapters.connectors.stripe import PaymentProvider
 from temporalio.client import WorkflowExecutionStatus
 from temporalio.testing import WorkflowEnvironment
 
-from scenarios import DAY, delivered, delivered_at, ended, patient, reported, rules, scenario
-from stateful_rules.adapters.rego import engine
-from stateful_rules.adapters.rego.engine import RegoEngine, write_manifest
+from scenarios import DAY, delivered, delivered_at, ended, patient, patiently, reported, rules, scenario
+from stateful_rules.adapters.connectors.rego import engine
+from stateful_rules.adapters.connectors.rego.engine import RegoEngine, write_manifest
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import Sessions, worker
 from stateful_rules.app.evaluation.loop import BATCH_BYTES, SessionLoop
@@ -81,7 +81,7 @@ def test_long_polling_continues_as_new_and_keeps_the_session():
     async def scenario():
         provider = PaymentProvider()
         async with running(provider, catalog) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(5)
             handle = env.client.get_workflow_handle("o1")
             first = (await handle.describe()).run_id
@@ -89,10 +89,10 @@ def test_long_polling_continues_as_new_and_keeps_the_session():
             assert (await handle.describe()).run_id != first
             provider.pay(key("o1", "open"))
             await env.sleep(5)
-            await sessions.send_input("o1", "input.delivery", {"order_id": "o1"})
+            await sessions.send_input("o1", "input.order.delivery", {"order_id": "o1"})
             await env.sleep(120)
             state = await sessions.state("o1")
-            assert (state["completed"], state["goal"]) == (True, "goal.order_completed")
+            assert (state["completed"], state["goal"]) == (True, "goal.order.completed")
             assert (await handle.describe()).status is WorkflowExecutionStatus.COMPLETED
             assert len(provider.charges) == 1
             assert not provider.refunds
@@ -119,12 +119,12 @@ def test_evaluation_memory_stays_flat_next_to_the_temporal_sdk(tmp_path):
     # in-process this grows by about 90 MB per evaluation once temporalio is loaded
     (tmp_path / "a.rego").write_text(
         "package rules.a\nimport rego.v1\n"
-        'emit contains {"name": "derived.a", "rule": "r", "item": id, "value": row} if {\n'
-        "\trow := input.facts.input.rows.value.items[id]\n}\n"
+        'emit contains {"name": "derived.app.a", "rule": "r", "item": id, "value": row} if {\n'
+        "\trow := input.facts.input.app.rows.value.items[id]\n}\n"
     )
-    engine.write_manifest(tmp_path, 1)
+    engine.write_manifest(tmp_path, {"catalog": "", "depends_on": {}})
     rego = engine.RegoEngine(tmp_path, processes=1)
-    facts = {"input": {"rows": {"value": {"items": {f"i{n}": {"qty": n} for n in range(300)}}}}}
+    facts = {"input": {"app": {"rows": {"value": {"items": {f"i{n}": {"qty": n} for n in range(300)}}}}}}
 
     def megabytes():
         child = rego._idle.queue[0]  # noqa: SLF001
@@ -143,11 +143,11 @@ def test_evaluation_memory_stays_flat_next_to_the_temporal_sdk(tmp_path):
 def test_rule_that_eats_memory_is_stopped(tmp_path):
     (tmp_path / "a.rego").write_text(
         "package rules.a\nimport rego.v1\n"
-        'emit contains {"name": "derived.a", "rule": "r", "item": id, "value": row} if {\n'
-        "\trow := input.facts.input.rows.value.items[id]\n}\n"
+        'emit contains {"name": "derived.app.a", "rule": "r", "item": id, "value": row} if {\n'
+        "\trow := input.facts.input.app.rows.value.items[id]\n}\n"
     )
-    write_manifest(tmp_path, 1)
-    facts = {"input": {"rows": {"value": {"items": {f"i{n}": {"text": "x" * 1000} for n in range(2000)}}}}}
+    write_manifest(tmp_path, {"catalog": "", "depends_on": {}})
+    facts = {"input": {"app": {"rows": {"value": {"items": {f"i{n}": {"text": "x" * 1000} for n in range(2000)}}}}}}
     greedy = RegoEngine(tmp_path, processes=1, max_mb=40, timeout=60)
     with pytest.raises(EvaluationError, match="needed more than 40 MB"):
         greedy.evaluate(facts)
@@ -157,12 +157,12 @@ def test_rule_that_eats_memory_is_stopped(tmp_path):
 def test_rules_that_ask_for_too_much_change_nothing():
     def flood(facts):
         emits, tasks = shop(facts)
-        if facts["input"].get("order", {}).get("value", {}).get("amount") == 13:
-            tasks = [{"name": "task.reserve", "item": f"i{n}", "params": {"qty": n}} for n in range(20_000)]
+        if facts["input"].get("order", {}).get("details", {}).get("value", {}).get("amount") == 13:
+            tasks = [{"name": "task.app.reserve", "item": f"i{n}", "params": {"qty": n}} for n in range(20_000)]
         return emits, tasks
 
     world = World(rules(flood)).order(0).run(100).order(100, amount=13).run(1000)
-    (event,) = world.issues["issue.engine"]["evaluation_failed"]["events"]
+    (event,) = world.issues["issue.engine.rules"]["evaluation_failed"]["events"]
     assert "need more than" in event["detail"]
     assert len(world.effects) == 2
     delivered(world.order(1000, amount=14)).check()
@@ -171,12 +171,12 @@ def test_rules_that_ask_for_too_much_change_nothing():
 def test_full_session_can_still_be_cancelled_and_refunded():
     lines = {f"line-{n:04}": n for n in range(1500)}
     world = World(max_state_bytes=900_000).order(0, lines=lines).run(400)
-    assert world.issues["issue.engine"]["state_size"]
+    assert world.issues["issue.engine.rules"]["state_size"]
     sent = len(world.effects)
     assert sent > 0
     world.input(400, "ship", {"to": "x" * 900_000}).run(500)
-    (event,) = [e for item in world.issues["issue.ingest"].values() for e in item["events"]]
-    assert (event["kind"], event["name"]) == ("input_not_stored", "input.ship")
+    (event,) = [e for item in world.issues["issue.engine.ingest"].values() for e in item["events"]]
+    assert (event["kind"], event["name"]) == ("input_not_stored", "input.app.ship")
     world.order(500, "cancelled").run(DAY)
     assert world.standing("reserve") == world.standing("charge") == []
     assert len(world.effects) == sent
@@ -214,17 +214,19 @@ class Tiny:
 
     version, digest = 1, "a"
 
+    depends_on: dict = {}  # noqa: RUF012
+
     def evaluate(self, facts):
-        wanted = [{"name": "task.payment", "item": "o1", "params": {"amount_minor": 1000}, "rule": "r"}]
+        wanted = [{"name": "task.payment.charge", "item": "o1", "params": {"amount_minor": 1000}, "rule": "r"}]
         return Evaluation([], wanted if "order" in facts["input"] else [])
 
 
 @asynccontextmanager
 async def roomy(provider, processor=None, **options):
     """A real server, because only that one enforces the size limits."""
-    names = ("order", "a", "b", "c")
-    catalog = Catalog([FactType(f"input.{name}") for name in names], [TaskType("task.payment")], [Goal("goal.x")])
-    activities = Activities(processor or Processor(catalog, Tiny()), {"task.payment": provider}, SECRET)
+    facts = [FactType("input.order.details"), *(FactType(f"input.app.{name}") for name in "abc")]
+    catalog = Catalog(facts, [TaskType("task.payment.charge")], [Goal("goal.app.x")])
+    activities = Activities(processor or Processor(catalog, Tiny()), {"task.payment.charge": provider}, SECRET)
     async with real_server() as client, worker(client, activities):
         yield client, Sessions(client, **options)
 
@@ -233,24 +235,25 @@ async def roomy(provider, processor=None, **options):
 def test_inputs_larger_than_the_server_accepts_do_not_hang_the_session():
     async def scenario():
         async with roomy(PaymentProvider()) as (_, sessions):
-            await sessions.send_input("s", "input.order", {"n": 1}, event_id="open")
+            await sessions.send_input("s", "input.order.details", {"n": 1}, event_id="open")
             for name in "abc":
                 with pytest.raises(InvalidFactError):
-                    await sessions.send_input("s", f"input.{name}", {"text": "x" * 900_000})
+                    await sessions.send_input("s", f"input.app.{name}", {"text": "x" * 900_000})
             for name in "abc":
                 for _ in range(2):
-                    await sessions.send_input("s", f"input.{name}", {"text": "x" * 390_000})
+                    big = {"text": "x" * 390_000}
+                    await patiently(lambda name=name, big=big: sessions.send_input("s", f"input.app.{name}", big))
             reply = {"kind": "outcome", "op": "reply", "instance": key("s", "open"), "outcome": "applied", "ref": "p"}
             await sessions.send("s", {**reply, "data": {"text": "x" * 3_000_000}})
-            await sessions.send_input("s", "input.order", {"n": 2}, event_id="last")
+            await patiently(lambda: sessions.send_input("s", "input.order.details", {"n": 2}, event_id="last"))
             for _ in range(200):
                 state = await sessions.state("s")
                 if "last" in state["seen"]:
                     break
                 await asyncio.sleep(0.1)
-            assert state["facts"]["input.order"]["value"] == {"n": 2}
+            assert state["facts"]["input.order.details"]["value"] == {"n": 2}
             assert len(json.dumps(state)) < 1_400_000
-            kinds = [e["kind"] for item in state["issues"]["issue.ingest"].values() for e in item]
+            kinds = [e["kind"] for item in state["issues"]["issue.engine.ingest"].values() for e in item]
             assert set(kinds) == {"input_not_stored"}
             evidence = state["instances"][key("s", "open")]["evidence"]
             assert "applied_invalid" in [e["kind"] for e in evidence]
@@ -270,17 +273,19 @@ def test_flood_of_events_during_a_slow_call_does_not_end_the_session():
         provider = Slow()
         async with roomy(provider) as (_, sessions):
             for name in "abc":
-                await sessions.send_input("s", f"input.{name}", {"text": "x" * 300_000})
-            await sessions.send_input("s", "input.order", {"n": 1})
+                big = {"text": "x" * 300_000}
+                await patiently(lambda name=name, big=big: sessions.send_input("s", f"input.app.{name}", big))
+            await patiently(lambda: sessions.send_input("s", "input.order.details", {"n": 1}))
             for number in range(60):
-                await sessions.send_input("s", "input.order", {"n": number}, sequence=number)
+                send = sessions.send_input
+                await patiently(lambda n=number, send=send: send("s", "input.order.details", {"n": n}, sequence=n))
                 await asyncio.sleep(0.15)
             for _ in range(200):
                 state = await sessions.state("s")
-                if state["facts"]["input.order"]["value"] == {"n": 59} and provider.charges:
+                if state["facts"]["input.order.details"]["value"] == {"n": 59} and provider.charges:
                     break
                 await asyncio.sleep(0.1)
-            assert state["facts"]["input.order"]["value"] == {"n": 59}
+            assert state["facts"]["input.order.details"]["value"] == {"n": 59}
             assert len(provider.charges) == 1
 
     asyncio.run(asyncio.wait_for(scenario(), 80))
@@ -299,23 +304,28 @@ def test_pass_that_always_fails_becomes_an_issue_and_keeps_its_events():
     async def scenario():
         provider = PaymentProvider()
         processor = Doomed(CATALOG, ENGINE)
-        activities = Activities(processor, {"task.payment": provider, "task.approval": ApprovalDesk()}, SECRET)
-        async with await WorkflowEnvironment.start_time_skipping() as env, worker(env.client, activities):
-            sessions = Sessions(env.client)
-            await sessions.send_input("s", "input.order", order(), event_id="open")
+        activities = Activities(
+            processor, {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}, SECRET
+        )
+        async with (
+            await WorkflowEnvironment.start_time_skipping() as env,
+            worker(env.client, activities, search_attributes=False),
+        ):
+            sessions = Sessions(env.client, search_attributes=False)
+            await sessions.send_input("s", "input.order.details", order(), event_id="open")
             await env.sleep(5)
-            await sessions.send_input("s", "input.order", order(status="cancelled"), event_id="stop")
+            await sessions.send_input("s", "input.order.details", order(status="cancelled"), event_id="stop")
             await env.sleep(200)
             state = await sessions.state("s")
             (reason,) = stuck(state, CATALOG, 0)
-            assert reason == "issue issue.engine pass_failed"
-            assert state["issues"]["issue.engine"]["pass_failed"][0]["detail"] == "ZeroDivisionError"
+            assert reason == "issue issue.engine.rules pass_failed"
+            assert state["issues"]["issue.engine.rules"]["pass_failed"][0]["detail"] == "ZeroDivisionError"
             processor.doomed = False  # the fixed release
             await env.sleep(900)
             state = await sessions.state("s")
             assert state["completed"]
             assert "stop" in state["seen"]
-            assert not state["issues"]["issue.engine"]
+            assert not state["issues"]["issue.engine.rules"]
             assert not provider.refunds  # never paid, only cancelled
 
     asyncio.run(scenario())
@@ -325,7 +335,7 @@ def test_pass_that_always_fails_becomes_an_issue_and_keeps_its_events():
 def test_event_that_crashes_the_engine_is_set_aside():
     class Fragile(Processor):
         def _record(self, state, event, now):
-            if event.get("name") == "input.ship":
+            if event.get("name") == "input.app.ship":
                 msg = "unforeseen"
                 raise RecursionError(msg)
             super()._record(state, event, now)
@@ -333,7 +343,7 @@ def test_event_that_crashes_the_engine_is_set_aside():
     world = World()
     world.processor = Fragile(world.catalog, world.processor.engine)
     world.order(0).input(100, "ship", {"to": "a"}).order(100, amount=7).run(1000)
-    (item,) = world.issues["issue.ingest"].values()
+    (item,) = world.issues["issue.engine.ingest"].values()
     assert (item["events"][0]["kind"], item["events"][0]["detail"]) == ("quarantined", "RecursionError")
     assert world.instance("charge", 2)["params"] == {"amount": 7}  # its neighbours were processed
     assert item["events"][0]["original"]["value"] == {"to": "a"}  # nothing is lost
@@ -350,5 +360,5 @@ def test_engine_bug_outside_recording_fails_the_pass_instead_of_dropping_events(
     state = json.loads(json.dumps(world.state))
     broken = Broken(world.catalog, world.processor.engine)
     with pytest.raises(AttributeError):
-        broken.process(world.state, [{"id": "e", "kind": "input", "name": "input.order", "value": {}}], 100)
+        broken.process(world.state, [{"id": "e", "kind": "input", "name": "input.order.details", "value": {}}], 100)
     assert world.state == state

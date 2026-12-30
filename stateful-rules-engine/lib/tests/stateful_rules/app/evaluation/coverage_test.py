@@ -3,8 +3,8 @@ import shutil
 import pytest
 
 from stateful_rules.adapters.cli.__main__ import main
-from stateful_rules.adapters.rego.engine import RegoEngine, load_errors, write_manifest
-from stateful_rules.adapters.rego.reference import OpaReference
+from stateful_rules.adapters.connectors.rego.engine import RegoEngine, load_errors, write_manifest
+from stateful_rules.adapters.connectors.rego.reference import OpaReference
 from support import RULES, SCENARIOS
 
 LINT = [
@@ -12,7 +12,7 @@ LINT = [
     "--catalog",
     "order_payment.models:MODELS",
     "--connectors",
-    "order_payment.adapters.cli.main:connectors",
+    "order_payment.shared.adapters.cli.main:connectors",
 ]
 
 
@@ -26,7 +26,10 @@ def app(tmp_path):
 
 
 def lint(app):
-    return main([*LINT, "--rules", str(app[0]), "--tests", str(app[1]), "--write"])
+    """Build and then lint, as a project does; the first failure counts."""
+    return main(["build", *LINT[1:], "--rules", str(app[0])]) or main(
+        [*LINT, "--rules", str(app[0]), "--tests", str(app[1])]
+    )
 
 
 def test_a_rule_no_scenario_fires_fails_lint(app, capsys):
@@ -42,14 +45,12 @@ def test_what_only_fails_when_a_rule_is_reached_is_reported(app, capsys):
     cancelled.write_text(cancelled.read_text().replace(old, reached))
     assert load_errors(app[0]) == []
     assert lint([app[0], app[1]]) == 1
-    assert "confirm" in capsys.readouterr().err  # the changed logic is reviewed first
-    main([*LINT, "--rules", str(app[0]), "--tests", str(app[1]), "--write", "--confirm", "order.cancel_on_request"])
     assert "rules failed" in capsys.readouterr().err
 
 
 def test_a_file_regopy_cannot_load_is_named(app):
     collection = app[0] / "payment" / "rules" / "collection.rego"
-    clearance = "clearance := input.facts.derived.payment_clearance.value.items[id]"
+    clearance = "clearance := input.facts.derived.approval.payment_clearance.value.items[id]"
     text = collection.read_text()
     assert clearance in text
     broken = f"{clearance}\n\tcount([1 | some k, v in clearance]) > 0"
@@ -62,11 +63,11 @@ def test_a_file_regopy_cannot_load_is_named(app):
 def test_a_difference_between_the_engines_is_seen(tmp_path):
     (tmp_path / "a.rego").write_text(
         "package rules.a\nimport rego.v1\nok(l) if { every v in l { v > 0 } }\n"
-        'emit contains {"name": "derived.x", "rule": "a.b", "item": i} if { ok(input.facts.input.x[i]) }\n'
+        'emit contains {"name": "derived.app.x", "rule": "a.b", "item": i} if { ok(input.facts.input.app.x[i]) }\n'
     )
-    write_manifest(tmp_path, 1)
+    write_manifest(tmp_path, {"catalog": "", "depends_on": {}})
     engine = RegoEngine(tmp_path, processes=1)
     reference = OpaReference(tmp_path, engine.packages)
-    facts = {"input": {"x": {"good": [1, 2], "bad": [1, -1], "none": []}}}
+    facts = {"input": {"app": {"x": {"good": [1, 2], "bad": [1, -1], "none": []}}}}
     assert len(reference.evaluate(facts).emits) == 2
     assert engine.evaluate(facts).emits == []  # why `every` is forbidden

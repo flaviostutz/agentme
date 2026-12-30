@@ -1,6 +1,6 @@
 ---
 name: agentme-ref-stateful-rules-engine-edr-policy-301-runtime
-description: Temporal as runtime for stateful rules sessions in Python - workflow and activity split, continue-as-new, state size limits, versioning and environments. Use when building or operating the runtime.
+description: Temporal as runtime for stateful rules sessions in Python - workflow and activity split, continue-as-new, state size limits, releases and environments. Use when building or operating the runtime.
 apply-to: Stateful rules engines running on Temporal
 valid-from: 2026-12-29
 ---
@@ -37,9 +37,10 @@ A payload is limited to 2 MB, a request to 4 MB and a run's history to 50 MB or 
 
 A rules evaluation MUST be limited in time and memory, so that a runaway rule fails that evaluation and not the worker.
 
-#### 05-workflow-changes-must-be-versioned
+#### 05-workflow-code-must-not-change-under-open-sessions
 
-Workflow code changes MUST use Temporal versioning, and CI MUST replay exported histories.
+Workflow code is not versioned or patched, so each session MUST be served by the release that started it, per
+[agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) rule `07`.
 
 #### 06-retention-must-exceed-session-life
 

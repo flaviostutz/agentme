@@ -1,6 +1,6 @@
 ---
 name: agentme-edr-policy-126-pragmatic-hexagonal-architecture
-description: Defines a pragmatic variant of Hexagonal Architecture for organizing application source code into Adapters (inbound/outbound I/O boundaries) and Application (business logic) layers, with explicit naming conventions and folder structure. Use when designing or reviewing the internal layout of application modules.
+description: Defines a pragmatic variant of Hexagonal Architecture for organizing application source code into Adapters (inbound/outbound I/O boundaries) and Application (business logic) layers, with explicit naming conventions, folder structure and four structure levels that grow with complexity. Use when designing or reviewing the internal layout of application modules.
 apply-to: All application projects
 valid-from: 2026-05-28
 ---
@@ -55,9 +55,9 @@ Adapters MUST follow these naming conventions:
 
 - Expose functionality as typed library interfaces
 - All inputs MUST be explicitly passed as typed parameters
-- No global variables, no direct environment variable access in `app/` or `shared/`
+- No global variables, no direct environment variable access in `app/` or `shared/`, except in the entry points of `shared/adapters/` at levels 3 and 4
 - Business logic with well-defined input/output behavior
-- Group related logic into subfolders (aggregation roots)
+- Group related logic into subfolders; from level 3 (rule `11`), by aggregate
 - Environment variables MUST be read only in the bootstrap/entry-point layer of inbound adapters, converted into typed configuration objects, and passed explicitly to all other components
 
 - Data flow examples
@@ -70,7 +70,7 @@ Kafka message →  adapters/kafka/    →  app/process-event   →  adapters/con
 
 #### 04-mandatory-folder-structure
 
-All projects MUST follow this folder structure:
+Projects at level 2 (rule `11`) MUST follow this folder structure. Levels 3 and 4 follow [agentme-edr-130](130-aggregates-and-contexts.md):
 
 ```text
 mysystem/
@@ -91,11 +91,13 @@ mysystem/
       errors.ts
 ```
 
-`shared/` must contain only infrastructure-agnostic utilities — not business rules or domain logic.
+A library MAY also keep files at the source root that form its public surface and only re-export.
+
+At level 2, `shared/` must contain only infrastructure-agnostic utilities — not business rules or domain logic.
 
 #### 05-pragmatic-coupling
 
-- Application MAY import from Adapters when it simplifies the design
+- Application MAY import from Adapters when it simplifies the design, except from aggregate root and entity files ([agentme-edr-130](130-aggregates-and-contexts.md) rule `06`)
 - Avoid excessive abstractions, interface types, and indirection layers
 - Only introduce interfaces or abstract types when building a framework where the extra complexity demonstrably pays off
 - Prefer concrete implementations over abstract ports — skip the purism of classic Hexagonal Architecture in favor of practicality
@@ -159,8 +161,24 @@ When a mock implementation needs to be **reused across multiple tests or importe
 - MUST accept a `fixtures` parameter (constructor argument or factory function argument); the value is whatever `mock_fixtures[key]` contains from the dataset entry — its internal structure is opaque and interpreted by the mock implementation
 - MUST NOT fall back to real external calls under any circumstance — if a call cannot be satisfied from the provided fixtures, MUST raise an explicit error (MUST NOT silently return `null`, `undefined`, or an empty value)
 
+#### 11-structure-levels
+
+Structure MUST grow with complexity. A module MUST use the highest level whose condition it meets, and need not move down if it shrinks.
+
+| Level | Name | Use when | Layout |
+|---|---|---|---|
+| 1 | Flat | Under 400 lines **and** a single I/O boundary (MAY be used) | Flat files in `src/` |
+| 2 | Layered | 400 lines or more, or two or more I/O boundaries | Rule `04` |
+| 3 | Aggregates | Level 2 condition **and** two or more clear aggregates | [agentme-edr-130](130-aggregates-and-contexts.md) rule `02` |
+| 4 | Contexts | Level 3 condition **and** eight or more aggregates | [agentme-edr-130](130-aggregates-and-contexts.md) rule `03` |
+
+- **Lines** are all non-blank, non-test lines of the module.
+- **A clear aggregate** has its own identity, at least one business rule to protect, and is saved and loaded as one unit.
+- Skill scripts MUST NOT go beyond level 2.
+
 ## References
 
+- [agentme-edr-130](130-aggregates-and-contexts.md) — Layouts of levels 3 and 4
 - [agentme-edr-016](../principles/016-cross-language-module-structure.md) — Defines the module-root structure (Makefile, dist/, .cache/) that wraps this internal layout
 - [agentme-edr-121](121-coding-best-practices.md) — File size limits and code organization practices that complement this architecture
 - [agentme-edr-122](122-unit-test-requirements.md) — Rule `04`: test file placement convention per language (governs `_mock` file placement in rule `10`)

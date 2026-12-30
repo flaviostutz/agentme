@@ -29,22 +29,22 @@ package rules.payment.collection
 import rego.v1
 
 # METADATA
+# title: payment.charge_cleared_order
 # description: >-
-#   A cleared open order is charged through the payment provider, which starts
-#   collecting revenue while nothing uncleared is ever charged.
+#   A cleared open order is charged once through the payment provider, and nothing uncleared
+#   is ever charged.
 # custom:
-#   when: An order has a payment clearance.
-#   why: The shop must collect payment before the order can be completed.
-#   what: The provider is asked to charge once; losing the clearance undoes it.
+#   relevance: The shop must collect payment before an order can be completed.
 #   risk: Double charging is prevented by the idempotency key.
+#   points_of_attention: Changing who grants clearance changes what gets charged; open cases may be refunded.
 #   policies: /.xdrs/_local/bdrs/operations/001-payments.md
 task contains {
-	"name": "task.payment",
+	"name": "task.payment.charge",
 	"item": id,
 	"params": {"amount_minor": clearance.amount_minor},
 	"rule": "payment.charge_cleared_order",
 } if {
-	clearance := input.facts.derived.payment_clearance.value.items[id]
+	clearance := input.facts.derived.approval.payment_clearance.value.items[id]
 }
 ```
 
@@ -56,7 +56,7 @@ more than 25 `emit` and `task` rules, because evaluation time grows with the squ
 
 #### 02-names-must-be-literal
 
-Every output MUST state a literal `name` and a unique literal `rule` id, and facts MUST be read with literal paths `input.facts.<type>.<name>`. Item ids MAY be dynamic. Item outputs add `"item"`. Helpers MAY be used; the whole fact is passed to them (`lib.facts.has(input.facts.reply.payment, id)`) so the read stays visible.
+Every output MUST state a literal `name` and a unique literal `rule` id, and facts MUST be read with literal paths `input.facts.<type>.<aggregate>.<name>`. Item ids MAY be dynamic. Item outputs add `"item"`. Helpers MAY be used; the whole fact is passed to them (`lib.facts.has(input.facts.reply.payment.charge, id)`) so the read stays visible.
 
 #### 03-task-rules-must-state-need-only
 
@@ -81,25 +81,28 @@ A mutating task whose need depends on an LLM reply MUST also depend on a declare
 
 #### 08-every-rule-must-be-described
 
-Every `emit` and `task` rule MUST have a `# METADATA` block with:
+Every `emit` and `task` rule MUST have a `# METADATA` block with exactly these fields:
 
-| Field | Content | Words |
-|---|---|---|
-| `description` | prose connecting facts, objective, trigger, result, risks and goals | 6 to 49 |
-| `custom.when` | when the rule triggers | under 20 |
-| `custom.why` | business reason: mitigation, customer requirement, experience, operations, support, legal limit | under 20 |
-| `custom.what` | expected consequences when it triggers | under 20 |
-| `custom.risk` | risks it mitigates and open risks of its consequences or operation; `none` if there is none | under 20 |
-| `custom.policies` | paths of XDRS policies or names of regulations requiring or favouring the rule; `none` if none | under 20 |
+| Field | Required | Content | Words |
+|---|---|---|---|
+| `title` | yes | the value of the rule's `"rule"` output, on the line before `description` | - |
+| `description` | yes | prose connecting facts, objective, trigger and result | 6 to 49 |
+| `custom.relevance` | yes | why the rule exists for the business: mitigation, customer requirement, experience, operations, support, legal limit | under 30 |
+| `custom.risk` | yes | what can go wrong and what protects against it; `none` if there is nothing | under 20 |
+| `custom.policies` | yes | paths of XDRS policies or names of regulations requiring or favouring the rule; `none` if none | under 20 |
+| `custom.points_of_attention` | no | what to watch when changing or operating the rule | under 30 |
 
-A policy path MUST exist. Business reasons, risks and policies MUST come from the business or a written policy; they
+Lint MUST refuse any other `custom` field. It names a rule as `<file>:<line>: <rule id>`, where the rule id is the
+`title`, such as `payment/rules/collection.rego:23: payment.charge_cleared_order: no relevance`; the line is where the
+rule starts.
+
+A policy path MUST exist. Relevance, risks, points of attention and policies MUST come from the business or a written policy; they
 MUST NOT be invented to satisfy lint.
 
 #### 09-descriptions-must-match-the-rule
 
 When what a rule does changes, including a constant or helper it uses, its description MUST be updated in the same
-change, or explicitly confirmed with `lint --write --confirm <rule>` after reading both. Reviewers MUST compare the
-description with the code; lint cannot judge that the text is true.
+change. Reviewers MUST compare the description with the code; no check does it.
 
 #### 10-every-file-must-be-described
 
@@ -112,7 +115,7 @@ Lint MUST fail on any of these:
 
 | Area | Problem |
 |---|---|
-| Graph | undeclared facts, duplicate rule ids, breaches of rules 02 to 05 and 07, dependency cycles, facts nothing can produce, unreachable goals, undeclared `depends_on` |
+| Graph | undeclared facts, duplicate rule ids, breaches of rules 02 to 05 and 07, dependency cycles, facts nothing can produce, unreachable goals |
 | Write isolation by type | a task rule writing anything but `task.*`; an `emit` rule writing anything but `derived`, `goal`, `alarm` or `timer`; any rule writing `input`, `reply`, `task`, `lifecycle` or `issue` from `emit` |
 | Write isolation by aggregate | a fact written from outside its owner, except from `shared` |
 | Read isolation | an unpublished fact of another aggregate read by a rule or a task key fact |
@@ -127,8 +130,7 @@ Lint MUST fail on any of these:
 | Goals | a goal without a `priority`, two goals with the same one, or goal attributes not matching their model |
 | Coverage | a rule that fires in no scenario (rule 13) |
 | Engines | `regopy` and `opa` producing different outputs for any evaluation of a scenario |
-| Changes | a removed or renamed rule or task type without `--confirm`; a changed input or reply model without a new `schema_version` and migration, per [agentme-ref-stateful-rules-engine-adr-policy-202](../../adrs/data/202-catalog.md) |
-| Version | rules changed without a new version |
+| Build | `manifest.json` or `_generated/` not matching the rules and catalog (rule 14) |
 
 Lint MUST be run with `--connectors` when any rule asks for a task.
 
@@ -150,8 +152,19 @@ between two different items found through one rule is still only caught at run t
 #### 13-every-rule-must-fire-in-a-scenario
 
 Every `emit` and `task` rule MUST produce an output in at least one scenario of the application. A rule no scenario
-can make fire MUST be removed. Lint runs the scenarios with `regopy` after the other checks pass, so that with
-`--write` a new rule can be tried with `simulate` before its scenario exists.
+can make fire MUST be removed. Lint runs the scenarios with `regopy` after the other checks pass; `build` does not
+need them, so a new rule can be built and tried with `simulate` before its scenario exists.
+
+#### 14-build-must-produce-what-lint-only-checks
+
+`stateful-rules build` MUST be the only command that writes `manifest.json` and `_generated/`. It writes nothing
+while the rules or the catalog have errors. `lint` MUST NOT write; it fails on anything out of date. The built files
+MUST be committed. A pipeline that runs `build` before `lint` MUST also fail when the build changes a committed file.
+
+`manifest.json` holds what the engine needs: a `build` fingerprint of the rules files and catalog declarations, the
+`inputs` that rules read and the task `depends_on`. At startup the engine MUST refuse to run when `manifest.json` is
+missing or incomplete, or when its `build` differs from what is loaded. A changed body of a `step` function, and the
+rules shipped inside the library, are not part of `build`.
 
 ## References
 

@@ -6,8 +6,8 @@ description: >
   scaffold, or initialize a new Python package, CLI, or similar project structure.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-22
+  version: "1.6.0"
+  updated: 2026-12-30
   deps-res: "../../../principles/003-hitl-question-content.md"
   deps-bin: "python3>=3.12, uv, mise, make"
 ---
@@ -86,6 +86,10 @@ Ask for or infer from context:
 - **Primary entry point** - first module or command name to scaffold
 - **GitHub repo URL** - optional, for project metadata
 - **Confirm target directory** - default: current workspace root
+
+Ask which business entities with rules of their own the project has. With two or more, scaffold at structure level 3 or 4 of
+[agentme-edr-126](../../126-pragmatic-hexagonal-architecture.md) rule `11`: place the sample code per
+[agentme-edr-130](../../130-aggregates-and-contexts.md) instead of the root `app/`, `adapters/` and `shared/` shown below.
 
 ### Phase 2: Create root files
 

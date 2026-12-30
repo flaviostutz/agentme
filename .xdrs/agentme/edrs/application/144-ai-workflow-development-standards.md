@@ -73,7 +73,7 @@ Workflow logic MUST be organized as named workflows following [agentme-edr-126](
 
 Workflows live inside `app/workflows/` (the application layer), while external integrations such as LLM providers, vector stores, and third-party APIs live under `adapters/connectors/` (the outbound adapter layer). Inbound interfaces (HTTP API, CLI) live under `adapters/` as inbound adapters.
 
-For each workflow named `<workflow>`, the full project layout is:
+For each workflow named `<workflow>`, the full layout of a level 2 module is below. From level 3, workflow placement follows [agentme-edr-130](130-aggregates-and-contexts.md) rule `08`, and the `app/workflows/<workflow>/` paths in this policy apply inside the owning folder.
 
 ```text
 lib/src/<package_name>/

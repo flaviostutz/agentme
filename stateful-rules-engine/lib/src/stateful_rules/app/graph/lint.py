@@ -66,10 +66,10 @@ def _declared(name: str, catalog: Catalog) -> bool:
 
 
 def _check_rule(rule: Rule, catalog: Catalog) -> list[str]:
-    where = f"{rule.package}:{rule.rule_id or rule.name}"
+    where = rule.where
     errors = [f"{where}: forbidden builtin {name}" for name in rule.builtins]  # `every` is listed with them
     if rule.dynamic:
-        errors.append(f"{where}: facts must be read with literal paths input.facts.<type>.<name>")
+        errors.append(f"{where}: facts must be read with literal paths input.facts.<type>.<aggregate>.<name>")
     if rule.kind == "helper":
         return errors
     if rule.writes is None or rule.rule_id is None:
@@ -91,7 +91,7 @@ def _check_graph(rules: list[Rule], catalog: Catalog) -> list[str]:
     for rule in expand(rules):
         if not rule.writes:
             continue
-        where = f"{rule.package}:{rule.rule_id}"
+        where = rule.where
         positive = {r.fact for r in rule.reads if not r.negated}
         upstream = _ancestors({r.fact for r in rule.reads}, parents)
         own = {f"{kind}.{_domain(rule.writes)}" for kind in _ENGINE_TYPES} if rule.kind == "task" else set()
@@ -109,15 +109,27 @@ def _check_graph(rules: list[Rule], catalog: Catalog) -> list[str]:
     return errors
 
 
+def _tasks_replied(names: set[str]) -> set[str]:
+    return {f"task.{_domain(name)}" for name in names if name.startswith("reply.")}
+
+
+def depends_on(rules: list[Rule], catalog: Catalog) -> dict[str, list[str]]:
+    """For each task type, the tasks whose replies lead to it; they are undone only after it is."""
+    parents = _parents(edges_of(rules, catalog))
+    found: dict[str, set[str]] = {}
+    for rule in expand(rules):
+        if rule.kind == "task" and rule.writes:
+            upstream = _ancestors({read.fact for read in rule.reads}, parents)
+            found.setdefault(rule.writes, set()).update(_tasks_replied(upstream) - {rule.writes})
+    return {name: sorted(needed) for name, needed in sorted(found.items()) if needed}
+
+
 def _check_task_rule(name: str, where: str, upstream: set[str], catalog: Catalog) -> list[str]:
     task = catalog.tasks.get(name)
     if task is None:
         return []
     errors = []
-    replied = {f"task.{_domain(n)}" for n in upstream if n.startswith("reply.")}
-    missing = replied - set(task.depends_on) - {name}  # a self-dependency is reported on its own
-    errors += [f"{where}: {name} must declare depends_on {other}" for other in sorted(missing)]
-    for other in sorted(replied):
+    for other in sorted(_tasks_replied(upstream)):
         source = catalog.tasks.get(other)
         if task.effect != "read_only" and source and source.llm and not set(source.gates) & upstream:
             errors.append(f"{where}: LLM result of {other} drives {name} without a gate {list(source.gates)}")
@@ -146,14 +158,27 @@ def _check_reachability(rules: list[Rule], catalog: Catalog) -> list[str]:
     return errors
 
 
+def _first(rules: list[Rule], package: str) -> str:
+    return next(rule.at or package for rule in rules if rule.package == package)
+
+
+def _places(rules: list[Rule], rule_id: str) -> str:
+    return ", ".join(rule.at or rule.package for rule in rules if rule.rule_id == rule_id)
+
+
 def lint(rules: list[Rule], catalog: Catalog) -> list[str]:
     """Return every problem of a ruleset; empty when it passes."""
     errors = [error for rule in rules for error in _check_rule(rule, catalog)]
     ids = Counter((r.rule_id) for r in rules if r.rule_id)
-    errors += [f"duplicate rule id: {rule_id}" for rule_id, count in sorted(ids.items()) if count > 1]
+    errors += [
+        f"duplicate rule id: {rule_id} ({_places(rules, rule_id)})"
+        for rule_id, count in sorted(ids.items())
+        if count > 1
+    ]
     sizes = Counter(r.package for r in rules if r.kind != "helper")
     errors += [
-        f"{package}: {count} emit and task rules slow every evaluation; split it into packages of at most {MAX_OUTPUTS}"
+        f"{_first(rules, package)}: {count} emit and task rules slow every evaluation; "
+        f"split it into packages of at most {MAX_OUTPUTS}"
         for package, count in sorted(sizes.items())
         if count > MAX_OUTPUTS
     ]

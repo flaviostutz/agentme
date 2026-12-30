@@ -7,39 +7,33 @@ package rules.payment.results
 import rego.v1
 
 # METADATA
+# title: payment.report_pending_payment
 # description: >-
-#   While the money is still awaited, this publishes a pending result, so the order aggregate can
-#   expire unpaid orders without reading the payment task.
+#   While the payment task is still pending, publishes the result as pending, so unpaid orders can
+#   expire without reading the task.
 # custom:
-#   when: >-
-#     The payment task of the order is still pending.
-#   why: >-
+#   relevance: >-
 #     Unpaid orders must be recognised outside payment.
-#   what: >-
-#     The result of the order is published as pending.
 #   risk: >-
 #     none
 #   policies: >-
 #     none
-emit contains {"name": "derived.payment_result", "item": id, "value": {"status": "pending"}, "rule": "payment.report_pending_payment"} if {
-	input.facts.task.payment.value.items[id].status == "pending"
+emit contains {"name": "derived.payment.result", "item": id, "value": {"status": "pending"}, "rule": "payment.report_pending_payment"} if {
+	input.facts.task.payment.charge.value.items[id].status == "pending"
 }
 
 # METADATA
+# title: payment.report_paid_order
 # description: >-
-#   Once the provider confirms the charge, this publishes a paid result, so the order aggregate can
-#   complete the case without knowing how payment works.
+#   Once the provider confirms the charge, publishes the result as paid, without exposing how
+#   payment works.
 # custom:
-#   when: >-
-#     The provider confirmed the charge of the order.
-#   why: >-
+#   relevance: >-
 #     Completion depends on money received, not on provider details.
-#   what: >-
-#     The result of the order is published as paid.
 #   risk: >-
 #     A wrong confirmation by the provider completes an unpaid order.
 #   policies: >-
 #     none
-emit contains {"name": "derived.payment_result", "item": id, "value": {"status": "paid"}, "rule": "payment.report_paid_order"} if {
-	input.facts.reply.payment.value.items[id]
+emit contains {"name": "derived.payment.result", "item": id, "value": {"status": "paid"}, "rule": "payment.report_paid_order"} if {
+	input.facts.reply.payment.charge.value.items[id]
 }

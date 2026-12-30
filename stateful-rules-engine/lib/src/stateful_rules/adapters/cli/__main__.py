@@ -2,37 +2,34 @@
 
 import argparse
 import asyncio
-import hashlib
 import importlib
 import json
 import os
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from temporalio.client import Client
 
-from stateful_rules.adapters.rego import engine
-from stateful_rules.adapters.rego.analyze import analyze, sources, type_errors
-from stateful_rules.adapters.rego.reference import OpaReference
+from stateful_rules.adapters.connectors.rego import engine
+from stateful_rules.adapters.connectors.rego.analyze import analyze, sources, type_errors
+from stateful_rules.adapters.connectors.rego.reference import OpaReference
+from stateful_rules.adapters.temporal.operations import Operations
 from stateful_rules.adapters.temporal.runtime import Sessions
 from stateful_rules.app.evaluation import monitor
 from stateful_rules.app.evaluation.coverage import check_scenarios
-from stateful_rules.app.evaluation.follow import follow, outlook
-from stateful_rules.app.evaluation.preview import preview, totals
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.evaluation.simulate import simulate
 from stateful_rules.app.facts.catalog import Catalog
-from stateful_rules.app.graph.changes import check_changes, records
 from stateful_rules.app.graph.export import GENERATED, generated_files
-from stateful_rules.app.graph.lint import lint
-from stateful_rules.app.graph.model import Rule
+from stateful_rules.app.graph.lint import depends_on, lint
+from stateful_rules.app.graph.model import Rule, SourceFile, expand
 from stateful_rules.app.graph.schema import schema_text
 from stateful_rules.app.graph.standards import check_standards
 
-_OPERATOR = ("approve", "settle", "resolve", "reopen")
+_OPERATOR = ("approve", "settle", "resolve", "reopen", "pause", "resume", "undo")
+_CRISIS = ("search", "stops", "stop", "lift")  # not about one session
 
 
 def load_catalog(spec: str) -> Catalog:
@@ -50,24 +47,6 @@ def load_connectors(spec: str) -> dict[str, Any]:
     return dict(found() if callable(found) else found)
 
 
-async def _preview(sessions: Sessions, catalog: Catalog, args: argparse.Namespace, now: int) -> dict[str, Any]:
-    processor = Processor(catalog, engine.RegoEngine(args.rules))
-
-    async def look(view: Callable[[dict[str, Any]], dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        found = await sessions.read(view)
-        changed = [p for p in found if p["actions"] or p["goal"] or p["problems"]]
-        return {**totals(found), **({"details": changed} if args.details else {})}, found
-
-    result, _ = await look(lambda state: preview(processor, state, now))
-    if args.follow:
-        for name, accept in (("if_all_accept", True), ("if_all_refuse", False)):
-            summed, found = await look(
-                lambda state, accept=accept: follow(processor, state, now, accept=accept, hours=args.hours)
-            )
-            result[name] = {**summed, **outlook(found)}
-    return result
-
-
 async def _reconcile(sessions: Sessions, catalog: Catalog, args: argparse.Namespace, now: int) -> dict[str, Any]:
     asked = await sessions.check_all()
     await asyncio.sleep(args.wait)
@@ -81,37 +60,16 @@ async def _reconcile(sessions: Sessions, catalog: Catalog, args: argparse.Namesp
     return {**result, "not_frozen": sum(1 for s in found if not s["frozen"]), "unchecked": waiting}
 
 
-def _descriptions(rules: list[Rule]) -> dict[str, dict[str, str]]:
-    """Fingerprints of what each rule does and of what is said about it."""
-    return {
-        str(rule.rule_id): {
-            "logic": rule.logic,
-            "text": hashlib.sha256(json.dumps(rule.doc, sort_keys=True).encode()).hexdigest()[:16],
-        }
-        for rule in rules
-        if rule.rule_id and rule.logic
-    }
-
-
-def _manifest_errors(args: argparse.Namespace, catalog: Catalog, rules: list[Rule]) -> list[str]:
-    rules_dir = args.rules
-    manifest = rules_dir / "manifest.json"
-    current = engine.read_manifest(rules_dir) if manifest.exists() else {"version": 0, "hash": ""}
-    docs = _descriptions(rules)
-    if errors := check_changes(current, catalog, docs, args.confirm):
-        return errors
-    changed = current["hash"] != engine.digest_of(rules_dir)
-    recorded = records(catalog, docs)
-    outdated = any(current.get(key) != value for key, value in recorded.items())
-    if args.write and (changed or outdated):
-        engine.write_manifest(rules_dir, current["version"] + changed, recorded)
-        return []
-    if changed:
-        return ["rules changed without a version bump: run lint with --write"]
-    return ["manifest.json is out of date: run lint with --write"] if outdated else []
-
-
 _OWNED = ("*.json", "*.mmd")  # what the tool may delete from _generated/
+
+
+def _current(args: argparse.Namespace, catalog: Catalog, rules: list[Rule]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What the manifest holds, and what it must hold for these rules and this catalog."""
+    path = args.rules / "manifest.json"
+    manifest = engine.read_manifest(args.rules) if path.exists() else {}
+    read = {r.fact for rule in expand(rules) for r in rule.reads if r.fact.startswith("input.")}
+    derived = {"inputs": sorted(read), "depends_on": depends_on(rules, catalog)}
+    return manifest, {"build": engine.build_of(engine.digest_of(args.rules), catalog.digest()), **derived}
 
 
 def _generated_folder(args: argparse.Namespace) -> Path:
@@ -156,7 +114,7 @@ def _untested(args: argparse.Namespace, rules: list[Rule]) -> list[str]:
 def _scenario_errors(args: argparse.Namespace, catalog: Catalog, rules: list[Rule]) -> list[str]:
     files = sorted(_scenario_folder(args).rglob("*.json"))
     scenarios = {str(path): json.loads(path.read_text()) for path in files}
-    ids = {rule.rule_id for rule in rules if rule.writes and rule.rule_id and rule.kind != "helper"}
+    ids = {rule.rule_id: rule.where for rule in rules if rule.writes and rule.rule_id and rule.kind != "helper"}
 
     def run(folder: str) -> engine.RegoEngine:
         return engine.RegoEngine(folder, processes=1, verify=False)
@@ -167,30 +125,49 @@ def _scenario_errors(args: argparse.Namespace, catalog: Catalog, rules: list[Rul
     return check_scenarios(catalog, (run, reference), str(args.rules), scenarios, ids)
 
 
-def run_lint(args: argparse.Namespace) -> int:
-    """Check rules, catalog and generated files; with --write, regenerate them and bump the version."""
-    catalog = load_catalog(args.catalog)
-    rules, files = analyze(args.rules), sources(args.rules)
+def _rule_errors(args: argparse.Namespace, catalog: Catalog, rules: list[Rule], files: list[SourceFile]) -> list[str]:
+    """What is wrong with the rules and the catalog themselves; nothing can be built from them until it is fixed."""
     connectors = load_connectors(args.connectors) if args.connectors else None
     errors = lint(rules, catalog) + check_standards(rules, files, catalog, args.rules, connectors)
-    errors += _untested(args, rules)
     if not errors:
         errors = type_errors(args.rules, schema_text(catalog))
-    if not errors:
-        errors = engine.load_errors(args.rules)
-    if not errors:
-        errors = _manifest_errors(args, catalog, rules)
-    if not errors:
-        outputs = generated_files(rules, catalog, files)
-        if args.write:
-            _write(_generated_folder(args), outputs)
-        errors = _stale(_generated_folder(args), outputs)
-    if not errors:  # last, so a new rule can be written and simulated before its scenario exists
-        errors = _scenario_errors(args, catalog, rules)
+    return errors or engine.load_errors(args.rules)
+
+
+def _report(errors: list[str]) -> int:
     for error in errors:
         print(error, file=sys.stderr)
     print(f"{len(errors)} problem(s)")
     return 1 if errors else 0
+
+
+def run_build(args: argparse.Namespace) -> int:
+    """Write manifest.json and _generated/."""
+    catalog = load_catalog(args.catalog)
+    rules, files = analyze(args.rules), sources(args.rules)
+    errors = _rule_errors(args, catalog, rules, files)
+    if not errors:
+        manifest, wanted = _current(args, catalog, rules)
+        if manifest != wanted:
+            derived = {key: wanted[key] for key in ("inputs", "depends_on")}
+            engine.write_manifest(args.rules, {"catalog": catalog.digest(), **derived})
+        _write(_generated_folder(args), generated_files(rules, catalog, files))
+    return _report(errors)
+
+
+def run_lint(args: argparse.Namespace) -> int:
+    """Check rules, catalog, that the build is up to date, and the scenarios; nothing is written."""
+    catalog = load_catalog(args.catalog)
+    rules, files = analyze(args.rules), sources(args.rules)
+    errors = _rule_errors(args, catalog, rules, files) + _untested(args, rules)
+    if not errors:
+        manifest, wanted = _current(args, catalog, rules)
+        if manifest != wanted:
+            errors = ["manifest.json is out of date: run `stateful-rules build`"]
+    if not errors:
+        stale = _stale(_generated_folder(args), generated_files(rules, catalog, files))
+        errors = [f"{error} (run `stateful-rules build`)" for error in stale]
+    return _report(errors or _scenario_errors(args, catalog, rules))
 
 
 def run_graph(args: argparse.Namespace) -> int:
@@ -208,9 +185,12 @@ def run_graph(args: argparse.Namespace) -> int:
 
 def _differences(processor: Processor, scenario: dict[str, Any]) -> list[str]:
     """What a scenario did other than what it expects: the goal and the calls, as `<op> <task>`."""
-    result = simulate(processor, scenario["events"], load_rules=engine.RegoEngine)
+    result = simulate(processor, scenario["events"])
     calls = [command.split(" ", 1) for step in result["steps"] for command in step["commands"]]
-    found = {"goal": result["steps"][-1]["goal"], "commands": [f"{op} {key.split('.')[2]}" for op, key in calls]}
+    found = {
+        "goal": result["steps"][-1]["goal"],
+        "commands": [f"{op} {'.'.join(key.split('.')[2:4])}" for op, key in calls],
+    }
     expected = scenario["expect"]
     return [
         f"{key}: expected {expected.get(key)}, got {found[key]}" for key in found if expected.get(key) != found[key]
@@ -234,8 +214,21 @@ def run_scenarios(args: argparse.Namespace) -> int:
 def run_simulate(args: argparse.Namespace) -> int:
     """Print what the rules do with a scenario file; nothing external is called."""
     processor = Processor(load_catalog(args.catalog), engine.RegoEngine(args.rules))
-    print(json.dumps(simulate(processor, json.loads(args.events.read_text()), load_rules=engine.RegoEngine), indent=1))
+    print(json.dumps(simulate(processor, json.loads(args.events.read_text())), indent=1))
     return 0
+
+
+async def _crisis(operations: Operations, args: argparse.Namespace, actor: str) -> dict[str, Any]:
+    if args.command == "history":
+        return await operations.history(args.session, limit=args.limit, cursor=args.cursor)
+    if args.command == "search":
+        return await operations.search(args.label, args.goal, limit=args.limit, cursor=args.cursor)
+    if args.command == "stops":
+        return await operations.stops()
+    chosen = {"ops": args.op} if args.op else {}
+    if args.command == "stop":
+        return await operations.stop(args.task, actor=actor, reason=args.reason, **chosen)
+    return await operations.lift(args.task, actor=actor, rate=args.rate, **chosen)
 
 
 async def run_session(args: argparse.Namespace) -> int:
@@ -244,20 +237,23 @@ async def run_session(args: argparse.Namespace) -> int:
     sessions = Sessions(client, task_queue=args.task_queue)
     catalog = load_catalog(args.catalog)
     now = int(time.time())
+    # no command here shows what a session waits for, which is all `inputs` is for
+    operations = Operations(client, catalog, inputs=(), task_queue=args.task_queue)
+    actor = os.environ.get("USER", "cli")
     result: Any
     if args.command == "send":
         value = json.loads(args.value)
         catalog.validate_input(args.name, value)
         result = await sessions.send_input(args.session, args.name, value)
     elif args.command in _OPERATOR:
-        event = {"kind": args.command, "instance": args.instance, "evidence": args.evidence}
-        result = await sessions.send(args.session, {**event, "actor": os.environ.get("USER", "cli")})
+        given = {"instance": args.instance, "evidence": args.evidence}
+        result = await operations.act(args.session, args.command, actor=actor, **given)
+    elif args.command in (*_CRISIS, "history"):
+        result = await _crisis(operations, args, actor)
     elif args.command == "sessions":
         result = await sessions.summaries(catalog, now)
     elif args.command == "stuck":
         result = [s for s in await sessions.summaries(catalog, now) if s["stuck"]]
-    elif args.command == "preview":
-        result = await _preview(sessions, catalog, args, now)
     elif args.command == "reconcile":
         result = await _reconcile(sessions, catalog, args, now)
     elif args.command == "replay":
@@ -271,14 +267,29 @@ async def run_session(args: argparse.Namespace) -> int:
     return 0
 
 
-def _check_options(check: argparse.ArgumentParser, scenarios: argparse.ArgumentParser) -> None:
-    check.add_argument("--write", action="store_true", help="regenerate _generated/ and bump manifest.json")
-    check.add_argument(
-        "--confirm", action="append", default=[], help="rule whose description holds, or removed rule or task"
-    )
-    check.add_argument("--connectors", default="", help="module:attribute, to check where each connector lives")
+def _check_options(
+    build: argparse.ArgumentParser, check: argparse.ArgumentParser, scenarios: argparse.ArgumentParser
+) -> None:
+    for command in (build, check):
+        command.add_argument("--connectors", default="", help="module:attribute, to check where each connector lives")
     for command in (check, scenarios):
         command.add_argument("--tests", type=Path, help="default <rules>/../tests/<rules name>")
+
+
+def _operations_options(commands: Any, remote: argparse.ArgumentParser) -> None:
+    found = {name: commands.add_parser(name, parents=[remote]) for name in (*_CRISIS, "history")}
+    found["search"].add_argument("--label", action="append", default=[], help="such as tag.customer_id:c-42")
+    found["search"].add_argument("--goal")
+    found["search"].add_argument("--limit", type=int, default=50)
+    found["search"].add_argument("--cursor")
+    found["history"].add_argument("session")
+    found["history"].add_argument("--limit", type=int, default=200)
+    found["history"].add_argument("--cursor", type=int, default=0)
+    for name in ("stop", "lift"):
+        found[name].add_argument("task", help="task type, such as task.payment.charge")
+        found[name].add_argument("--op", action="append", help="request, cancel, compensate or status; default all")
+    found["stop"].add_argument("--reason", default="")
+    found["lift"].add_argument("--rate", type=int, required=True, help="held sessions released a minute")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -287,17 +298,18 @@ def parser() -> argparse.ArgumentParser:
     commands = root.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--catalog", required=True, help="module:attribute of the Catalog")
-    for name in ("lint", "graph", "simulate", "scenarios"):
+    for name in ("build", "lint", "graph", "simulate", "scenarios"):
         command = commands.add_parser(name, parents=[common])
         command.add_argument("--rules", type=Path, required=True)
-    _check_options(commands.choices["lint"], commands.choices["scenarios"])
+    _check_options(*(commands.choices[name] for name in ("build", "lint", "scenarios")))
     commands.choices["graph"].add_argument("--check", action="store_true", help="fail when stale")
     commands.choices["simulate"].add_argument("--events", type=Path, required=True, help="JSON list of events")
     remote = argparse.ArgumentParser(add_help=False, parents=[common])
     remote.add_argument("--address", default="localhost:7233")
     remote.add_argument("--namespace", default="default")
     remote.add_argument("--task-queue", default="stateful-rules")
-    every = ("sessions", "stuck", "preview", "reconcile", "replay")
+    _operations_options(commands, remote)
+    every = ("sessions", "stuck", "reconcile", "replay")
     for name in ("send", "show", "explain", *every, *_OPERATOR):
         command = commands.add_parser(name, parents=[remote])
         if name not in every:
@@ -305,11 +317,6 @@ def parser() -> argparse.ArgumentParser:
         if name == "send":
             command.add_argument("name")
             command.add_argument("value", help="JSON")
-        if name == "preview":
-            command.add_argument("--rules", type=Path, required=True, help="ruleset to try on open sessions")
-            command.add_argument("--details", action="store_true", help="list every session that would change")
-            command.add_argument("--follow", action="store_true", help="also simulate what later replies would cause")
-            command.add_argument("--hours", type=float, default=24, help="how far --follow looks ahead")
         if name == "replay":
             command.add_argument("--events", type=Path, required=True, help="JSON list of input events, in order")
         if name == "reconcile":
@@ -327,6 +334,8 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Run one command."""
     args = parser().parse_args(argv)
+    if args.command == "build":
+        return run_build(args)
     if args.command == "lint":
         return run_lint(args)
     if args.command == "graph":

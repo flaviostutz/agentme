@@ -1,5 +1,5 @@
-import { parseClaudeCode } from '../adapters/harness/claude-code';
-import { parseCopilot } from '../adapters/harness/copilot';
+import { parseClaudeCode } from '../adapters/connectors/harness/claude-code';
+import { parseCopilot } from '../adapters/connectors/harness/copilot';
 import { notFoundError, usageError } from '../shared/errors';
 
 import { parseArgs, printHelpIfRequested } from './args';

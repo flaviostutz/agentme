@@ -6,8 +6,8 @@ description: >
   asks to create, scaffold, or initialize a new Go project, CLI binary, or Go module.
 metadata:
   author: flaviostutz
-  version: "1.5.0"
-  updated: 2026-12-22
+  version: "1.6.0"
+  updated: 2026-12-30
   deps-res: "../../../principles/003-hitl-question-content.md"
   deps-bin: "go>=1.21, mise, make"
 ---
@@ -82,6 +82,10 @@ Ask for (or infer from context):
 - **First feature package name** — the first domain package to scaffold (e.g. `analyze`, `parse`, `report`)
 - **First CLI subcommand name** — typically matches the feature package (e.g. `analyze`)
 - **Confirm target directory** — default: current workspace root
+
+Ask which business entities with rules of their own the project has. With two or more, scaffold at structure level 3 or 4 of
+[agentme-edr-126](../../126-pragmatic-hexagonal-architecture.md) rule `11`: place the feature code per
+[agentme-edr-130](../../130-aggregates-and-contexts.md) instead of the root `app/`, `adapters/` and `shared/` shown below.
 
 ---
 

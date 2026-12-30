@@ -7,6 +7,8 @@ workflow code: changing decisions here changes how recorded histories replay.
 import json
 from typing import Any
 
+from stateful_rules.app.facts.naming import ENGINE_ISSUES
+
 Call = dict[str, Any]
 
 BATCH_BYTES = 400_000  # events of one pass, which travel next to the state; also the largest event
@@ -41,6 +43,8 @@ class SessionLoop:
     def receive(self, event: dict[str, Any]) -> None:
         """An event from outside is processed at once, even while calls are running."""
         self.inbox.append(event)
+        if event.get("kind") == "retry":
+            self._hold_until = 0
         self._process_at = 0
         self.changes += 1
 
@@ -50,6 +54,13 @@ class SessionLoop:
         self.changes += 1
         self.count += 1
         poll = self.polls.get(_key(call)) if "due" in call else None
+        if outcome["outcome"] == "held":
+            # a stop forbids asking: a pass notes it, and nothing was learned about the task
+            if poll is not None:
+                poll["due"] = now + poll["every"]
+            self.inbox.append({"id": f"{_key(call)}:{self.count}", "kind": "check"})
+            self._process_at = now
+            return
         if poll is not None:
             poll["due"] = now + poll["every"]
             # a running pass may have postponed work on this task until now: it needs another pass
@@ -91,7 +102,7 @@ class SessionLoop:
         self.inbox, self._process_at, self._passing = [*events, *self.inbox], 0, False
         self.state = self.state or empty
         problem = {"kind": "pass_failed", "at": now, "detail": detail}
-        self.state["issues"].setdefault("issue.engine", {})["pass_failed"] = [problem]
+        self.state["issues"].setdefault(ENGINE_ISSUES, {})["pass_failed"] = [problem]
         self.state["completed"] = False
         self._hold_until = now + RETRY_SECONDS
         self.changes += 1

@@ -54,7 +54,7 @@ def _raised(instance: Instance) -> str | None:
 
 
 def issues_of(state: State, catalog: Catalog) -> dict[str, dict[str, Any]]:
-    """All issue items, keyed by issue fact name then `task.<domain>:<instance>`."""
+    """All issue items, keyed by issue fact name then `task.<aggregate>.<name>:<instance>`."""
     issues: dict[str, dict[str, Any]] = {
         name: {key: {"events": list(events)} for key, events in items.items()}
         for name, items in state["issues"].items()
@@ -95,7 +95,15 @@ def _task_view(instance: Instance) -> dict[str, Any]:
 
 def _put(facts: dict[str, Any], name: str, key: str, value: Any) -> None:
     fact_type, domain = split_name(name)
-    facts[fact_type].setdefault(domain, {"value": {"items": {}}})["value"]["items"][key] = value
+    aggregate, short = domain.split(".")
+    entry = facts[fact_type].setdefault(aggregate, {}).setdefault(short, {"value": {"items": {}}})
+    entry["value"]["items"][key] = value
+
+
+def _set(facts: dict[str, Any], name: str, envelope: Any) -> None:
+    fact_type, domain = split_name(name)
+    aggregate, short = domain.split(".")
+    facts[fact_type].setdefault(aggregate, {})[short] = envelope
 
 
 def _put_instance(facts: dict[str, Any], instance: Instance, catalog: Catalog) -> None:
@@ -116,23 +124,24 @@ def _put_instance(facts: dict[str, Any], instance: Instance, catalog: Catalog) -
 
 
 def project(state: State, catalog: Catalog, outputs: dict[str, Any], timers: dict[str, Any]) -> dict[str, Any]:
-    """Build `input.facts`: facts[type][domain].value, items under value.items."""
+    """Build `input.facts`: facts[type][aggregate][name].value, items under value.items."""
     facts: dict[str, Any] = {fact_type: {} for fact_type in FACT_TYPES}
     for name, envelope in state["facts"].items():
-        fact_type, domain = split_name(name)
-        facts[fact_type][domain] = envelope
-    if state.get("schema") is not None:  # for people and tools; rules may not read it
-        facts["session"] = {"schema": {"value": {"version": state["schema"]}}}
+        _set(facts, name, envelope)
     for instance in state["instances"].values():
         _put_instance(facts, instance, catalog)
     for name, items in issues_of(state, catalog).items():
         for key, value in items.items():
             _put(facts, name, key, value)
+    # rules stop at the goal: say that these facts are as they were then, not the current situation
+    frozen = {"as_of": state["goal"]} if state["sealed"] else {}
     for name, output in outputs.items():
-        fact_type, domain = split_name(name)
-        source = {"rules": output["rules"], "rules_version": (state["rules"] or {}).get("version")}
-        facts[fact_type][domain] = {"value": output["value"], "source": source}
+        source = {"rules": output["rules"]}
+        if split_name(name)[0] != "goal":
+            source |= frozen
+        _set(facts, name, {"value": output["value"], "source": source})
     for name, items in timers.items():
         for item, timer in items.items():
-            _put(facts, name, item, {k: v for k, v in timer.items() if v is not None})
+            known = {k: v for k, v in timer.items() if v is not None}
+            _put(facts, name, item, {**known, "source": frozen} if frozen else known)
     return facts

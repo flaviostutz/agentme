@@ -35,6 +35,10 @@ test-integration: install
 test-stress: install
 	$(UV) run --project . pytest tests_stress -n auto
 
+# only the hostile requests and floods found by attacking the system; test-stress runs them too
+test-stress-attack: install
+	$(UV) run --project . pytest tests_stress/attacks_test.py -n auto
+
 # the real-server ones again on Temporal with Postgres, including a database restore; needs Docker
 test-stress-postgres: install
 	$(COMPOSE) up -d --wait
@@ -57,4 +61,4 @@ benchmark: install
 clean:
 	rm -rf dist .cache
 
-.PHONY: all install build lint lint-fix test test-unit test-integration test-stress test-stress-postgres update-lockfile publish clean benchmark
+.PHONY: all install build lint lint-fix test test-unit test-integration test-stress test-stress-attack test-stress-postgres update-lockfile publish clean benchmark

@@ -49,11 +49,11 @@ Webhooks MUST be signed over timestamp and body, rejected outside a short time w
 
 #### 05-queries-must-read-session-state
 
-Session facts and "why does this task exist" MUST be derived from session state by one set of read functions used by every interface. With Temporal alone, cross-session search is limited to search attributes and to reading running sessions one by one. A read projection database is REQUIRED for fact search or audit beyond retention.
+Session facts and "why does this task exist" MUST be derived from session state by one set of read functions used by every interface. With Temporal alone, cross-session search is limited to the labels of [agentme-ref-stateful-rules-engine-edr-policy-402](../operations/402-operator.md) and to reading sessions one by one. A read projection database is REQUIRED for fact search or audit beyond retention.
 
 #### 06-privileged-actions-must-be-authorized
 
-Approve, settle, reopen and query MUST require authentication and a role per action, and MUST record the actor.
+The application that mounts the API MUST require authentication for every route and a role per action, and MUST pass the actor, which is recorded with each change.
 
 #### 07-external-calls-must-be-fair
 
@@ -62,6 +62,10 @@ Connectors MUST apply per-provider rate limits and a circuit breaker, per [agent
 #### 08-llm-connectors-must-follow-ai-standards
 
 A connector that calls a model or an agent workflow MUST follow [agentme-edr-141](../../../agentme/edrs/application/141-ai-llm-development-standards.md) and [agentme-edr-142](../../../agentme/edrs/application/142-ai-agents-development-standards.md).
+
+#### 09-inbound-content-must-be-bounded
+
+Everything that enters a session MUST be limited in size and be storable as UTF-8 text. A party's report MUST be trimmed and cleaned, never refused. A request of a person or source system that breaks a limit MUST be refused with a reason. A party's reference over 400 characters MUST be shortened so that different ones stay different, and MUST raise an issue with up to 5,000 characters of the original, because the connector only receives the short one. Rejected messages MUST be capped, counting the rest; reports about unknown tasks MUST NOT be dropped by that cap. A session whose recorded history leaves no room for its waiting events MUST refuse further inputs, so that the source sends them again; a party's report MUST NOT be refused for this.
 
 ## References
 

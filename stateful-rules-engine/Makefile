@@ -7,7 +7,7 @@ setup:
 	mise install
 	$(MAKE) install
 
-install build lint lint-fix test-unit test-integration test-stress test-stress-postgres update-lockfile publish:
+install build lint lint-fix test-unit test-integration test-stress test-stress-attack test-stress-postgres update-lockfile publish:
 	$(MAKE) -C lib $@
 
 test-examples: build
@@ -20,4 +20,4 @@ clean:
 	$(MAKE) -C lib clean
 	rm -rf .venv .cache
 
-.PHONY: all setup install build lint lint-fix test-unit test-integration test-stress test-stress-postgres test-examples test update-lockfile publish clean
+.PHONY: all setup install build lint lint-fix test-unit test-integration test-stress test-stress-attack test-stress-postgres test-examples test update-lockfile publish clean

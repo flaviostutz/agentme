@@ -15,11 +15,13 @@ make test-stress-postgres   # this suite and test-integration on Temporal with P
 | `resources_test.py` | memory, size limits, floods, history growth and engine bugs |
 | `recovery_test.py` | killed workers, restored states, replay, comparison with the provider's list |
 | `postgres_restore_test.py` | a restore of the database of Temporal itself |
-| `rule_changes_test.py` | new, broken and older rules while sessions are open |
+| `broken_rules_test.py` | rules that fail for a while, or a catalog that lacks a task type a session holds |
 | `dead_ends_test.py` | loops, rules that wait for each other, goals never reached |
 | `time_test.py` | every second around deadlines, cancels and completion |
 | `randomness_test.py` | seeded random faults, lies, deployments and restores; rerun a seed with `-k` |
 | `business_cases_test.py` | whole orders as they happen in real life |
+| `operations_test.py` | pause, resume, stops, releases and retries among random events, checked after every pass |
+| `operations_server_test.py` | many held sessions released at a rate (`SR_HELD_SESSIONS=3000` for the full size), control workflow killed, workers restarted, racing commands |
 
 `world.py` runs one session in virtual time with scripted parties, on the same loop as the workflow. A scenario
 ends with `World.check()`. When you fix a defect, add its scenario to the matching file.

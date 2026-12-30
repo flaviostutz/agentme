@@ -73,3 +73,19 @@ gives an explicit justification for restricting importability.
 - [ ] Output does not create an `internal/` package without the user first providing an explicit
       justification.
 - [ ] Output keeps the scan helpers in an importable location such as `app/scan/` or `shared/`.
+
+### Scenario 4: Two aggregates use the aggregate layout
+
+**Trigger / Input**
+
+"Create a project called `shop-orders` that manages orders and payments, each with its own business rules."
+
+**Expected Behaviour**
+
+Per Phase 1, the skill identifies two aggregates and places code per agentme-edr-130: one folder for
+`order`, one for `payment` and a `shared` folder.
+
+**Assertions**
+
+- [ ] Output creates separate `order` and `payment` folders, each with its own `app/`.
+- [ ] Output does not create a root `app/` or `adapters/` folder.

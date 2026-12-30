@@ -19,6 +19,8 @@ def stuck(state: State, catalog: Catalog, now: int) -> list[str]:
         return []
     reasons = [f"issue {name} {key}" for name, items in issues_of(state, catalog).items() for key in items]
     waiting = False
+    if state.get("paused") or state.get("blocked"):
+        return reasons  # held on purpose: nothing is late or dead
     for instance in state["instances"].values():
         task = catalog.tasks[instance["type"]]
         if instance["retired"]:
@@ -45,7 +47,6 @@ def explain(state: State, catalog: Catalog, instance_id: str) -> dict[str, Any]:
         "id": instance_id,
         "type": instance["type"],
         "rule": instance["rule"],
-        "rules_version": (state["rules"] or {}).get("version"),
         "key_facts": instance["keys"],
         "retired": instance["retired"],
         "reason": instance["reason"],
@@ -72,7 +73,6 @@ def summary(state: State, catalog: Catalog, now: int) -> dict[str, Any]:
     return {
         "goal": state["goal"],
         "completed": state["completed"],
-        "rules_version": (state["rules"] or {}).get("version"),
         "pending": sorted(i["type"] for i in open_tasks),
         "lifecycle": sum(1 for i in state["instances"].values() if i["retired"] and is_open(i, catalog)),
         "issues": sum(len(items) for items in issues_of(state, catalog).values()),
@@ -86,9 +86,9 @@ def summary(state: State, catalog: Catalog, now: int) -> dict[str, Any]:
 
 def metrics(summaries: list[dict[str, Any]]) -> str:
     """Prometheus text exposition of many session summaries."""
-    goals = Counter((s["goal"] or "none", str(s["rules_version"])) for s in summaries)
+    goals = Counter(s["goal"] or "none" for s in summaries)
     pending = Counter(name for s in summaries for name in s["pending"])
-    lines = [f'sr_sessions{{goal="{g}",rules_version="{v}"}} {n}' for (g, v), n in sorted(goals.items())]
+    lines = [f'sr_sessions{{goal="{g}"}} {n}' for g, n in sorted(goals.items())]
     lines += [f'sr_pending_tasks{{type="{name}"}} {n}' for name, n in sorted(pending.items())]
     lines += [
         f"sr_sessions_stuck {sum(1 for s in summaries if s['stuck'])}",

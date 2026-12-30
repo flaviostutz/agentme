@@ -6,6 +6,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import AbstractAsyncContextManager, nullcontext
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -16,13 +17,17 @@ from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker
 
 from stateful_rules.adapters.temporal.activities import Activities
+from stateful_rules.adapters.temporal.control import ControlActivities, ControlWorkflow, Stops, control_queue
+from stateful_rules.adapters.temporal.search import ensure_search_attributes
 from stateful_rules.adapters.temporal.workflow import WORKFLOW_NAME, SessionWorkflow
+from stateful_rules.app.evaluation.bounds import bounded
 from stateful_rules.app.evaluation.compare import Listing, compare, session_of
 from stateful_rules.app.evaluation.loop import BATCH_BYTES
 from stateful_rules.app.evaluation.monitor import summary
 from stateful_rules.app.evaluation.processor import new_state
 from stateful_rules.app.facts.catalog import Catalog
 from stateful_rules.app.facts.naming import InvalidFactError, check_item_id
+from stateful_rules.app.operations.labels import check_tag
 
 if TYPE_CHECKING:
     from stateful_rules.app.saga.contract import Effect
@@ -33,6 +38,10 @@ LATE = ".late"  # suffix of the session that holds events whose own session is g
 LINGER_SECONDS = 60
 NEWS = ("applied", "not_applied", "refused")  # answers that may contradict how a session ended
 PARALLEL_READS = 20
+# Temporal ends a session whose history passes 50 MB, and each batch of waiting events adds the state to it
+# twice: with more than this queued or recorded, a session takes no other input for the moment
+BACKLOG_BYTES = 5_000_000
+LARGE_BYTES = 16_000  # larger events go one by one; a larger party reply is stripped when there is no room
 T = TypeVar("T")
 
 
@@ -40,22 +49,66 @@ class SessionClosedError(Exception):
     """The event targets a completed session and was rejected."""
 
 
+class SessionBusyError(Exception):
+    """The session has too much waiting to take an input now: send it again later, with the same id."""
+
+
 class SessionNotFoundError(Exception):
     """No such session."""
 
 
-def worker(client: Client, activities: Activities, *, task_queue: str = TASK_QUEUE) -> Worker:
-    """Build a worker that serves sessions."""
-    return Worker(
-        client,
-        task_queue=task_queue,
-        workflows=[SessionWorkflow],
-        activities=[activities.process, activities.execute],
+class SessionWorker(Worker):
+    """A worker that first makes sure sessions can be labelled, with a second one for the control queue."""
+
+    search_client: Client | None = None
+    control: Worker | None = None
+
+    async def run(self) -> None:
+        """Serve until shut down."""
+        await self._ensure()
+        serving = [super().run()] + ([self.control.run()] if self.control else [])
+        await asyncio.gather(*serving)
+
+    async def shutdown(self) -> None:
+        """Stop both workers."""
+        stopping = [super().shutdown()] + ([self.control.shutdown()] if self.control else [])
+        await asyncio.gather(*stopping)
+
+    async def __aenter__(self) -> Worker:
+        """Start serving; raises when the search attributes cannot be used."""
+        await self._ensure()
+        return await super().__aenter__()
+
+    async def _ensure(self) -> None:
+        if self.search_client is not None:
+            await ensure_search_attributes(self.search_client)
+
+
+def worker(
+    client: Client, activities: Activities, *, task_queue: str = TASK_QUEUE, search_attributes: bool = True
+) -> Worker:
+    """Build a worker that serves sessions and the control workflow.
+
+    `search_attributes=False` is for test servers without search; give the same to `Sessions`.
+    """
+    activities.stops = Stops(client, task_queue)
+    control = ControlActivities(client)
+    built = SessionWorker(
+        client, task_queue=task_queue, workflows=[SessionWorkflow], activities=[activities.process, activities.execute]
     )
+    built.control = Worker(
+        client,
+        task_queue=control_queue(task_queue),
+        workflows=[ControlWorkflow],
+        activities=[control.list_sessions, control.signal_sessions],
+    )
+    built.search_client = client if search_attributes else None
+    return built
 
 
 def _sized(event: dict[str, Any]) -> dict[str, Any]:
     """An event that a session can take. An effect is never refused because its reply is too large."""
+    event = bounded(event)
     if len(json.dumps(event)) <= BATCH_BYTES:
         return event
     if event.get("kind") == "outcome":
@@ -76,35 +129,48 @@ class Sessions:
         client: Client,
         *,
         task_queue: str = TASK_QUEUE,
-        search_attributes: bool = False,
+        search_attributes: bool = True,
         call_timeout: int = 120,
         pass_timeout: int = 60,
     ) -> None:
         """`call_timeout` limits one connector call and `pass_timeout` one evaluation, in seconds."""
         self.client = client
         self.task_queue = task_queue
+        self._large = asyncio.Lock()  # large events go one by one, or all would see the same room
         self.options = {
             "search_attributes": search_attributes,
             "call_timeout": call_timeout,
             "pass_timeout": pass_timeout,
         }
 
-    async def send_input(
-        self, session_id: str, name: str, value: Any, *, event_id: str | None = None, sequence: int | None = None
+    async def send_input(  # noqa: PLR0913 - keyword arguments of the public API
+        self,
+        session_id: str,
+        name: str,
+        value: Any,
+        *,
+        event_id: str | None = None,
+        sequence: int | None = None,
+        tags: Mapping[str, str] | None = None,
     ) -> str:
         """Record an input fact, starting the session when it does not exist. Returns the event id.
 
         Give `sequence` (a version number of the source) when values can arrive out of order:
-        a value that is not newer than the stored one is ignored.
+        a value that is not newer than the stored one is ignored. `tags` are labels to search by.
         """
         check_item_id(session_id)
         event_id = check_item_id(event_id or uuid.uuid4().hex)
         event = {"id": event_id, "kind": "input", "name": name, "value": value, "sequence": sequence}
+        for key, tag in (tags or {}).items():
+            check_tag(key, tag)
+        event |= {"tags": dict(tags)} if tags else {}
         event = _sized(event)
-        try:
-            await self._start(session_id, event, {}, WorkflowIDReusePolicy.REJECT_DUPLICATE)
-        except WorkflowAlreadyStartedError as error:
-            raise SessionClosedError(session_id) from error
+        async with self._gate(event):
+            event = await self._admit(session_id, event)
+            try:
+                await self._start(session_id, event, {}, WorkflowIDReusePolicy.REJECT_DUPLICATE)
+            except WorkflowAlreadyStartedError as error:
+                raise SessionClosedError(session_id) from error
         return event_id
 
     async def _start(
@@ -126,19 +192,22 @@ class Sessions:
         """Deliver a reply or operator event. Returns the event id.
 
         An effect or a failure (such as a bounced payment) reported after the session completed
-        opens it again, so it is handled like any other. Everything else is rejected.
+        opens it again, so it is handled like any other, and so does an operator's `undo`.
+        Everything else is rejected.
         """
         _check(session_id)
         event = _sized({**event, "id": event.get("id") or uuid.uuid4().hex})
         handle = self.client.get_workflow_handle(session_id)
         for _ in range(3):
             try:
-                await handle.signal("event", event)
+                async with self._gate(event):
+                    event = await self._admit(session_id, event)
+                    await handle.signal("event", event)
             except RPCError as error:
                 if error.status is not RPCStatusCode.NOT_FOUND:
                     raise
                 news = event.get("outcome") in NEWS or event.get("compared")
-                if event.get("kind") != "outcome" or not news:
+                if event.get("kind") != "undo" and (event.get("kind") != "outcome" or not news):
                     raise SessionClosedError(session_id) from error
             else:
                 return event["id"]
@@ -146,6 +215,31 @@ class Sessions:
                 return event["id"]
         msg = "the session keeps closing and opening"
         raise TimeoutError(msg)
+
+    def _gate(self, event: dict[str, Any]) -> AbstractAsyncContextManager[Any]:
+        return self._large if len(json.dumps(event)) > LARGE_BYTES else nullcontext()
+
+    async def _admit(self, session_id: str, event: dict[str, Any]) -> dict[str, Any]:
+        """The event as a busy session can take it; raises SessionBusyError to have it sent again.
+
+        Every input is checked, since small ones add up too. A party's report is never refused: a large
+        one goes without its data, which is then reported. Operator actions are small and always pass.
+        """
+        size = len(json.dumps(event))
+        if event.get("kind") != "input" and (event.get("kind") != "outcome" or size <= LARGE_BYTES):
+            return event
+        try:
+            found = await self.client.get_workflow_handle(session_id).describe()
+        except RPCError as error:
+            if error.status is RPCStatusCode.NOT_FOUND:
+                return event
+            raise
+        recorded = found.raw_description.workflow_execution_info.history_size_bytes
+        if found.status is not WorkflowExecutionStatus.RUNNING or recorded + size <= BACKLOG_BYTES:
+            return event
+        if event.get("kind") == "outcome":
+            return {**event, "data": None, "unreadable": "session busy: reply data not stored"}
+        raise SessionBusyError(session_id)
 
     async def _reopen(self, session_id: str, event: dict[str, Any]) -> bool:
         """Start a completed session again; False when it already runs."""
@@ -156,10 +250,12 @@ class Sessions:
                 return False
             closed = self.client.get_workflow_handle(session_id, run_id=found.run_id)
             carried = {**(await closed.result(follow_runs=False))["carried"], "linger": LINGER_SECONDS}
-            LOG.warning("late answer opens a completed session: %s", session_id)
+            LOG.warning("%s opens a completed session: %s", event.get("kind"), session_id)
         except (RPCError, WorkflowFailureError) as error:
             if isinstance(error, RPCError) and error.status is not RPCStatusCode.NOT_FOUND:
                 raise
+            if event.get("kind") == "undo":  # without the state there is nothing to compensate from
+                raise SessionClosedError(session_id) from error
             # after retention, or terminated by hand: keep the event where stuck detection finds it.
             # Sealed: it only holds the issue and completes when an operator resolves it.
             LOG.error("late answer for a session whose state is gone: %s", session_id)  # noqa: TRY400
@@ -287,9 +383,9 @@ class Sessions:
             for number, event in enumerate(by_session[session_id]):
                 given = {"event_id": event["event_id"], "sequence": event.get("sequence")}
                 try:
-                    await self.send_input(session_id, event["name"], event["value"], **given)
+                    await self._patiently(session_id, event, given, timeout)
                     await self._processed(session_id, event["event_id"], timeout)
-                except (SessionClosedError, InvalidFactError, TimeoutError) as error:
+                except (SessionBusyError, SessionClosedError, InvalidFactError, TimeoutError) as error:
                     # later events must not overtake this one
                     problem = {"event_id": event["event_id"], "problem": type(error).__name__}
                     return {"session_id": session_id, "delivered": number, **problem}
@@ -297,6 +393,25 @@ class Sessions:
 
         found = await self._each(one, by_session)
         return {"delivered": sum(f["delivered"] for f in found), "problems": [f for f in found if "problem" in f]}
+
+    async def _patiently(
+        self,
+        session_id: str,
+        event: dict[str, Any],
+        given: dict[str, Any],
+        timeout: float,  # noqa: ASYNC109
+    ) -> None:
+        """Send an input, waiting while the session is busy."""
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                await self.send_input(session_id, event["name"], event["value"], **given)
+            except SessionBusyError:
+                if time.monotonic() > end:
+                    raise
+                await asyncio.sleep(1)
+            else:
+                return
 
     async def _processed(self, session_id: str, event_id: str, timeout: float) -> None:  # noqa: ASYNC109
         end = time.monotonic() + timeout

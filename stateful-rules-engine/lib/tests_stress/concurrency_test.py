@@ -15,7 +15,7 @@ from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import SessionClosedError, Sessions, worker
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.facts.catalog import Catalog
-from support import CATALOG, ENGINE, SECRET, key, order, real_server, running
+from support import CATALOG, ENGINE, SECRET, UNBUILT, key, order, real_server, running
 from world import World, shop_catalog
 
 
@@ -80,7 +80,7 @@ def test_inputs_delivered_out_of_order_keep_the_newest():
     world.input(100, "order", {"status": "open", "amount": 3}, sequence=3)
     world.input(110, "order", {"status": "open", "amount": 2}, sequence=2)
     delivered(world)
-    assert world.state["facts"]["input.order"]["value"]["amount"] == 3
+    assert world.state["facts"]["input.order.details"]["value"]["amount"] == 3
     return world
 
 
@@ -133,7 +133,7 @@ def test_sessions_evaluated_at_the_same_time_do_not_mix():
         activities = Activities(Processor(CATALOG, ENGINE), dict.fromkeys(CATALOG.tasks, PaymentProvider()), SECRET)
 
         def event(n):
-            return {"id": "e", "kind": "input", "name": "input.order", "value": order(n)}
+            return {"id": "e", "kind": "input", "name": "input.order.details", "value": order(n)}
 
         results = await asyncio.gather(*(activities.process(f"s{n}", None, [event(n)], 0, []) for n in range(200)))
         assert [r["commands"][0]["params"]["amount_minor"] for r in results] == list(range(200))
@@ -145,9 +145,9 @@ def test_payment_after_completion_is_refunded_even_when_reported_twice():
     async def scenario():
         provider = PaymentProvider()
         async with running(provider) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(5)
-            await sessions.send_input("o1", "input.order", order(status="cancelled"))
+            await sessions.send_input("o1", "input.order.details", order(status="cancelled"))
             await env.sleep(600)
             assert (await sessions.state("o1"))["completed"]
             assert not provider.refunds
@@ -162,7 +162,7 @@ def test_payment_after_completion_is_refunded_even_when_reported_twice():
             assert list(provider.refunds) == [f"{charge}.undo"]
             assert {f"late{n}" for n in range(5)} <= set(state["seen"])
             with pytest.raises(SessionClosedError):
-                await sessions.send_input("o1", "input.order", order())
+                await sessions.send_input("o1", "input.order.details", order())
 
     asyncio.run(scenario())
 
@@ -198,7 +198,7 @@ def test_the_same_order_sent_by_many_clients_at_once_is_charged_once():
         provider = PaymentProvider()
         async with running(provider) as (env, sessions):
             send = sessions.send_input
-            await asyncio.gather(*(send("o1", "input.order", order(), event_id=f"e{n % 5}") for n in range(40)))
+            await asyncio.gather(*(send("o1", "input.order.details", order(), event_id=f"e{n % 5}") for n in range(40)))
             await env.sleep(30)
             state = await sessions.state("o1")
             assert len(state["seen"]) == 5
@@ -216,8 +216,8 @@ def test_late_payments_racing_on_a_real_server_are_refunded_once(monkeypatch):
 
     async def scenario():
         provider = PaymentProvider()
-        connectors = {"task.payment": provider, "task.approval": ApprovalDesk()}
-        activities = Activities(Processor(catalog, ENGINE), connectors, SECRET)
+        connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
+        activities = Activities(Processor(catalog, UNBUILT), connectors, SECRET)
         async with real_server() as client, worker(client, activities):
             sessions = Sessions(client)
 
@@ -225,14 +225,14 @@ def test_late_payments_racing_on_a_real_server_are_refunded_once(monkeypatch):
                 await client.get_workflow_handle(name).result()
 
             for name in names:
-                await sessions.send_input(name, "input.order", order(), event_id="open")
+                await sessions.send_input(name, "input.order.details", order(), event_id="open")
             for _ in range(100):
                 await asyncio.sleep(0.1)
                 if len(provider.charges) == len(names):
                     break
             await asyncio.sleep(2)
             for name in names:
-                await sessions.send_input(name, "input.order", order(status="cancelled"))
+                await sessions.send_input(name, "input.order.details", order(status="cancelled"))
             await asyncio.gather(*map(end, names))
             assert not provider.refunds
 

@@ -1,8 +1,8 @@
 import pytest
-from order_payment.adapters.cli.main import connectors
 from order_payment.models import MODELS as CATALOG
+from order_payment.shared.adapters.cli.main import connectors
 
-from stateful_rules.adapters.rego.analyze import analyze, sources
+from stateful_rules.adapters.connectors.rego.analyze import analyze, sources
 from stateful_rules.app.graph.conflicts import check_conflicts, exclusive
 from stateful_rules.app.graph.model import Condition, Rule
 from stateful_rules.app.graph.standards import check_standards
@@ -12,7 +12,9 @@ PATH = ("input", "order", "value", "amount_minor")
 
 
 def rule(rule_id, *requires, gives="1"):
-    return Rule("rules.t", "emit", "emit", "derived.x", rule_id, keys=("item",), requires=list(requires), gives=gives)
+    return Rule(
+        "rules.t", "emit", "emit", "derived.app.x", rule_id, keys=("item",), requires=list(requires), gives=gives
+    )
 
 
 def number(op, value):
@@ -52,16 +54,18 @@ def test_overlapping_rules_with_different_values_fail_lint(tmp_path):
         target.write_text(path.read_text())
     results = tmp_path / "payment" / "rules" / "results.rego"
     text = results.read_text()
-    old = 'input.facts.task.payment.value.items[id].status == "pending"'
+    old = 'input.facts.task.payment.charge.value.items[id].status == "pending"'
     assert old in text
-    results.write_text(text.replace(old, "input.facts.task.payment.value.items[id]"))
+    results.write_text(text.replace(old, "input.facts.task.payment.charge.value.items[id]"))
     found = "\n".join(check_standards(analyze(tmp_path), sources(tmp_path), CATALOG, tmp_path, connectors()))
-    assert "payment.report_pending_payment and payment.report_paid_order may give derived.payment_result" in found
+    first, second = "payment.report_pending_payment and ", "payment.report_paid_order may give derived.payment.result"
+    assert first in found
+    assert second in found
 
 
 def test_every_is_forbidden(tmp_path):
     (tmp_path / "a.rego").write_text(
         "package rules.a\nimport rego.v1\nok(l) if { every v in l { v > 0 } }\n"
-        'emit contains {"name": "derived.x", "rule": "a.b"} if ok(input.facts.input.a.value)\n'
+        'emit contains {"name": "derived.app.x", "rule": "a.b"} if ok(input.facts.input.app.a.value)\n'
     )
     assert "every" in [name for found in analyze(tmp_path) for name in found.builtins]

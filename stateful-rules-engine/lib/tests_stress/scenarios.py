@@ -1,13 +1,12 @@
 """Shared by the stress tests: how a dry run is judged, and shops with special rules."""
 
+import asyncio
 import functools
 import random
 from collections.abc import Callable
 
-from pydantic import BaseModel
-
+from stateful_rules.adapters.temporal.runtime import SessionBusyError
 from stateful_rules.app.evaluation.ports import EvaluationError
-from stateful_rules.app.facts.catalog import Catalog, FactType
 from world import Rules, World, shop, shop_catalog
 
 DAY = 86_400
@@ -25,7 +24,7 @@ def scenario(function: Callable[[], World]) -> Callable[[], None]:
 
 def ended(world: World, goal: str, *, charges: int = 0, reserves: int = 0) -> World:
     assert world.state["completed"], (world.stuck, world.now, world.calls[-10:])
-    assert world.state["goal"] == f"goal.{goal}"
+    assert world.state["goal"] == f"goal.app.{goal}"
     assert len(world.standing("charge")) == charges
     assert len(world.standing("reserve")) == reserves
     return world
@@ -59,44 +58,16 @@ def failing(times):
     return Rules(rules)
 
 
-class OrderV2(BaseModel):
-    status: str
-    total: int
-    lines: dict[str, int] = {}
-
-
-def renamed(facts):
-    """The shop rules over the new order shape; the amount is not a task parameter."""
-    order = facts["input"]["order"]["value"]
-    old = {**facts, "input": {**facts["input"], "order": {"value": {**order, "amount": order["total"]}}}}
-    emits, tasks = shop(old)
-    return emits, [{**t, "params": {} if t["name"] == "task.charge" else t["params"]} for t in tasks]
-
-
-def catalog_v2(world, key="input.order.total"):
-    base = shop_catalog(charge={"key_facts": (key,), "depends_on": ("task.reserve",)})
-    rename = {"input.order": lambda v: {"status": v["status"], "total": v["amount"], "lines": v.get("lines", {})}}
-    facts = [f for f in base.facts.values() if f.name != "input.order"]
-    facts.append(FactType("input.order", OrderV2))
-    parts = (facts, list(base.tasks.values()), list(base.goals.values()))
-    new = Catalog(*parts, schema_version=2, migrations={1: rename})
-
-    def act():
-        world.catalog = world.processor.catalog = new
-
-    return act
-
-
 def bare(facts):
     emits, tasks = shop(facts)
-    return emits, [{**t, "params": {} if t["name"] == "task.charge" else t["params"]} for t in tasks]
+    return emits, [{**t, "params": {} if t["name"] == "task.app.charge" else t["params"]} for t in tasks]
 
 
 def reported(world: World, kind: str, domain: str = "charge", gen: int = 1) -> dict:
     """The issue is open, blocks completion and holds what an operator needs to ask the provider."""
     assert not world.state["completed"], f"completed without reporting {kind}"
     key = world.instance(domain, gen)["id"]
-    item = world.issues.get(f"issue.{domain}", {}).get(f"task.{domain}:{key}")
+    item = world.issues.get(f"issue.app.{domain}", {}).get(f"task.app.{domain}:{key}")
     assert item, f"no issue about {key}"
     assert kind in [event["kind"] for event in item["events"]], item["events"]
     assert item["key"] == key  # the idempotency key the provider knows
@@ -160,12 +131,25 @@ FAULTS = {
 }
 
 
-def rules(function: Callable[[dict], tuple[list, list]], version: int = 1) -> Rules:
-    return Rules(function, version=version, digest=str(version))
+def rules(function: Callable[[dict], tuple[list, list]]) -> Rules:
+    return Rules(function)
 
 
 def one_charge_per_item(world: World) -> None:
     """Never two standing effects of the same kind for the same item: that is double spending."""
     for domain in ("charge", "reserve"):
-        standing = [key.split(".")[3] for key in world.standing(domain)]
+        standing = [key.split(".")[4] for key in world.standing(domain)]
         assert len(standing) == len(set(standing)), (domain, world.standing(domain))
+
+
+async def patiently(send) -> int:
+    """Do what a source does when told to come back later; returns how often it was told."""
+    refused = 0
+    while True:
+        try:
+            await send()
+        except SessionBusyError:
+            refused += 1
+            await asyncio.sleep(0.5)
+        else:
+            return refused

@@ -5,8 +5,9 @@ export VIRTUAL_ENV := $(CURDIR)/.venv
 UV := mise exec -- uv
 CLI := mise exec -- $(VIRTUAL_ENV)/bin/stateful-rules
 CATALOG := --catalog order_payment.models:MODELS --rules order_payment
-CHECKS := --connectors order_payment.adapters.cli.main:connectors
+CHECKS := --connectors order_payment.shared.adapters.cli.main:connectors
 
+# build writes manifest.json and _generated/; commit them
 all: build lint test
 
 setup:
@@ -17,21 +18,18 @@ setup:
 	$(UV) pip install --quiet "$(LIBRARY)"
 
 build: setup
+	$(CLI) build $(CATALOG) $(CHECKS)
 
 lint:
 	$(CLI) lint $(CATALOG) $(CHECKS)
-
-# regenerates the generated files; after changing what a rule does, update its description or ARGS="--confirm <rule>"
-lint-rules-write:
-	$(CLI) lint $(CATALOG) $(CHECKS) --write $(ARGS)
 
 test:
 	$(CLI) scenarios $(CATALOG)
 
 run:
-	PYTHONDONTWRITEBYTECODE=1 mise exec -- $(VIRTUAL_ENV)/bin/python -m order_payment.adapters.cli.main
+	PYTHONDONTWRITEBYTECODE=1 mise exec -- $(VIRTUAL_ENV)/bin/python -m order_payment.shared.adapters.cli.main
 
 clean:
 	rm -rf .venv .cache
 
-.PHONY: all setup build lint lint-rules-write test run clean
+.PHONY: all setup build lint test run clean

@@ -20,6 +20,7 @@ from stateful_rules.app.evaluation.ports import Evaluation
 from stateful_rules.app.evaluation.processor import Processor, new_state
 from stateful_rules.app.evaluation.views import issues_of
 from stateful_rules.app.facts.catalog import Catalog, FactType, Goal, TaskType
+from stateful_rules.app.operations.labels import labels
 from stateful_rules.app.saga.contract import Effect, Result
 
 MAX_TURNS = 50_000
@@ -40,8 +41,9 @@ class Order(BaseModel):
 class Rules:
     """Rules engine port over a Python function `facts -> (emits, tasks)`."""
 
-    def __init__(self, function: Callable[[dict], tuple[list, list]], version: int = 1, digest: str = "a") -> None:
-        self.function, self.version, self.digest = function, version, digest
+    def __init__(self, function: Callable[[dict], tuple[list, list]]) -> None:
+        self.function = function
+        self.depends_on = {"task.app.charge": ["task.app.reserve"], "task.app.ship": ["task.app.charge"]}
 
     def evaluate(self, facts: dict[str, Any]) -> Evaluation:
         emits, tasks = self.function(facts)
@@ -50,52 +52,57 @@ class Rules:
 
 def items(facts: dict[str, Any], name: str) -> dict[str, Any]:
     """Items of a fact, empty when absent."""
-    kind, domain = name.split(".")
-    return facts[kind].get(domain, {"value": {"items": {}}})["value"]["items"]
+    kind, aggregate, short = name.split(".")
+    return facts[kind].get(aggregate, {}).get(short, {"value": {"items": {}}})["value"]["items"]
 
 
 def shop(facts: dict[str, Any]) -> tuple[list, list]:
     """Reserve stock per line, charge once all is reserved, ship on request, finish on delivery."""
-    order = facts["input"].get("order", {}).get("value")
+    order = facts["input"].get("order", {}).get("details", {}).get("value")
     if order is None:
         return [], []
     if order["status"] == "cancelled":
-        return [{"name": "goal.cancelled"}], []
+        return [{"name": "goal.app.cancelled"}], []
     amount, lines = order["amount"], order.get("lines") or {"l1": 1}
-    tasks = [{"name": "task.reserve", "item": i, "params": {"qty": q}} for i, q in lines.items()]
-    emits = [{"name": "timer.deadline", "item": "o", "value": {"seconds": 10_000, "start_key": str(amount)}}]
-    if set(lines) <= set(items(facts, "reply.reserve")):
-        tasks.append({"name": "task.charge", "item": "o", "params": {"amount": amount}})
-    paid = "o" in items(facts, "reply.charge")
-    if "ship" in facts["input"] and paid:
-        tasks.append({"name": "task.ship", "item": "o", "params": {"to": facts["input"]["ship"]["value"]["to"]}})
-    if "delivery" in facts["input"] and paid:
-        emits.append({"name": "goal.completed"})
-    elif items(facts, "timer.deadline").get("o", {}).get("fired_at") and not paid:
-        emits.append({"name": "goal.expired"})
+    tasks = [{"name": "task.app.reserve", "item": i, "params": {"qty": q}} for i, q in lines.items()]
+    emits = [{"name": "timer.app.deadline", "item": "o", "value": {"seconds": 10_000, "start_key": str(amount)}}]
+    if set(lines) <= set(items(facts, "reply.app.reserve")):
+        tasks.append({"name": "task.app.charge", "item": "o", "params": {"amount": amount}})
+    paid = "o" in items(facts, "reply.app.charge")
+    if "ship" in facts["input"].get("app", {}) and paid:
+        tasks.append(
+            {"name": "task.app.ship", "item": "o", "params": {"to": facts["input"]["app"]["ship"]["value"]["to"]}}
+        )
+    if "delivery" in facts["input"].get("order", {}) and paid:
+        emits.append({"name": "goal.app.completed"})
+    elif items(facts, "timer.app.deadline").get("o", {}).get("fired_at") and not paid:
+        emits.append({"name": "goal.app.expired"})
     return emits, tasks
 
 
 def shop_catalog(**changes: dict[str, Any]) -> Catalog:
-    """Catalog of the shop; `charge={...}` overrides fields of `task.charge`."""
+    """Catalog of the shop; `charge={...}` overrides fields of `task.app.charge`."""
     base: dict[str, dict[str, Any]] = {
         "reserve": {"key_facts": ()},
-        "charge": {"key_facts": ("input.order.amount",), "depends_on": ("task.reserve",)},
-        "ship": {"effect": "irreversible", "on_change": "approval", "depends_on": ("task.charge",)},
+        "charge": {"key_facts": ("input.order.details.amount",)},
+        "ship": {"effect": "irreversible", "on_change": "approval"},
     }
     common: dict[str, Any] = {"reply_model": Receipt, "poll_every": 60, "late_window": 50}
-    tasks = [TaskType(f"task.{n}", **(common | b | changes.get(n, {}))) for n, b in base.items()]
-    facts = [FactType("input.order", Order), FactType("input.ship"), FactType("input.delivery")]
-    facts += [FactType("timer.deadline"), FactType("derived.note")]
+    tasks = [TaskType(f"task.app.{n}", **(common | b | changes.get(n, {}))) for n, b in base.items()]
+    facts = [FactType("input.order.details", Order), FactType("input.app.ship"), FactType("input.order.delivery")]
+    facts += [FactType("timer.app.deadline"), FactType("derived.app.note")]
     return Catalog(
         facts,
         tasks,
         [
-            Goal("goal.completed", keeps=tuple(f"task.{n}" for n in base)),
-            Goal("goal.cancelled", priority=1),
-            Goal("goal.expired", priority=2),
+            Goal("goal.app.completed", keeps=tuple(f"task.app.{n}" for n in base)),
+            Goal("goal.app.cancelled", priority=1),
+            Goal("goal.app.expired", priority=2),
         ],
     )
+
+
+INPUTS = {"order": "input.order.details", "delivery": "input.order.delivery"}
 
 
 class World:
@@ -124,6 +131,7 @@ class World:
         self.data: Any = "valid"
         self.always: dict[tuple[str, str], str] = {}  # answer once the plan is used up
         self.lied = False  # the party answered something else than what happened
+        self.stops: dict[str, int] = {}  # `<task>:<op>` -> number of the stop, as workers see it
 
     # script
 
@@ -142,7 +150,40 @@ class World:
         return self.input(time, "order", {"status": status, "amount": amount, **extra})
 
     def input(self, time: int, name: str, value: Any, **extra: Any) -> "World":
-        return self.at(time, {"kind": "input", "name": f"input.{name}", "value": value, **extra})
+        return self.at(time, {"kind": "input", "name": INPUTS.get(name, f"input.app.{name}"), "value": value, **extra})
+
+    def pause(self, time: int) -> "World":
+        return self.at(time, {"kind": "pause", "actor": "ops"})
+
+    def resume(self, time: int) -> "World":
+        return self.at(time, {"kind": "resume", "actor": "ops"})
+
+    def stop(self, time: int, domain: str, *ops: str) -> "World":
+        """Stop the calls of one task, as the control workflow would."""
+
+        def act() -> None:
+            for op in ops or ("request", "cancel", "compensate", "status"):
+                self.stops[f"task.app.{domain}:{op}"] = next(self.ids)
+
+        return self.at(time, act)
+
+    def lift(self, time: int, domain: str = "") -> "World":
+        """Drop the stops; the session is told, or finds out at its next look."""
+
+        def act() -> None:
+            for key in [k for k in self.stops if k.startswith(f"task.app.{domain}")]:
+                del self.stops[key]
+
+        return self.at(time, act)
+
+    def release(self, time: int) -> "World":
+        """The control workflow lets this session pass the stops that are still on."""
+
+        def act() -> None:
+            for key, epoch in self.stops.items():
+                self.loop.receive({"id": f"release:{key}:{epoch}", "kind": "release_stop", "stop": key, "epoch": epoch})
+
+        return self.at(time, act)
 
     def operator(self, time: int, kind: str, domain: str = "", gen: int = 1, key: str = "") -> "World":
         def act() -> dict:
@@ -190,13 +231,13 @@ class World:
         return next(
             i
             for i in self.state["instances"].values()
-            if i["type"] == f"task.{domain}" and i["gen"] == gen and item in (None, i["item"])
+            if i["type"] == f"task.app.{domain}" and i["gen"] == gen and item in (None, i["item"])
         )
 
     # external parties
 
     def _perform(self, command: dict) -> dict:
-        domain, op, key = command["type"].split(".")[1], command["op"], command["instance"]
+        domain, op, key = command["type"].split(".")[2], command["op"], command["instance"]
         self.calls.append((self.now, op, key))
         planned = self.plans[(domain, op)].pop(0) if self.plans[(domain, op)] else self.always.get((domain, op), "ok")
         answer, _, detail = planned.partition(": ")
@@ -285,6 +326,11 @@ class World:
     def _call(self, calls: list[dict]) -> None:
         """The party acts now; its answer takes `latency` seconds and may be outdated on arrival."""
         for call in calls:
+            stop = f"{call['type']}:{'status' if call['op'].startswith('status') else call['op']}"
+            stopped = stop in self.stops and self.state["released"].get(stop) != self.stops[stop]
+            if stopped and call["op"].startswith("status"):
+                self.loop.finish(call, {"outcome": "held"}, self.now)  # the activity refuses to ask
+                continue
             if call["instance"] in self.calling:
                 self.violations.append(f"two calls at once for {call['instance']}")
             self.calling.add(call["instance"])
@@ -304,10 +350,44 @@ class World:
         self.passes += 1
         busy = sorted(self.loop.running)
         given = json.loads(json.dumps(self.loop.state or new_state("s")))
-        result = self.processor.process(given, self.loop.take(), self.now, busy=busy, frozen=self.frozen)
+        stops = dict(self.stops)
+        result = self.processor.process(given, self.loop.take(), self.now, busy=busy, frozen=self.frozen, stops=stops)
+        self._check_pass(given, result, stops)
         self.now += self.pass_latency
         self._arrivals()
         self._call(self.loop.absorb(json.loads(json.dumps(result)), self.now))
+
+    def _check_pass(self, before: dict, result: dict, stops: dict) -> None:
+        """What must hold after every single pass."""
+        after = result["state"]
+        sent = [c for c in result["commands"] if c["op"] in ("request", "cancel", "compensate")]
+        for command in sent:
+            stop = f"{command['type']}:{command['op']}"
+            if stop in stops and after["released"].get(stop) != stops[stop]:
+                self.violations.append(f"{stop} sent for {command['instance']} while stopped")
+        if after["paused"] and sent:
+            self.violations.append(f"sent while paused: {sent}")
+        self._check_timers(before, after)
+        waits = bool(after["paused"] or after["blocked"])
+        if waits != bool(after["wait_since"]):
+            self.violations.append(f"timers {'run' if waits else 'stand'} although the session {after['blocked']}")
+        found_labels = labels(after, self.catalog, self.now)
+        if ("status:paused" in found_labels) != bool(after["paused"]):
+            self.violations.append(f"labels disagree with the pause: {found_labels}")
+        if ("status:held" in found_labels) != bool(after["blocked"]):
+            self.violations.append(f"labels disagree with the stops: {found_labels}")
+
+    def _check_timers(self, before: dict, after: dict) -> None:
+        """A timer due while standing still must not fire before the session goes on."""
+        since = before.get("wait_since")
+        if since is None or after["wait_since"] is None:
+            return
+        for name, found in after["timers"].items():
+            for item, timer in found.items():
+                old = before["timers"].get(name, {}).get(item, {})
+                newly = timer["fired_at"] is not None and old.get("fired_at") is None
+                if newly and timer["started_at"] + timer["seconds"] > since:
+                    self.violations.append(f"{name} {item} fired while timers stand still")
 
     def run(self, until: int = 200_000) -> "World":
         """Run until the session completes or nothing more happens before `until`."""
@@ -366,7 +446,7 @@ class World:
 
     def standing(self, domain: str) -> list[str]:
         """Effects that exist outside and were not undone."""
-        return sorted(k for k, e in self.effects.items() if e["type"] == f"task.{domain}" and self._stands(k))
+        return sorted(k for k, e in self.effects.items() if e["type"] == f"task.app.{domain}" and self._stands(k))
 
     def ops(self, domain: str) -> list[str]:
         """Calls made to one party, without status queries."""

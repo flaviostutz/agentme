@@ -15,10 +15,9 @@ class Evaluation(NamedTuple):
 
 
 class RulesEngine(Protocol):
-    """A deployed ruleset."""
+    """A loaded ruleset."""
 
-    version: int
-    digest: str
+    depends_on: dict[str, list[str]]  # task type -> task types that are undone only after it
 
     def evaluate(self, facts: dict[str, Any]) -> Evaluation:
         """Evaluate all rules against the facts."""

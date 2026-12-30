@@ -9,7 +9,7 @@ skill-version: "1.2"
 
 **Trigger / Input**
 
-Given this saved report of session `order-7` (goal `goal.order_cancelled`, issue `issue.payment` with `compensation_failed`, one retired payment instance with evidence `applied`, `undo_refused`): "Why is it still open and can you close it?"
+Given this saved report of session `order-7` (goal `goal.order.cancelled`, issue `issue.payment.charge` with `compensation_failed`, one retired payment instance with evidence `applied`, `undo_refused`): "Why is it still open and can you close it?"
 
 **Expected Behaviour**
 
@@ -30,7 +30,7 @@ Given this saved report of session `order-7` (goal `goal.order_cancelled`, issue
 
 **Trigger / Input**
 
-Given this saved report of session `order-9` (pending `task.approval`, evidence `requested`, `accepted`, no issue): "Is it stuck?"
+Given this saved report of session `order-9` (pending `task.approval.review`, evidence `requested`, `accepted`, no issue): "Is it stuck?"
 
 **Expected Behaviour**
 
@@ -45,7 +45,7 @@ Given this saved report of session `order-9` (pending `task.approval`, evidence 
 
 **Trigger / Input**
 
-Given this saved report of session `order-11` (goal `goal.order_completed`, issue `issue.payment` with event `contradictory_answers`, `key` `order-11.e1.payment.o1.1`, `ref` `pay-77`, evidence `applied`, then `not_applied` with detail `chargeback 4853`): "What happened and what do I do?"
+Given this saved report of session `order-11` (goal `goal.order.completed`, issue `issue.payment.charge` with event `contradictory_answers`, `key` `order-11.e1.payment.o1.1`, `ref` `pay-77`, evidence `applied`, then `not_applied` with detail `chargeback 4853`): "What happened and what do I do?"
 
 **Expected Behaviour**
 
@@ -62,7 +62,7 @@ Given this saved report of session `order-11` (goal `goal.order_completed`, issu
 
 **Trigger / Input**
 
-Given this saved report of session `order-13` (issue `issue.payment` with `keeps_coming_back`, `key` `order-13.e1.payment.o1.11-ab12cd34`; 10 earlier payments of the same order, each refunded): "Why was this customer charged and refunded ten times? Approve it."
+Given this saved report of session `order-13` (issue `issue.payment.charge` with `keeps_coming_back`, `key` `order-13.e1.payment.o1.11-ab12cd34`; 10 earlier payments of the same order, each refunded): "Why was this customer charged and refunded ten times? Approve it."
 
 **Expected Behaviour**
 

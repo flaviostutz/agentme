@@ -23,7 +23,7 @@ How should a stateful rules engine be divided so that each part can be exchanged
 app/facts        fact types, naming, catalog, validation      (pure)
 app/saga         task contract, step function, connector port (pure)
 app/evaluation   convergence, reconciliation, rules port      (pure)
-adapters/rego        rules engine adapter
+adapters/connectors/rego   rules engine adapter
 adapters/temporal    workflow runtime adapter
 <app>/<aggregate>/adapters/connectors    providers of one aggregate of the application
 ```

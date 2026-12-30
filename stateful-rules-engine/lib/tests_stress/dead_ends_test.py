@@ -50,7 +50,7 @@ def test_commit_reported_after_the_payment_is_not_forgotten():
 def test_resolving_a_live_anomaly_does_not_hide_a_later_problem():
     world = World().order(0).webhook(10, "charge", "applied", ref="other").operator(20, "resolve", "charge")
     world.webhook(30, "charge", "applied", final=True).order(100, "cancelled").run(1000)
-    assert "issue.charge" in world.issues
+    assert "issue.app.charge" in world.issues
     return world
 
 
@@ -95,36 +95,36 @@ def test_cancelled_order_can_be_reopened():
 def test_two_goals_at_once_end_in_the_one_with_the_lowest_priority():
     def rules(facts):
         emits, tasks = shop(facts)
-        if facts["input"].get("order", {}).get("value", {}).get("amount") == 13:
-            emits += [{"name": "goal.cancelled"}, {"name": "goal.expired"}]
+        if facts["input"].get("order", {}).get("details", {}).get("value", {}).get("amount") == 13:
+            emits += [{"name": "goal.app.cancelled"}, {"name": "goal.app.expired"}]
         return emits, tasks
 
     world = World(Rules(rules)).order(0, amount=13).run(1000)
-    assert (world.state["sealed"], world.state["goal"]) == (True, "goal.cancelled")
-    assert world.state["outputs"]["goal.cancelled"]["value"]["overrode"] == ["goal.expired"]
+    assert (world.state["sealed"], world.state["goal"]) == (True, "goal.app.cancelled")
+    assert world.state["outputs"]["goal.app.cancelled"]["value"]["overrode"] == ["goal.app.expired"]
     return world
 
 
 @scenario
 def test_malformed_rule_output_is_an_issue_not_a_crash():
     bad = [
-        {"name": "timer.deadline"},
-        {"name": "timer.deadline", "value": {"seconds": "x", "start_key": 1}},
-        {"name": "derived.note", "item": {"a": 1}, "value": 1},
+        {"name": "timer.app.deadline"},
+        {"name": "timer.app.deadline", "value": {"seconds": "x", "start_key": 1}},
+        {"name": "derived.app.note", "item": {"a": 1}, "value": 1},
     ]
     for emit in bad:
         world = World(Rules(lambda facts, emit=emit: ([emit], []))).order(0).run(100)
-        assert "evaluation_failed" in world.issues["issue.engine"]
-    world = World(Rules(lambda facts: ([], [{"name": "task.charge"}]))).order(0).run(100)
-    assert "evaluation_failed" in world.issues["issue.engine"]
+        assert "evaluation_failed" in world.issues["issue.engine.rules"]
+    world = World(Rules(lambda facts: ([], [{"name": "task.app.charge"}]))).order(0).run(100)
+    assert "evaluation_failed" in world.issues["issue.engine.rules"]
     return world
 
 
 @scenario
 def test_two_rules_disagreeing_on_a_timer_fail_the_evaluation():
-    timers = [{"name": "timer.deadline", "value": {"seconds": s, "start_key": "o"}} for s in (10, 20)]
+    timers = [{"name": "timer.app.deadline", "value": {"seconds": s, "start_key": "o"}} for s in (10, 20)]
     world = World(Rules(lambda facts: (timers, []))).order(0).run(100)
-    assert "evaluation_failed" in world.issues["issue.engine"]
+    assert "evaluation_failed" in world.issues["issue.engine.rules"]
     return world
 
 
@@ -139,20 +139,17 @@ def test_poison_input_becomes_an_issue():
             return value[99]
 
     base = shop_catalog()
-    facts = [f for f in base.facts.values() if f.name != "input.ship"]
-    catalog = Catalog([*facts, FactType("input.ship", Picky)], list(base.tasks.values()), list(base.goals.values()))
+    facts = [f for f in base.facts.values() if f.name != "input.app.ship"]
+    catalog = Catalog([*facts, FactType("input.app.ship", Picky)], list(base.tasks.values()), list(base.goals.values()))
     world = World(catalog=catalog).order(0).input(10, "ship", {"to": "a"}).at(20, {"kind": "outcome"}).run(1000)
-    assert len(world.issues["issue.ingest"]) == 2
+    assert len(world.issues["issue.engine.ingest"]) == 2
     assert len(world.standing("charge")) == 1
     return world
 
 
 @scenario
-def test_circular_or_unknown_dependencies_are_refused_at_startup():
+def test_wrong_task_settings_are_refused_at_startup():
     for change in (
-        {"reserve": {"depends_on": ("task.charge",)}},
-        {"reserve": {"depends_on": ("task.reserve",)}},
-        {"reserve": {"depends_on": ("task.nothing",)}},
         {"charge": {"poll_every": 0}},
         {"charge": {"on_change": "typo"}},
     ):
@@ -175,13 +172,13 @@ def shop_with(change):
 def test_rule_that_wants_a_payment_while_there_is_none_does_not_charge_forever():
     # paid -> not wanted -> refunded -> not paid -> wanted ...: lint refuses this rule, an engine must survive it
     def change(facts, emits, tasks):
-        paid = items(facts, "reply.charge")
-        return emits, [t for t in tasks if t["name"] != "task.charge" or not paid]
+        paid = items(facts, "reply.app.charge")
+        return emits, [t for t in tasks if t["name"] != "task.app.charge" or not paid]
 
     world = World(shop_with(change)).order(0).run(9000)
     assert len(world.effects) - 1 == 10  # one is the reservation
     held = world.instance("charge", 11)["id"]
-    assert world.issues["issue.charge"][f"task.charge:{held}"]["events"] == [{"kind": "keeps_coming_back"}]
+    assert world.issues["issue.app.charge"][f"task.app.charge:{held}"]["events"] == [{"kind": "keeps_coming_back"}]
     assert world.stuck
     assert world.standing("charge") == []
     world.at(9000, {"kind": "check"}).run(9500)
@@ -202,14 +199,14 @@ def test_many_corrections_in_one_day_are_not_a_loop():
 @scenario
 def test_two_tasks_that_wait_for_each_other_are_reported():
     def deadlock(facts):
-        tasks = [{"name": "task.charge", "item": "o"}] if items(facts, "reply.reserve") else []
-        return [], tasks + ([{"name": "task.reserve", "item": "a"}] if items(facts, "reply.charge") else [])
+        tasks = [{"name": "task.app.charge", "item": "o"}] if items(facts, "reply.app.reserve") else []
+        return [], tasks + ([{"name": "task.app.reserve", "item": "a"}] if items(facts, "reply.app.charge") else [])
 
     world = World(rules(deadlock)).order(0).run(DAY)
     assert world.stuck == ["dead end: no pending work, no running timer and no goal"]
     assert world.calls == []
     # better rules pick the session up where it is
-    world.at(DAY, deploy(world, rules(shop, 2)), {"kind": "check"})
+    world.at(DAY, deploy(world, rules(shop)), {"kind": "check"})
     world.input(DAY + 5000, "delivery", {}).run(2 * DAY)
     return ended(world, "completed", charges=1, reserves=1)
 
@@ -217,17 +214,22 @@ def test_two_tasks_that_wait_for_each_other_are_reported():
 @scenario
 def test_rules_that_contradict_themselves_every_pass_are_reported_and_send_nothing():
     def flip(facts):
-        return ([] if facts["derived"].get("note") else [{"name": "derived.note", "value": 1}]), []
+        return ([] if facts["derived"].get("app", {}).get("note") else [{"name": "derived.app.note", "value": 1}]), []
 
     def flip_task(facts):
-        return [], [] if items(facts, "task.charge") else [{"name": "task.charge", "item": "o"}]
+        return [], [] if items(facts, "task.app.charge") else [{"name": "task.app.charge", "item": "o"}]
 
     def forever_new(facts):
-        return [{"name": "derived.note", "value": facts["derived"].get("note", {"value": 0})["value"] + 1}], []
+        return [
+            {
+                "name": "derived.app.note",
+                "value": facts["derived"].get("app", {}).get("note", {"value": 0})["value"] + 1,
+            }
+        ], []
 
     for function in (flip, flip_task, forever_new):
         world = World(rules(function)).order(0).run(DAY)
-        (event,) = world.issues["issue.engine"]["evaluation_failed"]["events"]
+        (event,) = world.issues["issue.engine.rules"]["evaluation_failed"]["events"]
         assert "converge" in event["detail"]
         assert world.calls == []
     return world
@@ -258,7 +260,7 @@ def test_person_who_never_answers_is_overdue_and_the_case_can_still_be_closed():
 
 @scenario
 def test_goal_reached_without_any_input_or_task():
-    world = World(rules(lambda facts: ([{"name": "goal.cancelled"}], []))).order(0).run()
+    world = World(rules(lambda facts: ([{"name": "goal.app.cancelled"}], []))).order(0).run()
     return ended(world, "cancelled")
 
 
@@ -266,7 +268,9 @@ def test_goal_reached_without_any_input_or_task():
 def test_goal_that_disappears_again_does_not_reopen_the_session():
     def once(facts):
         emits, tasks = shop(facts)
-        return emits if items(facts, "task.charge") or "delivery" not in facts["input"] else [], tasks
+        return emits if items(facts, "task.app.charge") or "delivery" not in facts["input"].get(
+            "order", {}
+        ) else [], tasks
 
     return delivered(World(rules(once)).order(0))
 

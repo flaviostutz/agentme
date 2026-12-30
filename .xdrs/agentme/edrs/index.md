@@ -57,6 +57,7 @@ Language and framework-specific tooling and project structure.
 - [get-web-search-contents](application/skills/get-web-search-contents/SKILL.md) - **Get web search contents** — Searches DuckDuckGo or Google in a visible browser through `open-browser-playwright` and returns ranked results plus the engine's AI summary as leads, with a per-run search cap, engine fallback and no CAPTCHA bypass. *(skill)*
 - [agentme-edr-128](application/128-browser-automation-foundation.md) - **Browser automation foundation** - Single foundation skill opens every browser; `get-<system>-contents` skills pass their own CDP port and attach to it *(includes skill: [open-browser-playwright](application/skills/open-browser-playwright/SKILL.md))*
 - [agentme-edr-129](application/129-external-request-fair-use.md) - **External request fair use** - Cap skill-driven calls to external servers at 2 requests per second per host, stricter limits win, relax only when the user asks, enforced by a per-skill throttle
+- [agentme-edr-130](application/130-aggregates-and-contexts.md) - **Aggregates and contexts** - Organize code by aggregate root with its own app and adapters, a structured shared folder, and contexts for large modules
 - [skill-commons](application/skills/skill-commons/SKILL.md) - **Skill commons** — Library skill with the stdlib-only throttle and rate-limit scripts of agentme-edr-129 and the findings, actions, action hints and published files standard of agentme-edr-021 (types, validator, builder, redaction), imported by other skills through `deps-scripts` and its `index.ts`. *(skill)*
 
 ### Language and framework tooling
@@ -66,7 +67,7 @@ Language and framework-specific tooling and project structure.
 - [agentme-edr-103](application/103-python-project-tooling.md) - **Python project tooling and structure** - Scaffold Python packages and CLIs with the standard layout *(includes skill: [create-python-project](application/skills/create-python-project/SKILL.md))*
 - [agentme-edr-104](application/104-cli-tool-standards.md) - **CLI tool standards** - Define command UX and behavior for CLI tools
 - [agentme-edr-105](application/105-monetary-calculation-precision.md) - **Monetary calculation precision** - Exact decimal arithmetic for money, tiers where float is acceptable, and how float use is recorded
-- [agentme-edr-126](application/126-pragmatic-hexagonal-architecture.md) - **Pragmatic hexagonal architecture** - Organize application layers as External/Adapters/Application with practical coupling rules
+- [agentme-edr-126](application/126-pragmatic-hexagonal-architecture.md) - **Pragmatic hexagonal architecture** - Organize application layers as External/Adapters/Application with practical coupling rules and four structure levels
 - [select-relevant-xdrs](application/skills/select-relevant-xdrs/SKILL.md) - **Select relevant XDRs**
 
 ### AI development

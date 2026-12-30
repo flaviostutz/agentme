@@ -20,7 +20,7 @@ In the order-payment example ask: "What happens if a 40 EUR order is paid and th
 **Assertions**
 
 - [ ] Runs `stateful-rules simulate`.
-- [ ] Reports a `compensate` command and goal `goal.order_cancelled`.
+- [ ] Reports a `compensate` command and goal `goal.order.cancelled`.
 - [ ] Reports no open lifecycle item at the end.
 
 ### Scenario 2: Missing amount

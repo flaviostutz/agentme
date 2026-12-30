@@ -205,7 +205,7 @@ Choose a name that summarises what the workflow consumes, processes, and produce
 |---|---|---|
 | Python class | `<DescriptiveName>Workflow` | `FileMapJudgeReduceWorkflow` |
 | Python variable / instance | `<descriptive_name>_workflow` | `file_map_judge_reduce_workflow` |
-| Directory under `app/workflows/` | `<descriptive_name>_workflow` | `financial_report_analysis_workflow/` |
+| Directory under a `workflows/` folder | `<descriptive_name>_workflow` | `financial_report_analysis_workflow/` |
 
 **Good names** communicate purpose at a glance:
 

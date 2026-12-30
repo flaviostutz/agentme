@@ -4,8 +4,8 @@ description: >
   Scaffolds a stateful rules engine hello world (facts, Rego rules, connectors, Temporal test run) with the stateful-rules-engine library. Use when starting a new rules application.
 metadata:
   author: agentme
-  version: "2.0.0"
-  updated: 2026-12-29
+  version: "2.5.0"
+  updated: 2026-12-30
 ---
 
 ## Overview
@@ -79,7 +79,7 @@ Run `make lint`, `make test` and `make run`. The run is correct when it prints t
 ### Phase 5: hand over
 
 Tell the user, in under 180 words: how to run it, that the library is 0.x and not proven in production, that the
-connectors are in-memory stand-ins, that facts, rules and connectors of one aggregate share a folder, with mirrored tests, that the business
+connectors are in-memory stand-ins, that facts (`facts.py`), tasks (`tasks.py`), rules and connectors of one aggregate share a folder, with mirrored tests, that the business
 texts in the rules are examples to replace, and that the next steps are the skills
 [model-facts-catalog](../model-facts-catalog/SKILL.md) and [check-rules-graph](../check-rules-graph/SKILL.md).
 A production application also follows
@@ -99,15 +99,15 @@ with tests that try to break it, run successfully before each release. The start
 
 ## Anti-Patterns
 
-- **Mistake:** Keeping the example's reasons and risks when adapting a rule.
+- **Mistake:** Keeping the example's relevance, risks and points of attention when adapting a rule.
   **Why it happens:** Lint accepts them.
   **Instead:** Rewrite each from the user's business, asking when unknown.
 - **Mistake:** Writing the engine, saga or lint code into the project.
   **Why it happens:** Only the policies were read.
   **Instead:** Install the library; write only catalog, rules and connectors.
-- **Mistake:** Editing a rule without bumping the manifest.
-  **Why it happens:** The version looks like bookkeeping.
-  **Instead:** Run `make lint-rules-write` so the version and hash change together.
+- **Mistake:** Editing a rule without building.
+  **Why it happens:** `manifest.json` looks like bookkeeping.
+  **Instead:** Run `make build`, and commit the result.
 - **Mistake:** Calling `result()` on a session that waits for a timer in the test server.
   **Why it happens:** Time skipping looks automatic.
-  **Instead:** Advance with `env.sleep(...)` first, as `adapters/cli/main.py` does.
+  **Instead:** Advance with `env.sleep(...)` first, as `shared/adapters/cli/main.py` does.

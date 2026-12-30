@@ -40,9 +40,7 @@ def _attributes(model: type[BaseModel] | None, prefix: str = "") -> dict[str, An
     found: dict[str, Any] = {}
     for name, info in model.model_fields.items():
         node = properties.get(info.alias or name, {})
-        extra: Any = info.json_schema_extra or {}
-        meaning = {"type": _type_of(node), "use": info.description or ""}
-        found[f"{prefix}{name}"] = {**meaning, **{k: extra.get(k, "") for k in ("business", "customer")}}
+        found[f"{prefix}{name}"] = {"type": _type_of(node), "description": info.description or ""}
         if isinstance(info.annotation, type) and issubclass(info.annotation, BaseModel):
             found.update(_attributes(info.annotation, f"{prefix}{name}."))
     return found
@@ -62,8 +60,9 @@ def _facts(rules: list[Rule], catalog: Catalog, edges: list[tuple[str, str, str]
     types = facts_schema(catalog)["properties"]["facts"]["properties"]
     found = {}
     for kind, group in types.items():
-        for domain, node in group["properties"].items():
-            name = f"{kind}.{domain}"
+        nodes = ((a, n, node) for a, g in group["properties"].items() for n, node in g["properties"].items())
+        for aggregate, short, node in nodes:
+            name = f"{kind}.{aggregate}.{short}"
             found[name] = {
                 "aggregate": node["x-aggregate"],
                 "description": node["description"],

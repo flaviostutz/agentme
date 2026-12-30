@@ -1,17 +1,14 @@
 """Catalog of facts, task types and goals."""
 
+import hashlib
+import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
 from stateful_rules.app.facts.naming import InvalidFactError, check_no_float, split_name
-
-# upgrades one stored value; None drops an input that no longer exists
-Migration = Callable[[dict[str, Any]], dict[str, Any] | None]
-# schema version -> name of a stored fact (`input.*` or `reply.*`) -> how to reach the next version
-Migrations = Mapping[int, Mapping[str, Migration]]
 
 
 @dataclass(frozen=True)
@@ -45,8 +42,18 @@ class TaskType:
     max_reply_bytes: a larger reply is reported and not stored; pass large bodies by reference.
     max_repeats: how often a day rules may ask again for the same item without any new input. More is taken
         for a loop, such as a rule that wants a payment only while there is none, and needs an approval.
-    sample_reply: a typical good reply, used by `preview --follow` to look past this task.
     llm / human: used by the lint gate for LLM results.
+    allows_upstream_undo_first: who goes first when effects are undone. "Upstream" are the tasks this one was
+        built on, directly or not, as derived from the rules. False, the default: they are undone only after this
+        task is settled. True: they may be undone while this effect still exists. Set it on the task whose effect may
+        be left behind, and only if the business accepts that, since a failing undo leaves it there.
+
+        Example, charge the card then grant loyalty points, and the points system refuses to remove them:
+        False: the refund waits until an operator resolves the points.
+        True: the customer is refunded now; the points stay open as an issue.
+
+        It only orders undos: it never starts, skips or cancels one. Waiting is by task type across the session,
+        not by item. It has no effect on `read_only` or `irreversible` tasks, which never make others wait.
     params_model: the `params` that rules give this task, checked by lint.
     description / aggregate: as in `FactType`; the aggregate also owns the connector of the task.
     published: which of its `task`, `reply`, `lifecycle` and `issue` facts other aggregates may read.
@@ -72,16 +79,15 @@ class TaskType:
     max_sends: int = 10
     max_reply_bytes: int = 100_000
     max_repeats: int = 10
-    sample_reply: dict[str, Any] | None = None
-    depends_on: tuple[str, ...] = ()
     llm: bool = False
     human: bool = False
+    allows_upstream_undo_first: bool = False
     gates: tuple[str, ...] = ()
     step: Callable[..., Any] | None = None
 
     def __post_init__(self) -> None:
         if split_name(self.name)[0] != "task":
-            msg = f"task type must be named task.<domain>: {self.name}"
+            msg = f"task type must be named task.<aggregate>.<name>: {self.name}"
             raise InvalidFactError(msg)
         if self.effect not in ("read_only", "mutating", "irreversible"):
             msg = f"unknown effect {self.effect!r} of {self.name}"
@@ -98,8 +104,6 @@ class TaskType:
         if min(self.max_sends, self.max_reply_bytes, self.max_repeats) < 1:
             msg = f"max_sends, max_reply_bytes and max_repeats must be at least 1: {self.name}"
             raise InvalidFactError(msg)
-        if self.sample_reply is not None:
-            validate_value(self.reply_model, self.sample_reply)
 
 
 @dataclass(frozen=True)
@@ -126,7 +130,7 @@ GOAL_FIELDS = ("priority", "overrode")  # written by the engine into every goal 
 class Aggregate:
     """What one aggregate owns. `glossary` defines every word used in its names and attributes.
 
-    migrations: its part of each step of the application's schema version.
+    tags: search tags read from its facts, such as `{"customer_id": "input.order.details.customer_id"}`.
     """
 
     name: str
@@ -134,36 +138,24 @@ class Aggregate:
     tasks: tuple[TaskType, ...] = ()
     goals: tuple[Goal, ...] = ()
     glossary: Mapping[str, str] = field(default_factory=dict)
-    migrations: Migrations = field(default_factory=dict)
+    tags: Mapping[str, str] = field(default_factory=dict)
 
 
-def attribute(use: str, business: str, customer: str, **options: Any) -> Any:
-    """A model attribute with its meaning: how it is used, and what it means to business and customer."""
-    return Field(description=use, json_schema_extra={"business": business, "customer": customer}, **options)
+def attribute(description: str, **options: Any) -> Any:
+    """A model attribute. Its description says why it matters to the business and to the customer."""
+    return Field(description=description, **options)
 
 
 class Catalog:
-    """Every fact, task type and goal a ruleset may use.
+    """Every fact, task type and goal a ruleset may use."""
 
-    schema_version: version of all data a session stores; raise it when an input or reply model changes.
-    migrations: `migrations[n]` upgrades that data from schema n to n+1, and may be empty.
-    """
-
-    def __init__(
-        self,
-        facts: list[FactType],
-        tasks: list[TaskType],
-        goals: list[Goal],
-        *,
-        schema_version: int = 1,
-        migrations: Migrations | None = None,
-    ) -> None:
-        self.schema_version = schema_version
-        self.migrations: Migrations = migrations or {}
+    def __init__(self, facts: list[FactType], tasks: list[TaskType], goals: list[Goal]) -> None:
         self.facts = {f.name: f for f in facts}
         self.tasks = {t.name: t for t in tasks}
         self.goals = {g.name: g for g in goals}
         self.glossary: dict[str, Mapping[str, str]] = {}
+        self.tags: dict[str, str] = {}
+        self.tag_owners: list[tuple[str, str, str]] = []  # aggregate, key, path
         for name in self.facts:
             split_name(name)
         for goal in goals:
@@ -171,38 +163,28 @@ class Catalog:
             if unknown or split_name(goal.name)[0] != "goal":
                 msg = f"invalid goal {goal.name}: unknown task types {sorted(unknown)}"
                 raise InvalidFactError(msg)
-        self._check_dependencies()
 
     @classmethod
-    def from_aggregates(cls, *aggregates: Aggregate, schema_version: int = 1) -> "Catalog":
+    def from_aggregates(cls, *aggregates: Aggregate) -> "Catalog":
         """The catalog of an application, each entry owned by the aggregate that lists it."""
-        migrations: dict[int, dict[str, Migration]] = {}
-        for aggregate in aggregates:
-            for version, steps in aggregate.migrations.items():
-                migrations.setdefault(version, {}).update(steps)
         catalog = cls(
             [replace(fact, aggregate=a.name) for a in aggregates for fact in a.facts],
             [replace(task, aggregate=a.name) for a in aggregates for task in a.tasks],
             [replace(goal, aggregate=a.name) for a in aggregates for goal in a.goals],
-            schema_version=schema_version,
-            migrations=migrations,
         )
         catalog.glossary = {a.name: a.glossary for a in aggregates}
+        catalog.tags = {key: path for a in aggregates for key, path in a.tags.items()}
+        catalog.tag_owners = [(a.name, key, path) for a in aggregates for key, path in a.tags.items()]
         return catalog
 
-    def _check_dependencies(self) -> None:
-        """Tasks unwind in dependency order, so a cycle would wait for itself forever."""
-        left = {name: set(task.depends_on) for name, task in self.tasks.items()}
-        unknown = set().union(*left.values()) - set(left)
-        if unknown:
-            msg = f"depends_on names unknown task types {sorted(unknown)}"
-            raise InvalidFactError(msg)
-        while free := [name for name, needs in left.items() if not needs & set(left)]:
-            for name in free:
-                del left[name]
-        if left:
-            msg = f"depends_on is circular between {sorted(left)}"
-            raise InvalidFactError(msg)
+    def digest(self) -> str:
+        """Changes with anything declared here; the build records it and the engine compares it at startup.
+
+        Functions count by name only: a changed body of a step is not seen.
+        """
+        declared = [self.facts, self.tasks, self.goals, self.glossary, self.tag_owners]
+        text = json.dumps(_plain(declared), sort_keys=True)
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def validate_input(self, name: str, value: Any) -> None:
         """Raise InvalidFactError when an input is undeclared or breaks its schema."""
@@ -211,6 +193,21 @@ class Catalog:
             msg = f"undeclared input fact: {name}"
             raise InvalidFactError(msg)
         validate_value(fact.model, value)
+
+
+def _plain(value: Any) -> Any:
+    """A declaration as data that reads the same in every process."""
+    if isinstance(value, type):
+        return value.model_json_schema() if issubclass(value, BaseModel) else value.__qualname__
+    if is_dataclass(value):
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+    if isinstance(value, Mapping):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(item) for item in value]
+    if callable(value):
+        return getattr(value, "__qualname__", type(value).__qualname__)
+    return value
 
 
 def validate_value(model: type[BaseModel] | None, value: Any) -> None:

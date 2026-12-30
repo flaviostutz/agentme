@@ -20,7 +20,7 @@ sys.path[:0] = [
 from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
 from temporalio.testing import WorkflowEnvironment
 
-from stateful_rules.adapters.rego.engine import RegoEngine, write_manifest
+from stateful_rules.adapters.connectors.rego.engine import RegoEngine, write_manifest
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import Sessions, worker
 from stateful_rules.app.evaluation.processor import Processor, new_state
@@ -46,31 +46,31 @@ CASES = (
 def ruleset(folder: Path, count: int, per_package: int) -> RegoEngine:
     """`count` rules that each read the items and conclude something, plus one task per item."""
     rules = [
-        f'emit contains {{"name": "derived.d{n}", "rule": "d{n}", "value": total}} if {{\n'
-        f"\ttotal := sum([row.qty | row := input.facts.input.rows.value.items[_]; row.qty > {n % 10}])\n}}\n"
+        f'emit contains {{"name": "derived.app.d{n}", "rule": "d{n}", "value": total}} if {{\n'
+        f"\ttotal := sum([row.qty | row := input.facts.input.app.rows.value.items[_]; row.qty > {n % 10}])\n}}\n"
         for n in range(count - 1)
     ]
     rules.append(
-        'task contains {"name": "task.work", "item": id, "params": {"qty": row.qty}, "rule": "work"} if {\n'
-        "\trow := input.facts.input.rows.value.items[id]\n}\n"
+        'task contains {"name": "task.app.work", "item": id, "params": {"qty": row.qty}, "rule": "work"} if {\n'
+        "\trow := input.facts.input.app.rows.value.items[id]\n}\n"
     )
     for start in range(0, count, per_package):
         head = f"package rules.load{start}\n\nimport rego.v1\n"
         (folder / f"load{start}.rego").write_text("\n".join([head, *rules[start : start + per_package]]))
-    write_manifest(folder, 1)
-    return RegoEngine(folder)
+    write_manifest(folder)
+    return RegoEngine(folder, verify=False)  # measured without a build
 
 
 def evaluation() -> None:
     """Time of one pass that creates all tasks and of one later pass, by rules and items."""
     print("| Rules | Per package | Items | First pass ms | Later pass ms | State KB |\n|---|---|---|---|---|---|")
     for rules, per, items in CASES:
-        facts = [FactType("input.rows"), *(FactType(f"derived.d{n}") for n in range(rules))]
-        catalog = Catalog(facts, [TaskType("task.work")], [Goal("goal.none")])
+        facts = [FactType("input.app.rows"), *(FactType(f"derived.app.d{n}") for n in range(rules))]
+        catalog = Catalog(facts, [TaskType("task.app.work")], [Goal("goal.app.none")])
         with tempfile.TemporaryDirectory() as folder:
             processor = Processor(catalog, ruleset(Path(folder), rules, per))
         value = {"items": {f"i{n}": {"qty": n % 10} for n in range(items)}}
-        event = {"id": "e", "kind": "input", "name": "input.rows", "value": value}
+        event = {"id": "e", "kind": "input", "name": "input.app.rows", "value": value}
         start = time.perf_counter()
         state = processor.process(new_state("s"), [event], 0)["state"]
         first = time.perf_counter() - start
@@ -102,10 +102,10 @@ async def server() -> None:
     desk = Instant()
     activities = Activities(Processor(CATALOG, ENGINE), dict.fromkeys(CATALOG.tasks, desk), "s" * 32)
     local = WorkflowEnvironment.start_local(dev_server_log_level="never")
-    async with await local as env, worker(env.client, activities):
-        sessions = Sessions(env.client)
+    async with await local as env, worker(env.client, activities, search_attributes=False):
+        sessions = Sessions(env.client, search_attributes=False)
         start = time.perf_counter()
-        await asyncio.gather(*(sessions.send_input(f"s{n}", "input.order", order()) for n in range(SESSIONS)))
+        await asyncio.gather(*(sessions.send_input(f"s{n}", "input.order.details", order()) for n in range(SESSIONS)))
         while len(desk.paid) < SESSIONS:
             await asyncio.sleep(0.05)
         times = sorted(paid - start for paid in desk.paid.values())
@@ -116,7 +116,7 @@ async def server() -> None:
 
         async def start_one(number: int) -> None:
             async with slots:
-                await sessions.send_input(f"o{number}", "input.order", order())
+                await sessions.send_input(f"o{number}", "input.order.details", order())
 
         await asyncio.gather(*(start_one(n) for n in range(OPEN - SESSIONS)))
         while len(await sessions.running()) < OPEN:

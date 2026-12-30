@@ -1,6 +1,6 @@
 ---
 name: agentme-ref-stateful-rules-engine-adr-policy-202-catalog
-description: Mandatory fact catalog, schemas, task type contracts, versioning and migration for a stateful rules engine. Use when adding a fact or task type, or changing a schema.
+description: Mandatory fact catalog, schemas, task type contracts, contracts for a stateful rules engine. Use when adding a fact or task type, or changing a schema.
 apply-to: Stateful rules engine fact models
 valid-from: 2026-12-29
 ---
@@ -24,8 +24,8 @@ How are facts declared, validated and changed?
 Every fact a rule reads or writes MUST be declared with its name and schema. Lint MUST fail on an undeclared fact.
 
 `FactType(description, aggregate, keyed)`, `TaskType(description, aggregate, params_model)` and
-`Goal(description, aggregate, keeps, priority, model)`, listed per aggregate in `Aggregate(...)` and assembled in `<app>/models.py` with
-`Catalog.from_aggregates`, carry what [agentme-ref-stateful-rules-engine-adr-policy-203](203-aggregates.md)
+`Goal(description, aggregate, keeps, priority, model)`, listed per aggregate (facts and goals in `facts.py`, task types in `tasks.py`) and assembled in
+`<app>/models.py` with `Catalog.from_aggregates`, carry what [agentme-ref-stateful-rules-engine-adr-policy-203](203-aggregates.md)
 requires. `keyed` marks an output fact with one value per item.
 
 #### 02-inputs-and-replies-must-be-validated
@@ -47,29 +47,17 @@ Each task type MUST declare:
 - compensation approval: `auto` or `approval`; for `irreversible`, how a changed request is handled
 - whether the reply comes from an LLM or a person, and which facts gate an LLM reply
 - poll interval, provider visibility delay and late event window
-- task types whose reply it needs (`depends_on`); it is unwound before them
+- whether its prerequisites may be undone before it (`allows_upstream_undo_first`, default `False`; read the examples in
+  [agentme-ref-stateful-rules-engine-adr-policy-101](../application/101-task-saga.md) rule `06` before setting it)
 
-#### 05-stored-data-must-be-migrated
+Which task types a task depends on MUST NOT be declared: lint derives them from the replies its rules stand on and
+records them in `manifest.json`.
 
-All data a session stores has one schema version, declared as `schema_version` in the models and kept in the session,
-visible as `session.schema`. A change to the model of an `input`, `reply` or `goal` MUST raise it and ship a migration step,
-listed by the owning aggregate. A step that changes no data MUST still be listed, as empty.
+#### 05-contracts-must-not-change-under-open-sessions
 
-A worker MUST migrate a session before applying the next event, and MUST apply all steps or none. It then validates
-every stored value against its model. A session MUST NOT hold data of two schema versions: when a step is missing or
-fails, or the session has a newer schema than the worker, the worker MUST apply nothing, send nothing, raise an
-`issue` and keep the events in the session, to apply them in order once a release can migrate it. Deadlines and
-cleanup wait too. Workers are therefore deployed before the producers of new data.
-
-Key values of live instances MUST be re-read after migration, so a change of representation does not redo work; an
-instance whose key values were already out of date MUST still retire. Task parameters are part of an instance's
-identity: changing how rules express them retires the instance. Lint compares model shapes with the manifest; it
-cannot see a change of meaning or of a custom validator, which MUST be versioned by the author.
-
-#### 06-live-task-types-must-not-be-removed
-
-A task type or connector with unsettled instances MUST NOT be removed or changed incompatibly. Removing or renaming
-a rule or task type MUST be confirmed with `lint --write --confirm <name>`, after checking the open sessions.
+A session keeps the catalog it started with, per
+[agentme-ref-stateful-rules-engine-adr-policy-102](../application/102-evaluation.md) rule `07`. There is no schema
+version and no migration: a changed model, task type or goal MUST apply only to sessions started on the new release.
 
 ## References
 

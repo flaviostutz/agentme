@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from stateful_rules.app.facts.catalog import Catalog, TaskType
-from stateful_rules.app.facts.naming import split_name
+from stateful_rules.app.facts.naming import fact_of, split_name
 from stateful_rules.app.graph.conflicts import check_conflicts
 from stateful_rules.app.graph.model import Access, Rule, expand
 from stateful_rules.app.graph.schema import Schema
@@ -96,10 +96,8 @@ def _tasks(catalog: Catalog, root: Schema) -> list[str]:
     for name, task in catalog.tasks.items():
         for path in task.key_facts:
             parts: list[str | None] = [None if p == "{item}" else p for p in path.split(".")]
-            if problem := check_access(Access((*parts[:2], "value", *parts[2:])), root):
+            if problem := check_access(Access((*parts[:3], "value", *parts[3:])), root):
                 errors.append(f"{name}: key fact {path}: {problem}")
-        if task.reply_model is not None and task.sample_reply is None:
-            errors.append(f"{name}: needs a sample_reply, used to preview rule changes")
     return errors
 
 
@@ -136,6 +134,8 @@ def _connectors(rules: list[Rule], catalog: Catalog, rules_dir: Path, connectors
         ]
     for path in sorted(rules_dir.glob("*/adapters/connectors/*")):
         aggregate, stem = path.relative_to(rules_dir).parts[0], path.stem
+        if aggregate == "shared":  # technical connectors used by several aggregates, never a task's
+            continue
         code = path.suffix == ".py" or (path.is_dir() and (path / "__init__.py").exists())
         if (
             code
@@ -159,7 +159,7 @@ def _unused_helpers(rules: list[Rule]) -> list[str]:
                 queue += [h for h in rules if h.kind == "helper" and h.package == rule.package and h.name == name]
     return sorted(
         {
-            f"{r.package}: {r.name!r} produces nothing and no rule uses it"
+            f"{r.at or r.package}: {r.name!r} produces nothing and no rule uses it"
             for r in rules
             if r.kind == "helper" and r.name not in called.get(r.package, set())
         }
@@ -176,7 +176,7 @@ def _orphans(rules: list[Rule], catalog: Catalog) -> list[str]:
             readers.setdefault(read.fact, set()).add(rule.file.split("/")[0])
     for task in catalog.tasks.values():
         for path in task.key_facts:
-            readers.setdefault(".".join(path.split(".")[:2]), set()).add(task.aggregate)
+            readers.setdefault(fact_of(path), set()).add(task.aggregate)
 
     errors = _orphan_facts(catalog, written, readers)
     errors += [f"{name}: orphan task, no rule asks for it" for name in catalog.tasks if name not in written]
@@ -209,6 +209,6 @@ def check_consistency(
     for rule in rules:
         if rule.kind != "helper" and rule.writes:
             found = _output_shape(rule, catalog) + _output_values(rule, catalog, root)
-            errors += [f"{rule.package}:{rule.rule_id}: {problem}" for problem in found]
+            errors += [f"{rule.where}: {problem}" for problem in found]
     errors += check_conflicts(rules) + _connectors(rules, catalog, rules_dir, connectors)
     return errors + (_unused_helpers(rules) + _orphans(rules, catalog) if rules else [])

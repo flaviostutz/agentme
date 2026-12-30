@@ -15,7 +15,7 @@ How should facts be typed, named and structured?
 
 ## Decision Outcome
 
-**Type every fact by who writes it and name it `type.domain_name`.**
+**Type every fact by who writes it and name it `type.aggregate.name`.**
 
 A task is a request to something outside the engine. A reply is what came back for that task. An input arrived without being requested.
 
@@ -28,14 +28,22 @@ A task is a request to something outside the engine. A reply is what came back f
 | `task` | engine, from rules | reconciled | external work needed now: `pending` or `done` |
 | `lifecycle` | engine | kept | retired tasks still being cancelled or compensated |
 | `issue` | engine | kept while the cause exists | failures and anomalies |
-| `derived` | rules | rebuilt | conclusions |
+| `derived` | rules | rebuilt until the session is sealed | conclusions |
 | `goal` | rules | rebuilt until the session is sealed | the one terminal outcome, with its `priority` and aspects |
-| `alarm` | rules | rebuilt | non-blocking warnings |
-| `timer` | rules | rebuilt, start time kept | deadlines |
+| `alarm` | rules | rebuilt until the session is sealed | non-blocking warnings |
+| `timer` | rules | rebuilt until the session is sealed, start time kept | deadlines |
 
 #### 01-fact-names-must-be-type-prefixed
 
-A fact name MUST match `type.domain_name` in lowercase with underscores, such as `input.order` or `derived.order_paid`.
+A fact, task type and goal name MUST match `type.aggregate.name` in lowercase with underscores, such as `input.order.details` or `derived.payment.result`. Rules read it as `input.facts.<type>.<aggregate>.<name>`.
+
+#### 09-the-aggregate-segment-must-be-the-owner
+
+The second segment MUST be the aggregate that owns the entry, per [agentme-ref-stateful-rules-engine-adr-policy-203](203-aggregates.md), which is also its folder. The name segment SHOULD NOT repeat the aggregate. The `reply`, `task`, `lifecycle` and `issue` facts of a task carry the aggregate and name of its task type.
+
+#### 10-the-engine-segment-is-reserved
+
+No aggregate MAY be named `engine`. The engine reports its own problems as `issue.engine.rules` and rejected events as `issue.engine.ingest`.
 
 #### 02-rules-must-write-only-rule-types
 
@@ -51,7 +59,7 @@ One fact SHOULD group related attributes that change together (10 to 30 fields).
 
 #### 05-facts-must-carry-provenance
 
-Each fact MUST record its source (event id, task instance or rule), update time and ruleset version; the session records one schema version for all. A task and its reply MUST reference each other. A source that can deliver values out of order MUST send a sequence number; a value that is not newer MUST be ignored.
+Each fact MUST record its source (event id, task instance or rule), and update time. A task and its reply MUST reference each other. A source that can deliver values out of order MUST send a sequence number; a value that is not newer MUST be ignored.
 
 #### 06-money-must-not-be-float
 

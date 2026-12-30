@@ -45,11 +45,51 @@ A retired instance MUST be cancelled, proven not to have happened, or compensate
 
 #### 05-compensation-must-come-from-the-catalog
 
-The engine MUST drive cancel and compensation from the task contract. Rules MUST NOT be required for it and MUST NOT block it. Cleanup MUST be shown in `lifecycle.<domain>` items keyed `task.<domain>:<instance>` with status `pending`, removed when settled.
+The engine MUST drive cancel and compensation from the task contract. Rules MUST NOT be required for it and MUST NOT block it. Cleanup MUST be shown in `lifecycle.<domain>` items keyed `task.<aggregate>.<name>:<instance>` with status `pending`, removed when settled.
 
 #### 06-dependents-must-unwind-first
 
-A task type MUST NOT be compensated while a retired task type that depends on it is unsettled. Irreversible dependents do not block. Circular or unknown dependencies MUST be refused at startup.
+A task type MUST NOT be compensated while a retired task type that depends on it is unsettled and holds its undo. Irreversible and read only dependents never hold.
+
+| Term | Meaning, when a charge leads to loyalty points |
+|---|---|
+| prerequisite (upstream) | the task that is needed: the charge |
+| dependent (downstream) | the task that needs it: the points |
+| undo | cancel or compensate |
+| hold | delay an undo without deciding whether it happens |
+
+A task type MAY set `allows_upstream_undo_first=True` (default `False`), so that its prerequisites are undone without waiting for it. The flag MUST NOT start or prevent any undo. Its effect may then still exist after its prerequisites are undone, for as long as its own undo fails, so it MUST be set only where the business accepts that state.
+
+**Where to set it.** On the dependent, the task whose effect may be left behind, never on the task whose undo is urgent:
+
+```python
+# loyalty/tasks.py - refunding the charge and releasing the stock must not wait for the points
+TaskType("task.loyalty.grant", effect="mutating", allows_upstream_undo_first=True, ...)
+```
+
+**What it changes.** Reserve stock leads to charge, which leads to both ship and points. The order is flagged as fraud, the fact that cleared it disappears, and all four tasks are no longer wanted. The loyalty system refuses to remove the points:
+
+| Step | Ship | Charge | Stock | Points, flag `False` | Points, flag `True` |
+|---|---|---|---|---|---|
+| 1 | cancel sent | waits for ship | waits | removal sent | removal sent |
+| 2 | cancelled | refund sent if `True`, else waits | waits | refused, `issue` | refused, `issue` |
+| 3 | - | refunded if `True` | release sent if `True` | everything upstream waits for an operator | still open, `issue` stays |
+
+- The flag on points frees only the wait for points: the refund still waits for the shipment.
+- A flag on charge would instead stop the stock release from waiting for the refund; it would not speed up the refund.
+- The same applies while the outcome of the points request is unknown: with `False` the refund waits until it is known.
+- After a goal, an operator who tries to undo the charge while the points exist is refused and told to undo the points first, unless points set the flag. Undoing the points never undoes the charge.
+- A replaced task still waits for its own previous instance to settle, whatever the flag says.
+
+**What holds.** Waiting is by task type across the whole session, not by item: an unsettled points task of one item holds the charge of every item. Every prerequisite counts, also indirect ones: points hold both charge and stock.
+
+| Set it | Example |
+|---|---|
+| yes, the leftover is harmless or settled elsewhere | loyalty points, a marketing enrolment, a statistics record |
+| no, the leftover contradicts the upstream undo | a shipment of goods about to be refunded, a licence that stays active, a payout funded by the charge |
+| no effect | `read_only` and `irreversible` tasks, which never hold |
+
+ A task type depends on every task whose reply leads to its rule. Lint MUST derive this from the rules, refuse cycles, and record it in `manifest.json`; each instance MUST keep what applied while it was wanted.
 
 #### 07-limits-must-be-explicit
 
@@ -71,7 +111,7 @@ Failures, refusals, invalid, duplicate, changed or unknown replies, answers that
 
 #### 11-operators-must-be-able-to-settle
 
-An operator MUST be able to approve a compensation and to settle a stuck instance with recorded evidence and identity. After a goal, this includes a kept task that never answers. Resolving a failed wanted task MUST retire it, so rules can ask again. A wanted task whose party took back or changed its answer MAY be settled for the same purpose. Every state that waits MUST have an operator action or a time limit that ends it. Repeating an approval MUST be harmless.
+An operator MUST be able to approve a compensation and to settle a stuck instance with recorded evidence and identity. Pause, retry and stops are defined in [agentme-ref-stateful-rules-engine-edr-policy-402](../../edrs/operations/402-operator.md). After a goal, this includes a kept task that never answers. Resolving a failed wanted task MUST retire it, so rules can ask again. A wanted task whose party took back or changed its answer MAY be settled for the same purpose. Every state that waits MUST have an operator action or a time limit that ends it. Repeating an approval MUST be harmless.
 
 #### 12-lost-and-wrong-knowledge-must-be-comparable
 

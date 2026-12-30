@@ -21,7 +21,7 @@ What must be observable and recoverable?
 
 #### 01-metrics-must-cover-flow-and-failures
 
-The system MUST export sessions by goal and ruleset version, stuck sessions, evaluation failures, issue items, lifecycle items and pending tasks by type. It SHOULD also export ages, connector errors and latency per provider, and state size.
+The system MUST export sessions by goal, stuck sessions, evaluation failures, issue items, lifecycle items and pending tasks by type. It SHOULD also export ages, connector errors and latency per provider, and state size.
 
 #### 02-stuck-sessions-must-be-detected
 
@@ -39,13 +39,14 @@ The same comparison SHOULD run daily, because it is the only way to see an answe
 
 #### 05-late-events-must-alert
 
-A late effect or failure (such as a bounced payment) MUST be processed or kept per [agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) rule 06, and logged. Any other event for a completed session MUST be rejected and alerted.
+A late effect or failure (such as a bounced payment) MUST be processed or kept per [agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) rule 06, and logged. So MUST an operator undo ([agentme-ref-stateful-rules-engine-edr-policy-402](402-operator.md) rule 10). Any other event for a completed session MUST be rejected and alerted.
 
 #### 06-runbooks-must-exist
 
-Runbooks MUST cover: stuck compensation, duplicate charge, provider outage, failed evaluation after a deployment, restore and erasure request.
+Runbooks MUST cover: stuck compensation, duplicate charge, provider outage (stop its calls, then release at a rate the provider can take, per [agentme-ref-stateful-rules-engine-edr-policy-402](402-operator.md)), failed evaluation after a deployment, restore and erasure request.
 
 ## References
 
-- [agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) - Completion and rule change
+- [agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) - Completion
+- [agentme-ref-stateful-rules-engine-edr-policy-402](402-operator.md) - Operator actions and operations API
 - [agentme-edr-401](../../../agentme/edrs/operations/401-service-health-check-endpoint.md) - Health checks

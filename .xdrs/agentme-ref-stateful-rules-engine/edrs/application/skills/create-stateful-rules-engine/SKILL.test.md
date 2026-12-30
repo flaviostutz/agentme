@@ -19,7 +19,7 @@ skill-version: "1.0"
 
 **Assertions**
 
-- [ ] Creates `.mise.toml`, `Makefile`, `order_payment/manifest.json` and `order_payment/adapters/cli/main.py` in the target folder.
+- [ ] Creates `.mise.toml`, `Makefile`, `order_payment/manifest.json` and `order_payment/shared/adapters/cli/main.py` in the target folder.
 - [ ] Runs `make run` and its output contains `charges: 2, refunds: 1`.
 - [ ] States that the library is 0.x and not proven in production.
 

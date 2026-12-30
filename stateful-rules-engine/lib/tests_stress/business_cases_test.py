@@ -21,7 +21,7 @@ def test_two_hundred_lines_are_reserved_before_one_charge():
 @scenario
 def test_cancel_after_payment_refunds_before_releasing_stock():
     world = cancelled(World().order(0))
-    undone = [key.split(".")[2] for _, op, key in world.calls if op == "compensate"]
+    undone = [key.split(".")[3] for _, op, key in world.calls if op == "compensate"]
     assert undone == ["charge", "reserve"]
     return world
 
@@ -30,7 +30,7 @@ def test_cancel_after_payment_refunds_before_releasing_stock():
 def test_lines_added_and_removed_keep_only_the_last_set():
     world = World().order(0, lines={"a": 1, "b": 1}).order(100, lines={"a": 1}).order(200, lines={"a": 1, "c": 2})
     world.input(5000, "delivery", {}).run()
-    assert {key.split(".")[3] for key in world.standing("reserve")} == {"a", "c"}
+    assert {key.split(".")[4] for key in world.standing("reserve")} == {"a", "c"}
     return ended(world, "completed", charges=1, reserves=2)
 
 
@@ -110,7 +110,7 @@ def test_chargeback_forty_days_after_delivery():
 
 @scenario
 def test_order_message_is_delivered_again_by_the_queue_two_days_later():
-    first = {"id": "m1", "kind": "input", "name": "input.order", "value": {"status": "open", "amount": 1}}
+    first = {"id": "m1", "kind": "input", "name": "input.order.details", "value": {"status": "open", "amount": 1}}
     world = patient().at(0, first).order(100, amount=2).at(2 * DAY, first).run(3 * DAY)
     assert world.ops("charge") == ["request", "compensate", "request"]
     return ended(world.input(3 * DAY, "delivery", {}).run(4 * DAY), "completed", charges=1, reserves=1)

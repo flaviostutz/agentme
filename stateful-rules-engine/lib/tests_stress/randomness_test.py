@@ -92,7 +92,7 @@ def test_random_liars_are_reported_or_consistent(seed):
             ), instance
     for name, items in world.issues.items():
         for item in items.values():
-            assert name in ("issue.engine", "issue.ingest") or (item["key"] and item["evidence"])
+            assert name in ("issue.engine.rules", "issue.engine.ingest") or (item["key"] and item["evidence"])
 
 
 def test_a_liar_never_stops_an_operator_from_closing_the_session():
@@ -132,14 +132,14 @@ def close_by_hand(world, rand):
 
 @pytest.mark.parametrize("seed", range(200))
 def test_everything_at_once(seed):
-    """Liars, random messages, deployments, a restored backup, a comparison and an operator who ends it."""
+    """Liars, random messages, rules that fail at times, a restored backup, a comparison and an operator who ends it."""
     world, rand = liar(seed)
     end = max(at for at, _, _ in world.queue)
-    for version in range(2, rand.randrange(3, 6)):
+    for _ in range(rand.randrange(1, 4)):
         broken = rand.random() < 0.3
-        engine = rules(failing(10**9).function if broken else shop, version)
+        engine = rules(failing(10**9).function if broken else shop)
         world.at(rand.randrange(end), deploy(world, engine), {"kind": "check"})
-    world.at(end, deploy(world, rules(shop, 9)))
+    world.at(end, deploy(world, rules(shop)))
     script = [(at, action) for at, _, action in world.queue]
     world.run(rand.randrange(end))
     if rand.random() < 0.7:
@@ -175,7 +175,7 @@ def _simulate(rand: random.Random) -> None:
             sent.append(command)
             queue += _answers(rand, command, charged, refunded, case)
         if turn == cancel_at:
-            queue.append(case.event(kind="input", name="input.order", value=order(status="cancelled")))
+            queue.append(case.event(kind="input", name="input.order.details", value=order(status="cancelled")))
         if queue:
             index = rand.randrange(len(queue))
             event = queue[index] if rand.random() < 0.2 else queue.pop(index)

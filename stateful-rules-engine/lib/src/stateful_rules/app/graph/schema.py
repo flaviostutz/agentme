@@ -111,8 +111,9 @@ def _task_facts(builder: _Builder, catalog: Catalog) -> dict[str, Schema]:
             "issue": f"Problems of {name} that need attention.",
         }
         for kind, item in (("reply", reply), ("task", wanted), ("lifecycle", unwinding), ("issue", issue)):
-            found[kind][domain] = {**_object({"value": _items(item)}), "description": meaning[kind]}
-            found[kind][domain]["x-aggregate"] = task.aggregate
+            entry = {**_object({"value": _items(item)}), "description": meaning[kind], "x-aggregate": task.aggregate}
+            aggregate, short = domain.split(".")
+            found[kind].setdefault(aggregate, {})[short] = entry
     return found
 
 
@@ -120,7 +121,10 @@ def facts_schema(catalog: Catalog) -> Schema:
     """One schema for every fact a rule can read."""
     builder = _Builder()
     types: dict[str, Schema] = _task_facts(builder, catalog)
-    meta = {"type": "object", "description": "Which rules produced the value."}
+    meta = {
+        "type": "object",
+        "description": "Which rules produced the value; `as_of` names the goal that stopped them.",
+    }
     for name, fact in catalog.facts.items():
         kind, domain = split_name(name)
         value = builder.model(fact.model, fact.description)
@@ -138,13 +142,15 @@ def facts_schema(catalog: Catalog) -> Schema:
                     "start_key": _text("The timer restarts when this changes."),
                     "started_at": _text("Start time in epoch seconds.", "integer"),
                     "fired_at": _text("Time it fired, absent before.", "integer"),
+                    "source": {"type": "object", "description": "`as_of`: the goal that stopped the timer."},
                 }
             )
             envelope = {"value": _items(timer)}
         else:
             envelope = {"value": _items(value) if fact.keyed else value, "source": meta}
         entry = {**_object(envelope), "description": fact.description, "x-aggregate": fact.aggregate}
-        types.setdefault(kind, {})[domain] = entry
+        aggregate, short = domain.split(".")
+        types.setdefault(kind, {}).setdefault(aggregate, {})[short] = entry
     for name, goal in catalog.goals.items():
         given: Schema = {}
         if goal.model is not None:
@@ -160,8 +166,17 @@ def facts_schema(catalog: Catalog) -> Schema:
         )
         entry = _object({"value": value, "source": meta})
         entry |= {"description": goal.description, "x-aggregate": goal.aggregate}
-        types.setdefault("goal", {})[split_name(name)[1]] = entry
-    facts = _object({kind: _object(names, f"Facts of type {kind}.") for kind, names in sorted(types.items())})
+        aggregate, short = split_name(name)[1].split(".")
+        types.setdefault("goal", {}).setdefault(aggregate, {})[short] = entry
+    facts = _object(
+        {
+            kind: _object(
+                {a: _object(names, f"Facts of type {kind} of {a}.") for a, names in sorted(aggregates.items())},
+                f"Facts of type {kind}.",
+            )
+            for kind, aggregates in sorted(types.items())
+        }
+    )
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Facts read by rules as input.facts",

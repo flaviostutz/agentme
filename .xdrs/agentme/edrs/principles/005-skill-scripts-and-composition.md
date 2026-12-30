@@ -74,7 +74,7 @@ Coding practices of [agentme-edr-121](../application/121-coding-best-practices.m
 
 #### 07-script-layering-by-size
 
-Source MUST live under `scripts/src/`. Scripts below the size threshold of [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) rule 07 (fewer than ~400 non-blank, non-test lines in total across `scripts/`, with a single I/O boundary) MAY skip layering and keep flat files in `scripts/src/`. Larger scripts MUST use the layering of agentme-edr-126 (`scripts/src/adapters/cli/<name>.ts` entry points, `scripts/src/app`, `scripts/src/shared`). No other threshold exists for skills, and tooling rule 06 never depends on size.
+Source MUST live under `scripts/src/`. Scripts below the size threshold of [agentme-edr-126](../application/126-pragmatic-hexagonal-architecture.md) rule 07 (fewer than ~400 non-blank, non-test lines in total across `scripts/`, with a single I/O boundary) MAY skip layering and keep flat files in `scripts/src/`. Larger scripts MUST use the layering of agentme-edr-126 (`scripts/src/adapters/cli/<name>.ts` entry points, `scripts/src/app`, `scripts/src/shared`). Skills stay at level 2 at most: they MUST NOT use the aggregate or context layouts of agentme-edr-126 rule `11`. No other threshold exists for skills, and tooling rule 06 never depends on size.
 
 #### 08-skill-makefile-and-scripts-makefile
 

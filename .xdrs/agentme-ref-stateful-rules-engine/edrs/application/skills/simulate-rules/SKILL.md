@@ -4,8 +4,8 @@ description: >
   Simulates a business scenario against a stateful rules ruleset without calling external parties and shows tasks, facts and stuck reasons. Use to try or debug rules.
 metadata:
   author: agentme
-  version: "1.0.0"
-  updated: 2026-12-29
+  version: "1.3.0"
+  updated: 2026-12-30
 ---
 
 ## Overview
@@ -42,15 +42,15 @@ Turn a scenario into events and run them through the real engine. Follows
 
 ## Instructions
 
-1. Read each aggregate's `facts.py` and `rules/*.rego` for fact and task names, value shapes, money units and the item id (the
+1. Read each aggregate's `facts.py`, `tasks.py` and `rules/*.rego` for fact and task names, value shapes, money units and the item id (the
    business id the rules put in `item`). Ask for values that change what the rules decide (amounts, statuses,
    decisions); invent ids and say which values were assumed.
 2. Write the scenario as a JSON list in `scenarios/<name>.json`. Each entry is one event, applied in order:
 
 ```json
 [
-  {"kind": "input", "name": "input.order", "value": {"order_id": "o1", "amount_minor": 100, "status": "open"}},
-  {"kind": "outcome", "task": "task.payment", "item": "o1", "op": "reply", "outcome": "applied", "data": {"payment_id": "p1"}},
+  {"kind": "input", "name": "input.order.details", "value": {"order_id": "o1", "amount_minor": 100, "status": "open"}},
+  {"kind": "outcome", "task": "task.payment.charge", "item": "o1", "op": "reply", "outcome": "applied", "data": {"payment_id": "p1"}},
   {"at": 4000}
 ]
 ```
@@ -59,9 +59,9 @@ Turn a scenario into events and run them through the real engine. Follows
    `not_applied`, `not_found`, `refused` or `unknown`. `at` is the time in seconds. Operator events use `kind`
    `approve`, `settle`, `resolve` or `reopen`; the first three take `task` and `item`, plus optional `actor`
    and `evidence`. A reply carries its fields in `data`.
-   `{"rules": "<folder>"}` switches to another ruleset with a higher version.
 
-3. Run `stateful-rules simulate --catalog <app>.models:MODELS --rules <app> --events <file>`.
+3. Run `stateful-rules simulate --catalog <app>.models:MODELS --rules <app> --events <file>`. When it asks for a build,
+   run `stateful-rules build` with the same `--catalog` and `--rules` first and say that it rewrote `manifest.json`.
 4. Report, in under 200 words, the commands of each step, the goal, open `lifecycle` and `issue` items and
    `stuck` reasons. The output has `steps`, `facts` (with `facts.lifecycle` and `facts.issue`), `completed` and
    `stuck`. A case with a goal stays `completed: false` until late event windows close: add `{"at": <later>}` to

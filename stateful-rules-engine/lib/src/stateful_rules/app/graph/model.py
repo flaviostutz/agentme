@@ -47,6 +47,14 @@ class Rule:
     keys: tuple[str, ...] = ()  # keys of the output object itself
     requires: list[Condition] = field(default_factory=list)  # all of them hold when the rule fires
     gives: str | None = None  # canonical `value` or `params`; None when it cannot be told
+    at: str = ""  # `<file>:<line>` of the rule, for messages
+    title_placed: bool = True  # whether `title` is on the line before `description`
+
+    @property
+    def where(self) -> str:
+        """How messages name the rule: `<file>:<line>: <rule id>`, the id as in its `"rule"` output."""
+        name = self.rule_id or self.name
+        return f"{self.at}: {name}" if self.at else f"{self.package}:{name}"
 
 
 @dataclass

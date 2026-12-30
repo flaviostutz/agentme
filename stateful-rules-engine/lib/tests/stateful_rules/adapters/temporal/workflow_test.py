@@ -18,21 +18,21 @@ def test_pay_order_then_cancel_refunds_once_in_temporal():
     async def scenario():
         provider = PaymentProvider()
         async with running(provider) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(5)
             provider.pay(key("o1", "open"))
             await env.sleep(120)
             state = await sessions.state("o1")
             assert state["instances"][key("o1", "open")]["reply"] == {"payment_id": "pay-1"}
-            await sessions.send_input("o1", "input.order", order(status="cancelled"))
+            await sessions.send_input("o1", "input.order.details", order(status="cancelled"))
             await env.sleep(120)
             result = await env.client.get_workflow_handle("o1").result()
-            assert result["goal"] == "goal.order_cancelled"
+            assert result["goal"] == "goal.order.cancelled"
             history = await env.client.get_workflow_handle("o1").fetch_history()
             await Replayer(workflows=[SessionWorkflow]).replay_workflow(history)
             assert len(provider.charges) == len(provider.refunds) == 1
             with pytest.raises(SessionClosedError):
-                await sessions.send_input("o1", "input.order", order())
+                await sessions.send_input("o1", "input.order.details", order())
             with pytest.raises(SessionClosedError):
                 await sessions.send("o1", {"kind": "reopen"})
 
@@ -47,11 +47,11 @@ def test_refused_refund_keeps_the_session_running_with_an_issue():
     async def scenario():
         provider = NoRefunds()
         async with running(provider) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(5)
             provider.pay(key("o1", "open"))
             await env.sleep(120)
-            await sessions.send_input("o1", "input.order", order(status="cancelled"))
+            await sessions.send_input("o1", "input.order.details", order(status="cancelled"))
             await env.sleep(3600)
             found = await sessions.state("o1")
             assert not found["completed"]
@@ -68,8 +68,10 @@ def test_connector_answers_outside_the_contract_are_unknown():
             return Outcome("paid")  # ty: ignore[invalid-argument-type]
 
     async def scenario():
-        activities = Activities(Processor(CATALOG, ENGINE), {"task.payment": Odd(), "task.approval": Odd()}, SECRET)
-        command = {"type": "task.payment", "op": "request", "session_id": "s", "instance": "i", "key": "i"}
+        activities = Activities(
+            Processor(CATALOG, ENGINE), {"task.payment.charge": Odd(), "task.approval.review": Odd()}, SECRET
+        )
+        command = {"type": "task.payment.charge", "op": "request", "session_id": "s", "instance": "i", "key": "i"}
         answer = await activities.execute({**command, "params": {}, "ref": None})
         assert answer["outcome"] == "unknown"
         assert answer["raised"]

@@ -43,7 +43,7 @@ def test_timed_out_request_is_not_sent_again():
 def test_provider_down_for_a_day_recovers_without_an_operator():
     world = World().plan("charge", "request", "timeout").plan("charge", "status", *["lost"] * 100).order(0)
     world.run(3000)
-    assert "issue.charge" in world.issues
+    assert "issue.app.charge" in world.issues
     return delivered(world, at=9000)
 
 
@@ -152,7 +152,7 @@ def test_second_charge_needs_an_operator():
 @scenario
 def test_refund_made_outside_is_reported():
     world = World().order(0).webhook(100, "charge", "applied", undo=True).run(1000)
-    assert "issue.charge" in world.issues
+    assert "issue.app.charge" in world.issues
     return world
 
 
@@ -160,7 +160,7 @@ def test_refund_made_outside_is_reported():
 def test_payment_after_an_operator_settled_it_is_reported():
     world = World().plan("charge", "request", "accepted").plan("charge", "cancel", "refused").order(0)
     world.order(100, "cancelled").operator(110, "settle", "charge").webhook(120, "charge", "applied").run(1000)
-    assert "issue.charge" in world.issues
+    assert "issue.app.charge" in world.issues
     assert not world.state["completed"]
     return world
 
@@ -169,7 +169,7 @@ def test_payment_after_an_operator_settled_it_is_reported():
 def test_second_payment_after_delivery_is_reported():
     world = delivered(World().order(0))
     world.reopen().webhook(world.now + 1, "charge", "applied", ref="other").run(DAY)
-    assert "issue.charge" in world.issues
+    assert "issue.app.charge" in world.issues
     return ended(world.operator(DAY, "resolve", "charge").run(2 * DAY), "completed", charges=1, reserves=1)
 
 
@@ -377,7 +377,7 @@ def test_refund_uses_the_reference_of_the_payment_not_of_the_authorisation():
 def test_unknown_task_is_reported_with_what_the_party_said():
     reply = {"kind": "outcome", "op": "reply", "instance": "s.other.charge.o.9", "outcome": "applied"}
     world = World().order(0).at(50, {**reply, "ref": "p9", "detail": "captured 10.00"}).run(500)
-    (event,) = world.issues["issue.ingest"]["s.other.charge.o.9"]["events"]
+    (event,) = world.issues["issue.engine.ingest"]["s.other.charge.o.9"]["events"]
     assert (event["ref"], event["detail"], event["at"]) == ("p9", "captured 10.00", 50)
     return world
 
@@ -422,10 +422,10 @@ def test_comparison_leaves_fresh_and_older_effects_alone():
 
 
 def test_limits_can_be_set_per_task_type():
-    task = TaskType("task.x", max_sends=1, max_reply_bytes=10)
+    task = TaskType("task.app.x", max_sends=1, max_reply_bytes=10)
     assert (task.max_sends, task.max_reply_bytes) == (1, 10)
     with pytest.raises(InvalidFactError):
-        TaskType("task.x", max_sends=0)
+        TaskType("task.app.x", max_sends=0)
 
 
 def test_effect_is_not_lost_when_its_reply_cannot_be_stored():
@@ -438,9 +438,9 @@ def test_effect_is_not_lost_when_its_reply_cannot_be_stored():
 
     async def scenario():
         provider = Odd()
-        connectors = {"task.payment": provider, "task.approval": ApprovalDesk()}
+        connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
         activities = Activities(Processor(CATALOG, ENGINE), connectors, SECRET)
-        command = {"type": "task.payment", "op": "request", "session_id": "s", "instance": "i", "key": "i"}
+        command = {"type": "task.payment.charge", "op": "request", "session_id": "s", "instance": "i", "key": "i"}
         circular: dict[str, Any] = {}
         circular["self"] = circular
         for data in (["a"], "paid", {"at": datetime.now(tz=UTC)}, {"n": float("nan")}, {"b": b"x"}, circular):
@@ -453,13 +453,13 @@ def test_effect_is_not_lost_when_its_reply_cannot_be_stored():
         # larger than Temporal accepts: without the check the answer would be lost on its way to the session
         provider.data = {"payment_id": "x" * 5_000_000}
         async with running(provider) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(30)
             state = await sessions.state("o1")
-            (item,) = issues_of(state, CATALOG)["issue.payment"].values()
+            (item,) = issues_of(state, CATALOG)["issue.payment.charge"].values()
             assert [e["kind"] for e in item["events"]] == ["invalid_reply"]
             assert (item["key"], item["ref"]) == (key("o1", "open"), "7")
-            await sessions.send_input("o1", "input.order", order(status="cancelled"))
+            await sessions.send_input("o1", "input.order.details", order(status="cancelled"))
             await env.sleep(120)
             assert len(provider.refunds) == 1
 
@@ -470,12 +470,12 @@ def test_payment_that_bounces_after_completion_opens_the_session_again():
     async def scenario():
         provider = PaymentProvider()
         async with running(provider) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(5)
             charge = key("o1", "open")
             provider.pay(charge)
             await env.sleep(120)
-            await sessions.send_input("o1", "input.delivery", {"order_id": "o1"})
+            await sessions.send_input("o1", "input.order.delivery", {"order_id": "o1"})
             await env.sleep(600)
             assert (await sessions.state("o1"))["completed"]
             reply = {"kind": "outcome", "op": "reply", "instance": charge, "ref": "pay-1"}
@@ -485,7 +485,7 @@ def test_payment_that_bounces_after_completion_opens_the_session_again():
             await env.sleep(600)
             state = await sessions.state("o1")
             assert not state["completed"]
-            (item,) = issues_of(state, CATALOG)["issue.payment"].values()
+            (item,) = issues_of(state, CATALOG)["issue.payment.charge"].values()
             assert item["events"][0]["kind"] == "contradictory_answers"
             assert item["evidence"][-1]["detail"] == "chargeback"
             await sessions.send("o1", {"kind": "resolve", "instance": charge, "actor": "ops"})
@@ -508,7 +508,7 @@ def test_failing_connector_is_queried_and_not_resubmitted():
     async def scenario():
         provider = Crashing()
         async with running(provider) as (env, sessions):
-            await sessions.send_input("o1", "input.order", order(), event_id="open")
+            await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             await env.sleep(200)
             state = await sessions.state("o1")
             assert provider.calls == 1

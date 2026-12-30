@@ -3,7 +3,7 @@
  "events": [
   {
    "kind": "input",
-   "name": "input.order",
+   "name": "input.order.details",
    "value": {
     "order_id": "o1",
     "amount_minor": 4000,
@@ -12,7 +12,7 @@
   },
   {
    "kind": "outcome",
-   "task": "task.payment",
+   "task": "task.payment.charge",
    "item": "o1",
    "op": "reply",
    "outcome": "applied",
@@ -22,7 +22,7 @@
   },
   {
    "kind": "input",
-   "name": "input.order",
+   "name": "input.order.details",
    "value": {
     "order_id": "o1",
     "amount_minor": 4000,
@@ -31,10 +31,10 @@
   }
  ],
  "expect": {
-  "goal": "goal.order_cancelled",
+  "goal": "goal.order.cancelled",
   "commands": [
-   "request payment",
-   "compensate payment"
+   "request payment.charge",
+   "compensate payment.charge"
   ]
  }
 }

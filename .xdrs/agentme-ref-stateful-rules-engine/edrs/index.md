@@ -14,11 +14,11 @@ Engineering decisions and skills for building a stateful rules engine.
 ## Platform
 
 - [edr-policy-301](platform/301-runtime.md) - **Temporal runtime and infrastructure** - Workflow, activities, state size and environments
-- [deploy-rules-change](platform/skills/deploy-rules-change/SKILL.md) - **Deploy a rules change** - Impact review and safe release of new rules. *(skill)*
 
 ## Operations
 
 - [edr-policy-401](operations/401-operations.md) - **Monitoring and operations** - Stuck sessions, security operations and runbooks
+- [edr-policy-402](operations/402-operator.md) - **Operator actions and operations API** - Search, history, pause, bulk, stops and safe release
 - [diagnose-session](operations/skills/diagnose-session/SKILL.md) - **Diagnose a session** - Explain why a case is stuck or behaved as it did. *(skill)*
 
 ## Governance

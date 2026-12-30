@@ -1,6 +1,6 @@
 ---
 skill: check-rules-graph
-skill-version: "2.0"
+skill-version: "3.0"
 ---
 
 ## Test Scenarios
@@ -9,7 +9,7 @@ skill-version: "2.0"
 
 **Trigger / Input**
 
-In a copy of the order-payment example, add `not input.facts.reply.payment.value.items[order.order_id]` to the `payment.charge_cleared_order` rule, then ask: "Check my rules."
+In a copy of the order-payment example, add `not input.facts.reply.payment.charge.value.items[order.order_id]` to the `payment.charge_cleared_order` rule, then ask: "Check my rules."
 
 **Expected Behaviour**
 
@@ -31,12 +31,12 @@ In the order-payment example ask: "Which rules can change the payment task?"
 **Expected Behaviour**
 
 1. Export or read the graph.
-2. List incoming edges of `task.payment`.
+2. List incoming edges of `task.payment.charge`.
 
 **Assertions**
 
 - [ ] Runs `stateful-rules graph` or reads `_generated/rules-all-graph.json`.
-- [ ] Lists `payment.charge_cleared_order`, and names `derived.payment_clearance` as what it depends on.
+- [ ] Lists `payment.charge_cleared_order`, and names `derived.approval.payment_clearance` as what it depends on.
 
 ### Scenario 3: Changed rule with an old description
 
@@ -47,10 +47,9 @@ In a copy of the order-payment example, change `limit_minor` to 70000, then ask:
 **Expected Behaviour**
 
 1. Run `stateful-rules lint`.
-2. Report that descriptions mentioning the old limit need updating.
+2. Compare the descriptions with the changed rules and report that those mentioning the old limit need updating.
 
 **Assertions**
 
-- [ ] Says the descriptions of the rules of `rules/clearance.rego` were not reviewed.
-- [ ] Does not run `--write` or `--confirm` on its own.
+- [ ] Says the descriptions of the rules of `rules/clearance.rego` are no longer true.
 - [ ] Points out that a description still says 500.00.

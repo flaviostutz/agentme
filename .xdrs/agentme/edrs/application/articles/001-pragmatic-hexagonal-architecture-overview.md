@@ -12,6 +12,9 @@ Application code is organised into three conceptual layers. **External** systems
 
 The diagram shows the usual flow of requests and data between the layers. The policy also accepts pragmatic coupling where the Application imports from Adapters when that simplifies the design. The policy text is the source of truth for the layer rules, naming conventions and folder structure.
 
+Structure grows with complexity in four levels: flat files, technical layers, one folder per aggregate, and aggregates grouped into contexts. The thresholds are in the policy.
+
 ## References
 
 - [agentme-edr-126](../126-pragmatic-hexagonal-architecture.md) - Policy defining the three layers, adapter naming conventions and folder structure
+- [agentme-edr-130](../130-aggregates-and-contexts.md) - Policy defining the aggregate and context layouts
