@@ -15,9 +15,9 @@ jobs:
       - run: make build
       - run: make lint
       - run: make test
-  stateful-rules-engine-postgres:
+  rulesaga-postgres:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v3
-      - run: make -C stateful-rules-engine test-stress-postgres
+      - run: make -C rulesaga test-stress-postgres

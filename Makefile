@@ -22,9 +22,9 @@ build: install
 	mkdir -p $(STAGE_DIR) dist
 	# rsync skips excluded dirs without descending into them (skills' node_modules/.cache are 400MB+), so pack never sees them
 	rsync -aR --exclude node_modules --exclude .cache --exclude dist --exclude __pycache__ --exclude .venv --exclude .pytest_cache --exclude .ruff_cache \
-		package.json bin .filedist-package.yml AGENTS.md .xdrs/_core .xdrs/agentme .xdrs/agentme-ref-stateful-rules-engine $(STAGE_DIR)/
+		package.json bin .filedist-package.yml AGENTS.md .xdrs/_core .xdrs/agentme .xdrs/agentme-ref-rulesaga $(STAGE_DIR)/
 	cd $(STAGE_DIR) && $(MISE) pnpm pack --pack-destination=$(CURDIR)/dist
-	$(MAKE) -C stateful-rules-engine build
+	$(MAKE) -C rulesaga build
 
 lint:
 	@echo ">>> .: $@"
@@ -33,19 +33,19 @@ lint:
 lint-fix:
 	@echo ">>> .: $@"
 	$(MISE) pnpm exec xdrs-core lint .
-	$(MAKE) -C stateful-rules-engine lint-fix
+	$(MAKE) -C rulesaga lint-fix
 
 test: build
 	@echo ">>> ./examples: $@"
 	$(MAKE) -C examples test
-	$(MAKE) -C stateful-rules-engine test
+	$(MAKE) -C rulesaga test
 
 clean:
 	@echo ">>> .: $@"
 	rm -rf dist node_modules
 	@echo ">>> ./examples: $@"
 	$(MAKE) -C examples clean
-	$(MAKE) -C stateful-rules-engine clean
+	$(MAKE) -C rulesaga clean
 
 # runs TARGET sequentially (never make -j) in every skill Makefile, stopping at the first failure
 skills:

@@ -12,7 +12,7 @@ Discuss feature ideas in issues before implementing them. Use the issue to align
 
 Contribute fixes and features through pull requests. Create a feature branch from `main`, keep it focused on one topic, and open the pull request back to `main`.
 
-If you track deferred work in a `TODO.md` (see `agentme-edr-001`), it is feature-branch-only — resolve or migrate every entry and remove the file before merging to `main`.
+If you track deferred work in `TODO.md` files at the repository or module roots (see `agentme-edr-001`), they may be committed to `main` — resolve every non-`[BACKLOG]` entry your feature requires before merging.
 
 ## Review etiquette
 

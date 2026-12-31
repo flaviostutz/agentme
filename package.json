@@ -13,7 +13,7 @@
     "AGENTS.md",
     ".xdrs/_core/**",
     ".xdrs/agentme/**",
-    ".xdrs/agentme-ref-stateful-rules-engine/**",
+    ".xdrs/agentme-ref-rulesaga/**",
     "!.xdrs/agentme/**/dist/**",
     "!.xdrs/agentme/**/.cache/**",
     "!.xdrs/agentme/**/node_modules/**",

@@ -44,16 +44,16 @@ test: build
 
 	# opt-in reference preset: core + agentme + the stateful rules engine scope
 	rm -rf output
-	$(MISE) pnpm exec agentme install --output ./output --presets stateful-rules-engine
+	$(MISE) pnpm exec agentme install --output ./output --presets rulesaga
 	test -e output/AGENTS.md
 	test -e output/.xdrs/agentme/index.md
-	test -e output/.xdrs/agentme-ref-stateful-rules-engine/index.md
-	test -e output/.xdrs/agentme-ref-stateful-rules-engine/edrs/application/skills/create-stateful-rules-engine/.assets/template/order_payment/shared/adapters/cli/main.py
-	grep -q "(agentme-ref-stateful-rules-engine/index.md)" output/.xdrs/index.md
-	$(MISE) pnpm exec agentme check --output ./output --presets stateful-rules-engine
+	test -e output/.xdrs/agentme-ref-rulesaga/index.md
+	test -e output/.xdrs/agentme-ref-rulesaga/edrs/application/skills/create-rulesaga-engine/.assets/template/order_payment/shared/adapters/cli/main.py
+	grep -q "(agentme-ref-rulesaga/index.md)" output/.xdrs/index.md
+	$(MISE) pnpm exec agentme check --output ./output --presets rulesaga
 	rm -rf output
 	$(MISE) pnpm exec agentme install --output ./output --presets basic
-	test ! -e output/.xdrs/agentme-ref-stateful-rules-engine
+	test ! -e output/.xdrs/agentme-ref-rulesaga
 
 	# AUTOMATIC CLEANUP OF PREVIOUSLY EXTRACTED PRESETS
 	rm -rf output

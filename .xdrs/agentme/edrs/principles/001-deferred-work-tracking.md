@@ -1,9 +1,9 @@
 ---
 name: agentme-edr-policy-001-deferred-work-tracking
 description: >
-  Defines the TODO.md root-file convention for tracking deferred, out-of-scope, or postponed
-  work discovered during any task, including entry format, numbering, lifecycle, and pre-merge
-  cleanup. Use whenever work is cut, postponed, discovered as tech debt, or an open
+  Defines the TODO.md file convention, at the repository root or a monorepo module root, for tracking deferred, out-of-scope, or postponed
+  work discovered during any task, including entry format, numbering, lifecycle, and merge
+  rules. Use whenever work is cut, postponed, discovered as tech debt, or an open
   review/verification action is still owed before a task, PR, or feature is considered done, in
   any skill or workflow.
 apply-to: Any repository or pull request where work may be deferred, postponed, or discovered as out of scope during a task
@@ -21,7 +21,7 @@ should deferred work be tracked, formatted, and resolved before a feature merges
 
 ## Decision Outcome
 
-**A single root `TODO.md` file with a precise, directly-followable entry format and lifecycle,
+**`TODO.md` files, at the repository root and optionally at monorepo module roots, with a precise, directly-followable entry format and lifecycle,
 and a mandatory ask-before-deferring rule — no companion skill required.**
 
 Every task that discovers deferred work MUST ask the user before recording it, and any tracked
@@ -38,7 +38,12 @@ work MUST follow this Policy directly.
 
 #### 02-purpose-and-location
 
-`TODO.md` is an ephemeral, feature-branch-scoped file at the repository root. It MUST contain a
+`TODO.md` is a file at the repository root that tracks pending work. In a monorepo, a
+`TODO.md` MAY also exist at the root of a module or application folder, as defined in
+[agentme-edr-301](../platform/301-monorepo-structure.md). Work scoped to one such folder SHOULD be
+recorded in its `TODO.md`; work spanning several, or repository-wide, MUST be recorded in the
+repository root one. An item MUST be recorded in only one file. No other location is allowed.
+Every rule of this Policy applies to each `TODO.md` file. Each file MUST contain a
 single `# TODO` heading followed by one prepend-ordered list of entries. Entries needed before
 the current PR/feature is considered ready (implementation work, review actions, or
 verification/confirmation tasks) are normal entries. Approved-but-not-required items instead
@@ -64,7 +69,9 @@ always uppercase.
 #### 04-entry-format
 
 Each entry MUST use the heading `## N- Title (date)`, or `## [BACKLOG] N- Title (date)` for a
-`[BACKLOG]`-tagged entry (title under 20 words), followed by these bullets:
+`[BACKLOG]`-tagged entry (title under 20 words). `date` is the day the entry was last changed, as
+`YYYY-MM-DD`; any change to the entry, including its `status` or `[BACKLOG]` tag, MUST update it.
+The heading is followed by these bullets:
 
 - `status`: `open`, `developing`, or `done` (see rule 07). New entries default to `open`, or
   `developing` if the creating session begins work on the item immediately.
@@ -84,15 +91,17 @@ Each entry MUST use the heading `## N- Title (date)`, or `## [BACKLOG] N- Title 
 - `dev notes` (optional, under 200 words): freeform manual notes from the developer.
 
 Entries MUST NOT include secrets, credentials, tokens, or personal/sensitive data — the file is
-committed to the feature branch and persists in git history even after the entry is deleted.
+committed to the repository and persists in git history even after the entry is deleted.
 
 #### 05-ordering-and-numbering
 
 Every new entry — `[BACKLOG]`-tagged or not — MUST be inserted immediately after the `# TODO`
 heading (prepended above all existing entries) in one single ordered list. Its number MUST be
-the highest existing entry number in the file (or 0 if none exist) plus 1; numbers MUST NOT be
+the highest existing entry number in that file (or 0 if none exist) plus 1; each `TODO.md` is
+numbered independently, so a reference to an entry from outside its file MUST include the file
+path; numbers MUST NOT be
 reused after an entry is deleted. Entry number, descending, is the sole sort key — the heading
-date is descriptive only. Before computing the next number, the branch's latest `TODO.md`
+date (last changed) does not affect the order. Before computing the next number, the branch's latest copy of that file
 SHOULD be synced when practical, to reduce collisions between concurrent sessions. If a git
 merge or rebase produces two entries sharing the same number, whoever resolves the conflict
 MUST renumber the newer entry to the next available number before continuing.
@@ -121,18 +130,16 @@ and deleting.
 
 #### 08-branch-and-merge-gate
 
-`TODO.md` MAY be committed to feature branches but MUST NOT exist on `main`. Every
-non-`[BACKLOG]`-tagged entry MUST be resolved — completed or rejected per rule 07 — before
-merge; there is no migrate-and-skip shortcut. Once only `[BACKLOG]`-tagged entries remain, the
-agent MUST instruct the user to copy each into a personal note or an issue in the project's
-issue tracker, carrying over the `prompt`/`dev notes` context, then ask whether `TODO.md` can be
-deleted so the feature can merge. A review of the pull request MUST flag or fail if `TODO.md` is
-present in a diff targeting `main`.
+`TODO.md` files MAY be committed to any branch, including `main`. Before a feature merges, every
+non-`[BACKLOG]`-tagged entry required by that feature MUST be resolved — completed or rejected per
+rule 07. `[BACKLOG]`-tagged entries and entries unrelated to the feature MAY stay in the file and
+MUST NOT block the merge. A review of the pull request MUST flag or fail an unresolved entry that
+the feature requires, and MUST NOT flag the mere presence of a `TODO.md` file.
 
 #### 09-resuming-work
 
-At the start of a session on a branch with an existing `TODO.md`, or when the user references
-an entry, an agent MUST read the file, locate the relevant entry, and use its `prompt`/
+At the start of a session on a branch with existing `TODO.md` files, or when the user references
+an entry, an agent MUST read the root file and those of the modules in scope, locate the relevant entry, and use its `prompt`/
 `dev notes` as working context; it MUST set `status: developing` on the entry being picked up.
 When scanning for available work rather than a specific referenced entry, entries already marked
 `developing` SHOULD be treated as claimed by a concurrent session; `open` entries SHOULD be

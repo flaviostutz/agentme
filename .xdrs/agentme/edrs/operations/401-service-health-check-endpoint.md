@@ -1,6 +1,6 @@
 ---
 name: agentme-edr-policy-401-service-health-check-endpoint
-description: Defines the required health endpoint contract for service availability and dependency readiness checks. Use when implementing or reviewing service health endpoints.
+description: Defines the required /health (readiness and dependency status) and /live (process reachability) endpoint contracts. Use when implementing or reviewing service health, readiness or liveness endpoints.
 apply-to: Service projects with health endpoints
 valid-from: 2026-05-25
 ---
@@ -15,13 +15,13 @@ How should services expose their health status and validate operational readines
 
 ## Decision Outcome
 
-**Standardized `/health` endpoint with dependency validation**
+**`/health` for readiness with dependency validation, `/live` for process reachability**
 
-All services **MUST** expose a `GET /health` endpoint that validates external dependencies using read-only operations and returns structured status with appropriate HTTP codes.
+All services **MUST** expose a `GET /health` endpoint that validates dependencies using read-only operations and returns structured status with appropriate HTTP codes, and a `GET /live` endpoint that only shows the process is running and reachable.
 
 ### Details
 
-**Endpoint contract:**
+**`/health` contract:**
 
 | Aspect | Requirement |
 |--------|-------------|
@@ -38,6 +38,14 @@ All services **MUST** expose a `GET /health` endpoint that validates external de
 | `210` | `WARNING` | Route normally, trigger alerts |
 | `503` | `ERROR` | Remove from load balancer rotation |
 
+A **main flow** is a use case the service exists to serve. Durable means are queues, outboxes or workflows that keep the work and finish it later.
+
+- `OK`: all dependencies healthy within expected thresholds
+- `WARNING`: degraded, but at least one main flow runs, or work is kept by durable means; applies to internal and external dependencies
+- `ERROR`: no main flow can run and no durable means keeps the work
+
+**`/live` contract:** `GET /live`, no authentication, MUST return `200` while the process runs and answers requests. It MUST NOT check dependencies or readiness. Use it for liveness probes and reachability "ping" checks.
+
 **Response body:**
 ```json
 { "health": "OK|WARNING|ERROR", "latencyMs": 156, "message": "All dependencies operational" }
@@ -49,11 +57,10 @@ All services **MUST** expose a `GET /health` endpoint that validates external de
 
 **Dependency validation rules:**
 
-- Check all external dependencies (databases, downstream APIs, queues, caches) using read-only operations (e.g., `SELECT 1`, lightweight GET, connection ping)
+- Check all dependencies, internal and external, (databases, downstream APIs, queues, caches) using read-only operations (e.g., `SELECT 1`, lightweight GET, connection ping)
 - **MUST NOT** execute write operations or create side effects
-- `OK`: all dependencies healthy within expected thresholds
-- `WARNING`: non-critical dependency degraded, or elevated but acceptable response times
-- `ERROR`: critical dependency unavailable or service unable to process requests
+- Elevated but acceptable response times are `WARNING`
+- The service status MUST be computed from the effect on main flows, not from the worst single dependency
 
 **Implementation guidelines:**
 
@@ -66,35 +73,39 @@ All services **MUST** expose a `GET /health` endpoint that validates external de
 **Integration points:**
 
 - Load balancers: 30 s interval, 2 consecutive failures to mark unhealthy, 2 successes to restore
-- Container orchestrators (ECS, Kubernetes): use `/health` for liveness and readiness probes
+- Container orchestrators (ECS, Kubernetes): use `/live` for liveness probes and `/health` for readiness probes
 - Monitoring: periodic polling with alerts on `210` and `503` responses
 - CI/CD: poll `/health` to confirm deployment success
 
 **Unit testing and mocking strategy:** Each dependency checker MUST be injectable so unit tests can simulate `OK`, `WARNING`, and `ERROR` states independently without a real database or API. Integration tests MUST NOT mock dependency checkers — they MUST run against real dependencies to verify the wiring.
 
 ```typescript
-// Good — injectable checkers; unit test controls each state
-function buildHealthHandler(checkers: DependencyChecker[]) {
+// Good — injectable checkers and flows; unit test controls each state
+function buildHealthHandler(checkers: DependencyChecker[], mainFlows: MainFlow[]) {
   return async () => {
     const results = await Promise.all(checkers.map(c => c.check()));
-    const status = results.some(r => r.status === "ERROR") ? "ERROR"
-      : results.some(r => r.status === "WARNING") ? "WARNING" : "OK";
-    return { health: status };
+    const down = new Set(results.filter(r => r.status === "ERROR").map(r => r.name));
+    const canRun = (f: MainFlow) => f.requires.every(d => !down.has(d));
+    const degraded = results.some(r => r.status !== "OK");
+    const health = !mainFlows.some(canRun) ? "ERROR" : degraded ? "WARNING" : "OK";
+    return { health };
   };
 }
 
-it("returns ERROR when the database checker fails", async () => {
-  const handler = buildHealthHandler([
-    { check: async () => ({ name: "db", status: "ERROR" }) },
-  ]);
-  const response = await handler();
-  expect(response.health).toBe("ERROR");
+// `requires` lists only the dependencies with no durable means
+it("returns ERROR when no main flow can run", async () => {
+  const handler = buildHealthHandler(
+    [{ check: async () => ({ name: "db", status: "ERROR" }) }],
+    [{ name: "checkout", requires: ["db"] }],
+  );
+  expect((await handler()).health).toBe("ERROR");
 });
 ```
 
-Services MUST NOT omit health checks, and MUST NOT expose a simple ping returning 200 without dependency validation; use the standardized `/health` endpoint with dependency validation.
+Services MUST NOT omit health checks. `/health` MUST NOT be a simple ping returning 200 without dependency validation; that role belongs to `/live`.
 
 ## References
 
+- [agentme-edr-133](../application/133-integration-resilience-and-operations.md) - Degraded behaviour of external integrations
 - [Health Check Response Format for HTTP APIs (IETF draft)](https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check)
 - [AWS ALB Health Checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html)

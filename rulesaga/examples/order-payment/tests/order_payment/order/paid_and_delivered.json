@@ -1,0 +1,37 @@
+{
+ "description": "A small order that is paid and delivered keeps the money.",
+ "events": [
+  {
+   "kind": "input",
+   "name": "input.order.details",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 4000,
+    "status": "open"
+   }
+  },
+  {
+   "kind": "outcome",
+   "task": "task.payment.charge",
+   "item": "o1",
+   "op": "reply",
+   "status": "completed",
+   "output": {
+    "payment_id": "p1"
+   }
+  },
+  {
+   "kind": "input",
+   "name": "input.order.delivery",
+   "value": {
+    "order_id": "o1"
+   }
+  }
+ ],
+ "expect": {
+  "goal": "goal.order.completed",
+  "commands": [
+   "submit payment.charge"
+  ]
+ }
+}

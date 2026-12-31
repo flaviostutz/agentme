@@ -31,11 +31,11 @@ Opiniated set of decisions and skills for common development tasks
 
 ---
 
-### agentme-ref-stateful-rules-engine
+### agentme-ref-rulesaga
 
 Reference decisions and skills to build stateful business rules engines (facts, rules, external tasks, sessions)
 
-[View scope agentme-ref-stateful-rules-engine](agentme-ref-stateful-rules-engine/index.md)
+[View scope agentme-ref-rulesaga](agentme-ref-rulesaga/index.md)
 
 ---
 

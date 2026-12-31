@@ -1,0 +1,40 @@
+{
+ "description": "A customer who cancels after paying is refunded.",
+ "events": [
+  {
+   "kind": "input",
+   "name": "input.order.details",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 4000,
+    "status": "open"
+   }
+  },
+  {
+   "kind": "outcome",
+   "task": "task.payment.charge",
+   "item": "o1",
+   "op": "reply",
+   "status": "completed",
+   "output": {
+    "payment_id": "p1"
+   }
+  },
+  {
+   "kind": "input",
+   "name": "input.order.details",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 4000,
+    "status": "cancelled"
+   }
+  }
+ ],
+ "expect": {
+  "goal": "goal.order.cancelled",
+  "commands": [
+   "submit payment.charge",
+   "compensate payment.charge"
+  ]
+ }
+}

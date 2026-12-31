@@ -1,0 +1,32 @@
+{
+ "description": "A large order nobody decides on expires and the approval request is withdrawn.",
+ "events": [
+  {
+   "kind": "input",
+   "name": "input.order.details",
+   "value": {
+    "order_id": "o1",
+    "amount_minor": 90000,
+    "status": "open"
+   }
+  },
+  {
+   "kind": "outcome",
+   "task": "task.approval.review",
+   "item": "o1",
+   "op": "submit",
+   "status": "pending",
+   "external_id": "a1"
+  },
+  {
+   "at": 3601
+  }
+ ],
+ "expect": {
+  "goal": "goal.order.expired",
+  "commands": [
+   "submit approval.review",
+   "cancel approval.review"
+  ]
+ }
+}

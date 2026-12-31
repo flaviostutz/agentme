@@ -1,1 +1,0 @@
-{"build": "ccf2d83ec8178635", "inputs": ["input.order.delivery", "input.order.details"], "depends_on": {"task.payment.charge": ["task.approval.review"]}}

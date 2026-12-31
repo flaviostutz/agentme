@@ -100,6 +100,7 @@ At level 2, `shared/` must contain only infrastructure-agnostic utilities — no
 - Application MAY import from Adapters when it simplifies the design, except from aggregate root and entity files ([agentme-edr-130](130-aggregates-and-contexts.md) rule `06`)
 - Avoid excessive abstractions, interface types, and indirection layers
 - Only introduce interfaces or abstract types when building a framework where the extra complexity demonstrably pays off
+- A framework that drives interchangeable connectors with side effects follows the interface of [agentme-edr-134](134-adapter-lifecycle-contract.md)
 - Prefer concrete implementations over abstract ports — skip the purism of classic Hexagonal Architecture in favor of practicality
 - Some coupling between Application and Adapters is acceptable and expected
 

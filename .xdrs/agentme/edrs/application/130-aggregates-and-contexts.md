@@ -120,4 +120,4 @@ Related aggregates that have no context folder of their own SHOULD start their n
 ## References
 
 - [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) - Layers, adapter naming and structure levels
-- [agentme-ref-stateful-rules-engine-adr-policy-203](../../../agentme-ref-stateful-rules-engine/adrs/data/203-aggregates.md) - Aggregate folders in rules engine applications
+- [agentme-ref-rulesaga-adr-policy-203](../../../agentme-ref-rulesaga/adrs/data/203-aggregates.md) - Aggregate folders in rules engine applications

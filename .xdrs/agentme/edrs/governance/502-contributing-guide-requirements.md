@@ -59,7 +59,7 @@ The content SHOULD stay concise and practical; do not turn `CONTRIBUTING.md` int
 
 #### 10-guide-must-document-todo-md-branch-scope
 
-When a project uses `TODO.md` to track deferred work per `agentme-edr-001`, the guide MUST state that `TODO.md` is feature-branch-only and MUST be removed — all non-`[BACKLOG]`-tagged entries resolved, any remaining `[BACKLOG]`-tagged entries migrated to an issue or personal note — before a pull request merges to `main`.
+When a project uses `TODO.md` to track deferred work per `agentme-edr-001`, the guide MUST state that `TODO.md` files MAY be committed to `main`, and that every non-`[BACKLOG]`-tagged entry required by a feature MUST be resolved before its pull request merges.
 
 #### 11-contribution-rules-must-not-be-implicit
 
