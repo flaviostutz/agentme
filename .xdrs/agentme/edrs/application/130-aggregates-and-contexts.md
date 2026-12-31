@@ -113,6 +113,10 @@ A workflow of [agentme-edr-144](144-ai-workflow-development-standards.md) that t
 
 Test and mock files follow [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) rules `09` and `10`, and MUST sit beside or mirror the aggregate folders.
 
+#### 10-related-groups-should-share-a-name-prefix
+
+Related aggregates that have no context folder of their own SHOULD start their names with the same group name, so that they sort together and the group is visible. The group comes first, such as `lending_retail` and `lending_corporate`, never `retail_lending` and `corporate_lending`, written in the naming idiom of the language. This applies to any domain-driven grouping, such as contexts, modules, packages, services, schemas or topics, and also where the tooling allows no parent folder.
+
 ## References
 
 - [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) - Layers, adapter naming and structure levels

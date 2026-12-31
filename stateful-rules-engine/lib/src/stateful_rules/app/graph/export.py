@@ -1,4 +1,4 @@
-"""The `_generated/` folder of an application: the queryable graph and Mermaid diagrams."""
+"""The queryable graph and Mermaid diagrams of an application, written on demand and never committed."""
 
 import json
 from typing import Any
@@ -12,7 +12,6 @@ from stateful_rules.app.graph.model import Rule, SourceFile, expand
 from stateful_rules.app.graph.schema import facts_schema
 from stateful_rules.app.graph.standards import RULE_FIELDS, is_published, owner
 
-GENERATED = "_generated"
 NOTICE = "generated from the .rego files and pydantic models: do not edit"
 
 
@@ -126,7 +125,6 @@ def to_json(rules: list[Rule], catalog: Catalog, files: list[SourceFile] | None 
     data = {
         "generated": NOTICE,
         "facts": _facts(expanded, catalog, edges),
-        "glossary": {name: dict(sorted(terms.items())) for name, terms in sorted(catalog.glossary.items())},
         "rules": dict(sorted(described.items())),
         "files": groups,
         "aggregates": _dependencies(expanded, catalog),
@@ -156,7 +154,7 @@ def roots(rules: list[Rule], catalog: Catalog) -> str:
 
 
 def generated_files(rules: list[Rule], catalog: Catalog, files: list[SourceFile]) -> dict[str, str]:
-    """The content of the `_generated/` folder, by file name. Nothing at run time reads it."""
+    """The graph and diagrams, by file name. Nothing at run time reads them."""
     found = {
         "rules-all-graph.json": to_json(rules, catalog, files),
         "rules-roots.mmd": roots(rules, catalog),

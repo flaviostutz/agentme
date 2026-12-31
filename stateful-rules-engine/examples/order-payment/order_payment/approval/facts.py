@@ -41,14 +41,4 @@ AGGREGATE = Aggregate(
             description="For orders that need a person, whether the decision is pending or taken.",
         ),
     ),
-    glossary={
-        "review": "The check by a person that decides whether an order may proceed.",
-        "approval": "A person's check that an order is safe to charge.",
-        "payment": "Money collected from the customer for one order.",
-        "clearance": "Permission to charge a given amount for one order.",
-        "decision": "The verdict on an approval, or that it is still awaited.",
-        "approver": "The person allowed to approve or reject large orders.",
-        "amount": "A quantity of money the customer is asked to pay.",
-        "minor": "The smallest unit of the currency, such as a cent.",
-    },
 )

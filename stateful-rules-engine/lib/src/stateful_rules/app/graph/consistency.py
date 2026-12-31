@@ -102,7 +102,9 @@ def _tasks(catalog: Catalog, root: Schema) -> list[str]:
 
 
 def _operations(task: TaskType) -> Iterable[str]:
-    yield from ("request", "status")
+    yield "invoke"
+    if task.supports_status:
+        yield "status"
     if task.supports_cancel:
         yield "cancel"
     if task.supports_compensate and task.effect != "read_only":

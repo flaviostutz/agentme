@@ -3,13 +3,14 @@
 import dataclasses
 from collections.abc import Callable
 from itertools import combinations
+from typing import Any
 
 from stateful_rules.app.facts.catalog import TaskType
-from stateful_rules.app.saga.contract import Connector, Context, Lister, Result
+from stateful_rules.app.saga.contract import Context, Lister, Result
 from stateful_rules.app.saga.step import HAPPENED, Step, step_of
 
 EVIDENCE = (
-    "requested",
+    "invoked",
     "accepted",
     "applied",
     "not_applied",
@@ -17,9 +18,10 @@ EVIDENCE = (
     "not_found",
     "applied_invalid",
     "unknown",
-    "cancel_requested",
+    "cancel_invoked",
     "cancel_unknown",
-    "undo_requested",
+    "undo_invoked",
+    "not_sent",
     "undo_accepted",
     "undo_applied",
     "undo_refused",
@@ -34,8 +36,8 @@ EVIDENCE = (
 
 def _violations(seen: tuple[str, ...], step: Step, *, retired: bool, mutating: bool) -> list[str]:
     found = []
-    if step is Step.REQUEST and (retired or {"applied", "applied_invalid", "refused", "settled"} & set(seen)):
-        found.append("sends a request that is unwanted or already answered")
+    if step is Step.INVOKE and (retired or {"applied", "applied_invalid", "refused", "settled"} & set(seen)):
+        found.append("invokes a task that is unwanted or already answered")
     if step is Step.COMPENSATE and (not HAPPENED & set(seen) or not retired):
         found.append("undoes an effect that is wanted or unconfirmed")
     if step is Step.CANCEL and not retired:
@@ -65,26 +67,26 @@ def check_step_function(task: TaskType, *, max_evidence: int = 5) -> list[str]:
     return found
 
 
-async def check_connector(connector: Connector, context: Context) -> list[str]:
-    """Run one request against a sandbox of the external party; return violations.
+async def check_connector(connector: Any, context: Context) -> list[str]:
+    """Invoke once against a sandbox of the external party; return violations.
 
-    `context.key` must be unused. The request is sent twice with the same key.
+    `context.key` must be unused. The connector is invoked twice with the same key. What the connector
+    does not implement is not checked.
     """
     found = []
-    if (await connector.status(context)).result is not Result.NOT_FOUND:
+    status = getattr(connector, "status", None)
+    if status and (await status(context)).result is not Result.NOT_FOUND:
         found.append("status of an unknown key must be not_found")
-    first = await connector.request(context)
-    second = await connector.request(context)
+    first = await connector.invoke(context)
+    second = await connector.invoke(context)
     if first.ref != second.ref:
         found.append("the same key must not create a second effect")
-    if (await connector.status(context)).result not in (Result.ACCEPTED, Result.APPLIED, Result.REFUSED):
-        found.append("status after a request must report it")
+    if status and (await status(context)).result not in (Result.ACCEPTED, Result.APPLIED, Result.REFUSED):
+        found.append("status after a call must report it")
     return found
 
 
-async def check_undo(
-    connector: Connector, context: Context, happen: Callable[[str], object] | None = None
-) -> list[str]:
+async def check_undo(connector: Any, context: Context, happen: Callable[[str], object] | None = None) -> list[str]:
     """Cancel one request and undo another one against a sandbox; return violations.
 
     `context.key` must be unused. When requests stay pending, `happen(key)` must make the effect real, for
@@ -92,8 +94,10 @@ async def check_undo(
     """
     stopped = dataclasses.replace(context, key=f"{context.key}-c")
     kept = dataclasses.replace(context, key=f"{context.key}-u")
-    found = await _check_cancel(connector, stopped)
-    sent = await connector.request(kept)
+    found = await _check_cancel(connector, stopped) if hasattr(connector, "cancel") else []
+    if not hasattr(connector, "compensate"):
+        return found
+    sent = await connector.invoke(kept)
     if happen is not None:
         happen(kept.key)
     if (await connector.status(kept)).result is not Result.APPLIED:
@@ -116,8 +120,8 @@ async def check_undo(
     return found
 
 
-async def _check_cancel(connector: Connector, context: Context) -> list[str]:
-    await connector.request(context)
+async def _check_cancel(connector: Any, context: Context) -> list[str]:
+    await connector.invoke(context)
     fate = (await connector.cancel(context)).result
     status = (await connector.status(context)).result
     if fate is Result.NOT_APPLIED and status not in (Result.NOT_APPLIED, Result.NOT_FOUND):

@@ -6,7 +6,7 @@ UV := mise exec -- uv
 CLI := $(VIRTUAL_ENV)/bin/stateful-rules
 CATALOG := --catalog order_payment.models:MODELS --rules order_payment
 
-# writes manifest.json and _generated/; commit them
+# writes manifest.json; commit it
 build:
 	$(UV) pip install --quiet --reinstall ../../lib/dist/*.whl
 	$(CLI) build $(CATALOG) --connectors order_payment.shared.adapters.cli.main:connectors
@@ -16,6 +16,6 @@ run:
 	$(UV) pip install --quiet --reinstall ../../lib/dist/*.whl
 	$(CLI) lint $(CATALOG) --connectors order_payment.shared.adapters.cli.main:connectors
 	$(CLI) scenarios $(CATALOG)
-	$(VIRTUAL_ENV)/bin/python -m order_payment.shared.adapters.cli.main
+	STAGE=dev $(VIRTUAL_ENV)/bin/python -m order_payment.shared.adapters.cli.main
 
 .PHONY: build run

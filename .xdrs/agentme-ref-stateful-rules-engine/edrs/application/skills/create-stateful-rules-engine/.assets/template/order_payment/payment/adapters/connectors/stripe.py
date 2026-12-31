@@ -14,7 +14,7 @@ class PaymentProvider:
         self.refunds: dict[str, str] = {}
         self.tokens: dict[str, str] = {}
 
-    async def request(self, ctx: Context) -> Outcome:
+    async def invoke(self, ctx: Context) -> Outcome:
         charge = self.charges.setdefault(
             ctx.key,
             {

@@ -14,7 +14,7 @@ class Step(StrEnum):
     """Next step of an instance."""
 
     NOTHING = "nothing"
-    REQUEST = "request"
+    INVOKE = "invoke"
     STATUS = "status"
     WAIT_APPROVAL = "wait_approval"
     SETTLED = "settled"
@@ -47,64 +47,72 @@ def doubt(instance: dict[str, Any], task: TaskType) -> str | None:
     Either it confirmed the same call before, or it has denied it `max_sends` times.
     """
     if instance["retired"] and kinds(instance) & HAPPENED:
-        sent, confirmed, count = "undo_requested", "undo_accepted", instance.get("undo_attempts", 0)
+        sent, confirmed, count = "undo_invoked", "undo_accepted", instance.get("undo_attempts", 0)
     else:
-        sent, confirmed, count = "requested", "accepted", instance.get("attempts", 0)
+        sent, confirmed, count = "invoked", "accepted", instance.get("attempts", 0)
     # "resend" is the operator's approval of one more call
-    if last_of(instance, (sent, confirmed, "not_found", "unknown", "resend")) != "not_found":
-        return None
-    if confirmed in kinds(instance):
+    latest = last_of(instance, (sent, confirmed, "not_found", "unknown", "not_sent", "resend"))
+    if latest == "not_found" and confirmed in kinds(instance):
         return "forgotten_by_party"
-    return "never_arrives" if count >= task.max_sends else None
+    # without a status query, an unknown outcome is answered by sending again, so it counts too
+    lost = latest in ("not_found", "not_sent") or (latest == "unknown" and not task.supports_status)
+    return "never_arrives" if lost and count >= task.max_sends else None
 
 
 def _live_step(instance: dict[str, Any], task: TaskType, seen: set[str]) -> Step:
-    if "applied" in seen:
+    if "applied" in seen or (seen & FAILED and "applied_invalid" not in seen):
         return Step.NOTHING
     if "applied_invalid" in seen:
         return Step.STATUS  # never send again; a corrected connector may read the reply
-    if seen & FAILED:
-        return Step.NOTHING
-    if "requested" not in seen:
+    if "invoked" not in seen:
         needs = task.effect == "irreversible" and task.on_change == "approval" and instance.get("repeats", False)
-        return Step.WAIT_APPROVAL if needs and "approved" not in seen else Step.REQUEST
-    # a status query proved the request never arrived: send again with the same key
-    latest = last_of(instance, ("requested", "accepted", "not_found", "unknown", "resend"))
-    return Step.REQUEST if latest in ("not_found", "resend") and not doubt(instance, task) else Step.STATUS
+        return Step.WAIT_APPROVAL if needs and "approved" not in seen else Step.INVOKE
+    latest = last_of(instance, ("invoked", "accepted", "not_found", "unknown", "not_sent", "resend"))
+    # it is proven, or without a status query assumed, that the call did not arrive: send again, same key
+    resend = latest in ("not_found", "not_sent", "resend") or (latest == "unknown" and not task.supports_status)
+    if resend and not doubt(instance, task):
+        return Step.INVOKE
+    if task.supports_status:
+        return Step.STATUS
+    # nothing to ask: wait for an operator, or for the answer of the running call or the party
+    return Step.WAIT_APPROVAL if doubt(instance, task) else Step.NOTHING
 
 
 def _undo_step(instance: dict[str, Any], task: TaskType, seen: set[str]) -> Step:
     if task.effect != "mutating":
         return Step.SETTLED
-    if seen & FAILED and "undo_requested" not in seen:
+    if seen & FAILED and "undo_invoked" not in seen:
         # reported as done and as failed: undoing what did not happen gives money away, so ask first
         fate = last_of(instance, ("confirmed", "denied"))
         if fate != "confirmed":
             return Step.SETTLED if fate == "denied" else Step.STATUS
-    latest = last_of(instance, ("undo_requested", "undo_accepted", "not_found", "unknown", "resend"))
+    latest = last_of(instance, ("undo_invoked", "undo_accepted", "not_found", "unknown", "not_sent", "resend"))
     # a commit stops an undo that was not sent or did not happen, never the follow-up of a running one
-    if "final" in seen and ("undo_requested" not in seen or "undo_refused" in seen or latest == "not_found"):
+    missing = latest in ("not_found", "not_sent")
+    if "final" in seen and ("undo_invoked" not in seen or "undo_refused" in seen or missing):
         return Step.KEEP
     if "undo_refused" in seen or not task.supports_compensate:
         return Step.ESCALATE
-    if "undo_requested" not in seen:
+    if "undo_invoked" not in seen:
         waits = task.compensation == "approval" and "approved" not in seen
         return Step.WAIT_APPROVAL if waits else Step.COMPENSATE
-    again = latest in ("not_found", "resend") and not doubt(instance, task)
+    again = latest in ("not_found", "not_sent", "resend") and not doubt(instance, task)
     return Step.COMPENSATE if again else Step.STATUS_UNDO
 
 
 def _abandon_step(instance: dict[str, Any], task: TaskType, seen: set[str]) -> Step:
     """Retired without a known effect: make sure there is none."""
-    never_happened = "requested" not in seen or seen & FAILED
-    gone = last_of(instance, ("requested", "cancel_requested", *ANSWERS)) == "not_found"
-    # a request that was confirmed and never cancelled does not just disappear
-    if never_happened or (gone and ("accepted" not in seen or "cancel_requested" in seen)):
+    never_happened = "invoked" not in seen or seen & FAILED
+    latest = last_of(instance, ("invoked", "cancel_invoked", "not_sent", *ANSWERS))
+    unsent = latest == "not_sent" and not seen & {"accepted", "unknown"}  # no worker ever took a call
+    gone = latest == "not_found" and ("accepted" not in seen or "cancel_invoked" in seen)
+    # a call that was confirmed and never cancelled does not just disappear
+    if never_happened or unsent or gone:
         return Step.SETTLED
     # a cancel call that got lost is repeated once the request is known to be still pending
-    lost = last_of(instance, ("cancel_requested", "cancel_unknown")) == "cancel_unknown"
+    lost = last_of(instance, ("cancel_invoked", "cancel_unknown")) == "cancel_unknown"
     pending = last_of(instance, ("cancel_unknown", "accepted")) == "accepted"
-    if task.supports_cancel and ("cancel_requested" not in seen or (lost and pending)):
+    if task.supports_cancel and ("cancel_invoked" not in seen or (lost and pending)):
         return Step.CANCEL
     return Step.SETTLED if task.effect == "read_only" else Step.STATUS
 

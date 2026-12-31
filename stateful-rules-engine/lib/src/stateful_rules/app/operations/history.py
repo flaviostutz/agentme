@@ -63,5 +63,5 @@ def call_entry(command: dict[str, Any], outcome: dict[str, Any] | None, at: int)
     """One connector call; without an outcome it has not ended."""
     entry = {"type": "call", "at": at, "op": command["op"], "instance": command["instance"], "task": command["type"]}
     if outcome:
-        entry |= {k: outcome[k] for k in ("outcome", "ref", "detail") if outcome.get(k)}
+        entry |= {k: outcome[k] for k in ("outcome", "ref", "detail", "log") if outcome.get(k)}
     return entry

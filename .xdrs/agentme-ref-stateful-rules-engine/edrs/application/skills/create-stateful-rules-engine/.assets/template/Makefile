@@ -7,7 +7,7 @@ CLI := mise exec -- $(VIRTUAL_ENV)/bin/stateful-rules
 CATALOG := --catalog order_payment.models:MODELS --rules order_payment
 CHECKS := --connectors order_payment.shared.adapters.cli.main:connectors
 
-# build writes manifest.json and _generated/; commit them
+# build writes manifest.json; commit it
 all: build lint test
 
 setup:
@@ -27,7 +27,7 @@ test:
 	$(CLI) scenarios $(CATALOG)
 
 run:
-	PYTHONDONTWRITEBYTECODE=1 mise exec -- $(VIRTUAL_ENV)/bin/python -m order_payment.shared.adapters.cli.main
+	STAGE=dev PYTHONDONTWRITEBYTECODE=1 mise exec -- $(VIRTUAL_ENV)/bin/python -m order_payment.shared.adapters.cli.main
 
 clean:
 	rm -rf .venv .cache

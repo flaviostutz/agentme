@@ -1,6 +1,7 @@
 """What a session waits for, what an operator may do with it, and what many sessions add up to."""
 
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from stateful_rules.app.evaluation.control import undo_problem
@@ -11,7 +12,7 @@ from stateful_rules.app.operations.labels import missing_inputs
 from stateful_rules.app.saga.step import Step, doubt, kinds, step_of
 
 _TEXT = {
-    Step.REQUEST: "a request is to be sent",
+    Step.INVOKE: "the task is to be invoked",
     Step.STATUS: "the outcome is being asked for",
     Step.CANCEL: "a cancellation is to be sent",
     Step.COMPENSATE: "an undo is to be sent",
@@ -20,7 +21,19 @@ _TEXT = {
     Step.ESCALATE: "cannot be undone: needs a person",
     Step.KEEP: "a committed effect is kept: needs a person",
 }
-_DUE = (Step.REQUEST, Step.STATUS, Step.STATUS_UNDO)
+_DUE = (Step.INVOKE, Step.STATUS, Step.STATUS_UNDO)
+
+
+def readable(missing: dict[str, str], name: str, view: Callable[[], Any]) -> Any:
+    """One part of what is shown of a session; None, with the reason in `missing`, when it cannot be read.
+
+    A session of another build may hold what this catalog no longer declares.
+    """
+    try:
+        return view()
+    except KeyError as error:
+        missing[name] = f"this catalog does not declare {error}: ask a tool of the session's build"
+        return None
 
 
 def waiting(state: State, catalog: Catalog, inputs: tuple[str, ...] = ()) -> list[dict[str, Any]]:
@@ -66,7 +79,7 @@ def _approvable(state: State, catalog: Catalog) -> list[str]:
         task = catalog.tasks[instance["type"]]
         step = step_of(instance, task)
         again = step in (Step.STATUS, Step.STATUS_UNDO) and doubt(instance, task)
-        if step is Step.WAIT_APPROVAL or again or (step is Step.REQUEST and instance.get("looping")):
+        if step is Step.WAIT_APPROVAL or again or (step is Step.INVOKE and instance.get("looping")):
             found.append(instance["id"])
     return found
 

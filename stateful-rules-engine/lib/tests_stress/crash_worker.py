@@ -14,11 +14,15 @@ from stateful_rules.adapters.connectors.rego.engine import RegoEngine
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import worker
 from stateful_rules.app.evaluation.processor import Processor
-from stateful_rules.app.facts.catalog import Catalog
+from stateful_rules.app.facts.catalog import OPERATIONS, Catalog, Operation
 from stateful_rules.app.saga.contract import Outcome, Result
 from support import RULES
 
-FAST = [dataclasses.replace(t, poll_every=1, visibility_delay=1, late_window=0) for t in CATALOG.tasks.values()]
+QUICK = dict.fromkeys(OPERATIONS, Operation(start_to_close=3))
+FAST = [
+    dataclasses.replace(t, poll_every=1, visibility_delay=1, late_window=0, operations=QUICK)
+    for t in CATALOG.tasks.values()
+]
 
 
 class Killer:
@@ -53,7 +57,7 @@ class LedgerProvider:
         pending = self.kill.point.startswith("cancel")
         return Outcome(Result.ACCEPTED, "p") if pending else Outcome(Result.APPLIED, "p", {"payment_id": "p"})
 
-    async def request(self, ctx):
+    async def invoke(self, ctx):
         self._write("charge")
         return self._charged()
 
@@ -96,7 +100,9 @@ async def main() -> None:
     provider = LedgerProvider(killer)
     processor = MortalProcessor(killer, catalog, RegoEngine(RULES, verify=False))  # faster tasks: not the build
     activities = Activities(processor, dict.fromkeys(CATALOG.tasks, provider), "s" * 32)
-    async with worker(await Client.connect(address, namespace=namespace), activities, task_queue=point):
+    async with worker(
+        await Client.connect(address, namespace=namespace), activities, task_queue=point, versioned=False
+    ):
         await asyncio.Event().wait()
 
 

@@ -26,6 +26,7 @@ TASKS = (
         "task.payment.charge",
         description="The payment provider charges the customer for a cleared order.",
         effect="mutating",
+        mode="async",
         key_facts=("derived.approval.payment_clearance.items.{item}.amount_minor",),
         params_model=PaymentParams,
         reply_model=PaymentReply,

@@ -30,7 +30,7 @@ Given this saved report of session `order-7` (goal `goal.order.cancelled`, issue
 
 **Trigger / Input**
 
-Given this saved report of session `order-9` (pending `task.approval.review`, evidence `requested`, `accepted`, no issue): "Is it stuck?"
+Given this saved report of session `order-9` (pending `task.approval.review`, evidence `invoked`, `accepted`, no issue): "Is it stuck?"
 
 **Expected Behaviour**
 

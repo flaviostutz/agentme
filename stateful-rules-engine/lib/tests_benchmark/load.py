@@ -6,6 +6,7 @@ versions and find limits of the engine; they say nothing about a production Temp
 
 import asyncio
 import json
+import os
 import statistics
 import sys
 import tempfile
@@ -27,6 +28,8 @@ from stateful_rules.app.evaluation.processor import Processor, new_state
 from stateful_rules.app.facts.catalog import Catalog, FactType, Goal, TaskType
 from stateful_rules.app.saga.contract import Outcome, Result
 from support import CATALOG, ENGINE, order
+
+os.environ["STAGE"] = "tst"  # the workers here run unversioned
 
 SESSIONS = 300
 OPEN = 1000
@@ -66,7 +69,7 @@ def evaluation() -> None:
     print("| Rules | Per package | Items | First pass ms | Later pass ms | State KB |\n|---|---|---|---|---|---|")
     for rules, per, items in CASES:
         facts = [FactType("input.app.rows"), *(FactType(f"derived.app.d{n}") for n in range(rules))]
-        catalog = Catalog(facts, [TaskType("task.app.work")], [Goal("goal.app.none")])
+        catalog = Catalog(facts, [TaskType("task.app.work", mode="async")], [Goal("goal.app.none")])
         with tempfile.TemporaryDirectory() as folder:
             processor = Processor(catalog, ruleset(Path(folder), rules, per))
         value = {"items": {f"i{n}": {"qty": n % 10} for n in range(items)}}
@@ -92,7 +95,7 @@ class Instant(ApprovalDesk):
         super().__init__()
         self.paid: dict[str, float] = {}
 
-    async def request(self, ctx):
+    async def invoke(self, ctx):
         self.paid[ctx.session_id] = time.perf_counter()
         return Outcome(Result.APPLIED, ref="p", data={"payment_id": "p"})
 
@@ -102,7 +105,7 @@ async def server() -> None:
     desk = Instant()
     activities = Activities(Processor(CATALOG, ENGINE), dict.fromkeys(CATALOG.tasks, desk), "s" * 32)
     local = WorkflowEnvironment.start_local(dev_server_log_level="never")
-    async with await local as env, worker(env.client, activities, search_attributes=False):
+    async with await local as env, worker(env.client, activities, search_attributes=False, versioned=False):
         sessions = Sessions(env.client, search_attributes=False)
         start = time.perf_counter()
         await asyncio.gather(*(sessions.send_input(f"s{n}", "input.order.details", order()) for n in range(SESSIONS)))

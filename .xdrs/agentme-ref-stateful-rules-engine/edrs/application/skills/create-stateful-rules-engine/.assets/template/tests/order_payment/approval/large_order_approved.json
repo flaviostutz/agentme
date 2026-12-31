@@ -25,8 +25,8 @@
  "expect": {
   "goal": null,
   "commands": [
-   "request approval.review",
-   "request payment.charge"
+   "invoke approval.review",
+   "invoke payment.charge"
   ]
  }
 }

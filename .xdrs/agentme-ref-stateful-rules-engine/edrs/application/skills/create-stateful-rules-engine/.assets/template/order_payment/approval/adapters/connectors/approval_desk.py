@@ -11,7 +11,7 @@ class ApprovalDesk:
     def __init__(self) -> None:
         self.tasks: dict[str, dict[str, Any] | None] = {}
 
-    async def request(self, ctx: Context) -> Outcome:
+    async def invoke(self, ctx: Context) -> Outcome:
         self.tasks.setdefault(ctx.key, None)
         return Outcome(Result.ACCEPTED, ref=ctx.key)
 

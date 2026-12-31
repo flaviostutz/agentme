@@ -33,8 +33,8 @@ def small_catalog(**payment):
     return Catalog(
         [FactType("input.app.a"), FactType("derived.app.x"), FactType("derived.app.y")],
         [
-            TaskType("task.app.llm", effect="read_only", llm=True, gates=("derived.app.x",)),
-            TaskType("task.app.pay", **payment),
+            TaskType("task.app.llm", mode="async", effect="read_only", llm=True, gates=("derived.app.x",)),
+            TaskType("task.app.pay", mode="async", **payment),
         ],
         [Goal("goal.app.done")],
     )
@@ -110,52 +110,39 @@ def test_reads_through_helpers_and_negation_are_seen(tmp_path):
     assert emit.dynamic
 
 
-def test_cli_lint_bumps_version_and_graph_check_detects_stale(tmp_path, capsys):
+def test_cli_lint_asks_for_a_build_and_writes_nothing(tmp_path, capsys):
     rules = tmp_path / "rules"
     shutil.copytree(RULES, rules)
-    generated = rules / "_generated"
-    shutil.rmtree(generated)
+    graph_folder = tmp_path / ".tmp" / "rules-graph" / "rules"
     lint_it = ["lint", *CATALOG_ARG, "--rules", str(rules), *TESTS_ARG, *LINKS]
     build_it = ["build", *CATALOG_ARG, "--rules", str(rules), *LINKS]
-    assert main(lint_it) == 1
-    assert "missing or out of date" in capsys.readouterr().err
-    assert not generated.exists()  # lint writes nothing
+
     assert main(build_it) == 0
+    assert not graph_folder.exists()  # build writes only the manifest
     assert main(lint_it) == 0
+    assert not graph_folder.exists()  # only `graph` writes the graph files
 
     payment = rules / "payment" / "rules" / "collection.rego"
     payment.write_text(payment.read_text() + "\n# changed\n")
     assert main(lint_it) == 1
     assert "out of date: run `stateful-rules build`" in capsys.readouterr().err
-    assert main(build_it) == 0
-
-    graph = ["graph", *CATALOG_ARG, "--rules", str(rules)]
-    assert main([*graph, "--check"]) == 0
-    (generated / "rules-gone.mmd").write_text("flowchart LR\n")
-    (generated / "rules-payment.mmd").write_text("edited by hand\n")
-    assert main([*graph, "--check"]) == 1
-    assert main(graph) == 0
-    assert main([*graph, "--check"]) == 0
-    assert not (generated / "rules-gone.mmd").exists()
-    assert "payment.charge_cleared_order" in (generated / "rules-payment.mmd").read_text()
 
 
-def test_lint_notices_a_model_change_the_generated_files_miss(tmp_path, capsys):
+def test_cli_graph_writes_the_files_and_prints_where(tmp_path, capsys):
     rules = tmp_path / "rules"
     shutil.copytree(RULES, rules)
-    path = rules / "_generated" / "rules-all-graph.json"
-    path.write_text(path.read_text().replace("Exact amount cleared", "An older description"))
-    assert main(["lint", *CATALOG_ARG, "--rules", str(rules), *TESTS_ARG, *LINKS]) == 1
-    assert "rules-all-graph.json" in capsys.readouterr().err
+    graph_folder = tmp_path / ".tmp" / "rules-graph" / "rules"
+    graph = ["graph", *CATALOG_ARG, "--rules", str(rules)]
+
+    assert main(graph) == 0
+    assert str(graph_folder) in capsys.readouterr().out
+    (graph_folder / "rules-gone.mmd").write_text("flowchart LR\n")
+    assert main(graph) == 0
+    assert not (graph_folder / "rules-gone.mmd").exists()
+    assert "payment.charge_cleared_order" in (graph_folder / "rules-payment.mmd").read_text()
 
 
-def test_rules_run_without_the_generated_folder(tmp_path):
-    rules = tmp_path / "rules"
-    shutil.copytree(RULES, rules, ignore=shutil.ignore_patterns("_generated"))
-    assert main(["scenarios", *CATALOG_ARG, "--rules", str(rules), *TESTS_ARG]) == 0
-
-
-def test_committed_generated_files_are_current():
+def test_committed_manifest_is_current():
     assert main(["lint", *CATALOG_ARG, "--rules", str(RULES), *LINKS]) == 0
 
 
@@ -189,7 +176,7 @@ def test_cli_simulate_shows_commands_and_facts(tmp_path, capsys):
     path.write_text(json.dumps(events))
     assert main(["simulate", *CATALOG_ARG, "--rules", str(RULES), "--events", str(path)]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["steps"][0]["commands"][0].startswith("request sim.e1.payment.charge.o1.1-")
+    assert result["steps"][0]["commands"][0].startswith("invoke sim.e1.payment.charge.o1.1-")
     assert result["facts"]["reply"]["payment"]["charge"]["value"]["items"]["o1"] == {"payment_id": "p1"}
     with pytest.raises(ValueError, match="no instance"):
         main(["simulate", *CATALOG_ARG, "--rules", str(RULES), "--events", str(_bad(tmp_path))])

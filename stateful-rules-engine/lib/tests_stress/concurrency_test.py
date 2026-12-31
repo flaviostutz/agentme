@@ -10,11 +10,11 @@ from order_payment.approval.adapters.connectors.approval_desk import ApprovalDes
 from order_payment.payment.adapters.connectors.stripe import PaymentProvider
 
 from scenarios import DAY, cancelled, delivered, ended, one_charge_per_item, scenario
-from stateful_rules.adapters.temporal import runtime
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import SessionClosedError, Sessions, worker
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.facts.catalog import Catalog
+from stateful_rules.app.facts.naming import INGEST_ISSUES
 from support import CATALOG, ENGINE, SECRET, UNBUILT, key, order, real_server, running
 from world import World, shop_catalog
 
@@ -45,7 +45,7 @@ def test_input_changes_during_slow_calls():
 
 @scenario
 def test_payment_racing_the_cancel_is_refunded_without_an_operator():
-    world = World().plan("charge", "request", "accepted").plan("charge", "cancel", "refused").order(0)
+    world = World().plan("charge", "invoke", "accepted").plan("charge", "cancel", "refused").order(0)
     return cancelled(world.webhook(101, "charge", "applied"), at=100)
 
 
@@ -58,7 +58,7 @@ def test_webhook_arrives_while_the_request_is_running():
 
 @scenario
 def test_late_payment_during_the_completing_pass_keeps_the_session_open():
-    world = World().plan("charge", "request", "accepted").plan("charge", "cancel", "timeout")
+    world = World().plan("charge", "invoke", "accepted").plan("charge", "cancel", "timeout")
     world.plan("charge", "compensate", "accepted").order(0).order(100, "cancelled").run(130)
     world.pass_latency = 60
     world.webhook(260, "charge", "applied").webhook(5000, "charge", "applied", undo=True).run()
@@ -86,7 +86,7 @@ def test_inputs_delivered_out_of_order_keep_the_newest():
 
 @scenario
 def test_hanging_call_does_not_delay_the_cancel_of_another_task():
-    world = World().plan("charge", "request", "accepted")
+    world = World().plan("charge", "invoke", "accepted")
     world.latency = lambda call: 5000 if ".l2." in call["instance"] else 0
     world.order(0).order(50, lines={"l1": 1, "l2": 1})
     world.order(100, "cancelled").run(4000)
@@ -99,7 +99,7 @@ def test_hanging_call_does_not_delay_the_cancel_of_another_task():
 def test_cancel_postponed_by_a_status_query_is_not_forgotten():
     # the query ends with an unchanged answer while the pass that wanted to cancel is still running
     for arrival in range(55, 75):
-        world = World().plan("charge", "request", "accepted")
+        world = World().plan("charge", "invoke", "accepted")
         world.latency, world.pass_latency = 5, 10
         world.order(0).order(120 + arrival, "cancelled").run(DAY)
         ended(world, "cancelled")
@@ -112,7 +112,7 @@ def test_nothing_is_decided_about_a_task_while_its_call_runs():
     world = World()
     world.latency = 100
     world.order(0, lines={"a": 1}).order(10, lines={"a": 2}).order(20, lines={"a": 3}).order(30, "cancelled").run(90)
-    assert world.ops("reserve") == ["request"]
+    assert world.ops("reserve") == ["invoke"]
     return ended(world.run(), "cancelled")
 
 
@@ -121,7 +121,7 @@ def test_random_cancels_during_status_queries(seed):
     rand = random.Random(seed)  # noqa: S311
     world = World(catalog=shop_catalog(charge={"poll_every": 5}, reserve={"poll_every": 5}))
     world.latency, world.pass_latency = lambda _: rand.choice([0, 1, 3, 8]), rand.choice([1, 4, 9])
-    world.plan("reserve", "request", *rand.choices(["ok", "accepted"], k=2)).plan("charge", "request", "accepted")
+    world.plan("reserve", "invoke", *rand.choices(["ok", "accepted"], k=2)).plan("charge", "invoke", "accepted")
     world.order(0)
     for _ in range(rand.randrange(4)):
         world.order(rand.randrange(200), amount=rand.randrange(3))
@@ -141,7 +141,7 @@ def test_sessions_evaluated_at_the_same_time_do_not_mix():
     asyncio.run(scenario())
 
 
-def test_payment_after_completion_is_refunded_even_when_reported_twice():
+def test_payment_after_completion_is_one_issue_even_when_reported_many_times():
     async def scenario():
         provider = PaymentProvider()
         async with running(provider) as (env, sessions):
@@ -157,10 +157,12 @@ def test_payment_after_completion_is_refunded_even_when_reported_twice():
             reply["data"] = {"payment_id": "pay-1"}
             await asyncio.gather(*(sessions.send("o1", {**reply, "id": f"late{n}"}) for n in range(5)))
             await env.sleep(600)
-            state = await sessions.state("o1")
-            assert state["completed"]
-            assert list(provider.refunds) == [f"{charge}.undo"]
-            assert {f"late{n}" for n in range(5)} <= set(state["seen"])
+            assert (await sessions.state("o1"))["completed"]
+            kept = await sessions.state("o1.late")
+            (reason,) = kept["issues"][INGEST_ISSUES].values()
+            assert len(reason) == 1
+            assert {f"late{n}" for n in range(5)} <= set(kept["seen"])
+            assert not provider.refunds, "a person decides what happens to the money"
             with pytest.raises(SessionClosedError):
                 await sessions.send_input("o1", "input.order.details", order())
 
@@ -179,7 +181,7 @@ NEWS = {
 
 @pytest.mark.parametrize("names", itertools.permutations(NEWS, 4), ids="-".join)
 def test_news_of_the_same_second_in_every_order(names):
-    world = World().plan("charge", "request", "accepted").order(0).run(50)
+    world = World().plan("charge", "invoke", "accepted").order(0).run(50)
     for name in names:
         NEWS[name](world)
     world.run(5000)
@@ -207,9 +209,16 @@ def test_the_same_order_sent_by_many_clients_at_once_is_charged_once():
     asyncio.run(scenario())
 
 
+async def _until_seen(sessions, session_id, event_ids):
+    while True:
+        state = await sessions.state(session_id)
+        if event_ids <= set(state["seen"]):
+            return state
+        await asyncio.sleep(0.2)
+
+
 @pytest.mark.real_server
-def test_late_payments_racing_on_a_real_server_are_refunded_once(monkeypatch):
-    monkeypatch.setattr(runtime, "LINGER_SECONDS", 6)  # how long a reopened session waits before it closes
+def test_late_payments_racing_on_a_real_server_are_kept_as_one_issue():
     fast = [dataclasses.replace(t, late_window=0, visibility_delay=0, poll_every=1) for t in CATALOG.tasks.values()]
     catalog = Catalog(list(CATALOG.facts.values()), fast, list(CATALOG.goals.values()))
     names = [f"o{n}" for n in range(10)]
@@ -218,7 +227,7 @@ def test_late_payments_racing_on_a_real_server_are_refunded_once(monkeypatch):
         provider = PaymentProvider()
         connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
         activities = Activities(Processor(catalog, UNBUILT), connectors, SECRET)
-        async with real_server() as client, worker(client, activities):
+        async with real_server() as client, worker(client, activities, versioned=False):
             sessions = Sessions(client)
 
             async def end(name):
@@ -255,10 +264,10 @@ def test_late_payments_racing_on_a_real_server_are_refunded_once(monkeypatch):
 
             await asyncio.gather(*(late(name, number) for name in names for number in range(8)))
             for name in names:
-                await end(name)
-                state = await sessions.state(name)
-                assert state["completed"]
-                assert {f"late{n}" for n in range(8)} <= set(state["seen"])
-            assert len(provider.refunds) == len(names)
+                kept = await _until_seen(sessions, f"{name}.late", {f"late{n}" for n in range(8)})
+                (reason,) = kept["issues"][INGEST_ISSUES].values()
+                assert len(reason) == 1, "eight reports of one payment are one problem"
+                assert (await sessions.state(name))["completed"]
+            assert not provider.refunds, "a person decides what happens to the money"
 
     asyncio.run(asyncio.wait_for(scenario(), 90))

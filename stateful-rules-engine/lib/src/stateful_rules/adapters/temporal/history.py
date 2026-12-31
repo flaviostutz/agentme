@@ -3,6 +3,7 @@
 from typing import Any
 
 from temporalio.client import Client, WorkflowHistory
+from temporalio.exceptions import TimeoutType
 from temporalio.service import RPCError, RPCStatusCode
 
 from stateful_rules.app.operations.history import call_entry, event_entry, fact_entries
@@ -53,19 +54,17 @@ class _Run:
             elif kind == "activity_task_completed_event_attributes":
                 await self._completed(data, at)
             elif kind in _FAILED:
-                name, call, _ = self._pending.pop(data.scheduled_event_id, ("", None, []))
-                if name == "execute":
-                    call |= {"outcome": "unknown", "detail": "no answer in time, or the worker stopped"}
+                await self._failed(data)
 
     async def _scheduled(self, number: int, data: Any, at: int) -> None:
         args = await self._decode(data.input)
         if data.activity_type.name == "process":
             cause = [f"{e.get('kind')}:{e.get('id')}" for e in args[2] if e.get("kind") != "check"]
             self._pending[number] = ("process", None, cause)
-        elif data.activity_type.name == "execute":
+        elif ":" in data.activity_type.name:  # a connector call: `<task type>:<operation>`
             entry = call_entry(args[0], None, at)
             self.entries.append(entry)
-            self._pending[number] = ("execute", entry, [])
+            self._pending[number] = ("call", entry, [args[0].get("settings", {}).get("attempts", 1)])
 
     async def _completed(self, data: Any, at: int) -> None:
         name, call, cause = self._pending.pop(data.scheduled_event_id, ("", None, []))
@@ -73,9 +72,21 @@ class _Run:
             state = (await self._decode(data.result))[0]["state"]
             self.entries += fact_entries(self._state, state, cause, at)
             self._state = state
-        elif name == "execute":
+        elif name == "call":
             outcome = (await self._decode(data.result))[0]
-            call |= {k: outcome[k] for k in ("outcome", "ref", "detail") if outcome.get(k)}
+            call |= {k: outcome[k] for k in ("outcome", "ref", "detail", "log") if outcome.get(k)}
+
+    async def _failed(self, data: Any) -> None:
+        name, call, rest = self._pending.pop(data.scheduled_event_id, ("", None, []))
+        if name != "call":
+            return
+        timeout = data.failure.timeout_failure_info
+        if timeout.timeout_type == TimeoutType.SCHEDULE_TO_START and rest == [1]:
+            call |= {"outcome": "not_sent", "detail": "no worker took the call"}
+            return
+        call |= {"outcome": "unknown", "detail": "no answer in time, or the worker stopped"}
+        if timeout.last_heartbeat_details.payloads:
+            call["log"] = (await self._decode(timeout.last_heartbeat_details))[0]
 
 
 async def read_history(client: Client, session_id: str) -> tuple[list[Entry], bool]:

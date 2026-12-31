@@ -32,10 +32,10 @@ def test_release_tells_held_sessions_in_turn_and_then_drops_the_stop():
             handle = await env.client.start_workflow(
                 ControlWorkflow.run, {}, id=control_id(name), task_queue=control_queue(name)
             )
-            await handle.signal("command", {"kind": "stop", "stops": ["task.payment.charge:request"], "by": "ana"})
+            await handle.signal("command", {"kind": "stop", "stops": ["task.payment.charge:invoke"], "by": "ana"})
             found = await stops.read()
-            assert list(found) == ["task.payment.charge:request"]
-            await handle.signal("command", {"kind": "lift", "stops": ["task.payment.charge:request"], "rate": 2})
+            assert list(found) == ["task.payment.charge:invoke"]
+            await handle.signal("command", {"kind": "lift", "stops": ["task.payment.charge:invoke"], "rate": 2})
             await env.sleep(3600)
             assert signalled == ["a", "b", "c"]
             assert await stops.read() == {}

@@ -4,7 +4,7 @@ description: >
   Scaffolds a stateful rules engine hello world (facts, Rego rules, connectors, Temporal test run) with the stateful-rules-engine library. Use when starting a new rules application.
 metadata:
   author: agentme
-  version: "2.5.0"
+  version: "2.6.0"
   updated: 2026-12-30
 ---
 
@@ -86,6 +86,8 @@ A production application also follows
 [agentme-edr-103](../../../../../agentme/edrs/application/103-python-project-tooling.md) for its layout, and
 [agentme-ref-stateful-rules-engine-edr-policy-501](../../../governance/501-testing.md) for its tests: `make test` stays fast, with `make test-integration` and `make test-stress`
 with tests that try to break it, run successfully before each release. The starter does not include them.
+Its workers run unversioned with `STAGE=dev`; before production they follow
+[agentme-ref-stateful-rules-engine-edr-policy-302](../../../platform/302-releases.md).
 
 ## Examples
 

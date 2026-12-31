@@ -1,7 +1,8 @@
 """The session workflow: owns the state and runs one pass at a time.
 
 It only moves data. Facts, rules and saga logic live in the `process` activity, connector
-calls in the `execute` activity, so this code rarely needs a Temporal version change.
+calls in one activity `<task type>:<operation>` each, so this code rarely needs a Temporal version change.
+How a call is scheduled comes with its command, which `process` recorded in the history.
 """
 
 import asyncio
@@ -10,7 +11,8 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError
+from temporalio.exceptions import ActivityError, ApplicationError, TimeoutType
+from temporalio.exceptions import TimeoutError as ActivityTimeoutError
 
 from stateful_rules.adapters.temporal.search import GOAL_ATTRIBUTE, LABELS_ATTRIBUTE
 from stateful_rules.app.evaluation.loop import SessionLoop
@@ -21,6 +23,31 @@ PASS_ATTEMPTS = 5
 MAX_CALLS = 20  # calls one session runs at the same time
 
 
+def _seconds(settings: dict[str, Any], name: str) -> timedelta | None:
+    return timedelta(seconds=settings[name]) if name in settings else None
+
+
+def lost_outcome(error: ActivityError, settings: dict[str, Any]) -> dict[str, Any]:
+    """What is known when an activity gave no answer."""
+    cause = error.cause
+    unclaimed = isinstance(cause, ActivityTimeoutError) and cause.type == TimeoutType.SCHEDULE_TO_START
+    unserved = isinstance(cause, ApplicationError) and cause.type == "NotFoundError"
+    # with retries an earlier attempt may have run
+    if (unclaimed or unserved) and settings.get("attempts", 1) == 1:
+        return {"outcome": "not_sent", "detail": "no worker took the call"}
+    # the call may have happened: find out later
+    return {"outcome": "unknown", "detail": "no answer in time, or the worker stopped", "raised": True}
+
+
+def pass_failure(error: ActivityError, seconds: int) -> str:
+    """Why a pass failed, in words that may be kept: other messages may quote fact values."""
+    cause = error.cause
+    if isinstance(cause, ActivityTimeoutError):
+        return f"timeout: the pass gave no result within {seconds} seconds"
+    kind = getattr(cause, "type", None) or type(cause).__name__
+    return f"{kind}: {cause}" if kind == "EvaluationError" else kind
+
+
 @workflow.defn(name=WORKFLOW_NAME)
 class SessionWorkflow:
     """One workflow per session, with the session id as workflow id."""
@@ -28,9 +55,10 @@ class SessionWorkflow:
     @workflow.init
     def __init__(self, start: dict[str, Any]) -> None:
         self._start = start
-        self._loop = SessionLoop(start, self._now())
+        self._loop = SessionLoop(start)
         self._slots = asyncio.Semaphore(MAX_CALLS)
         self._tasks: set[asyncio.Task[None]] = set()
+        self._calls = 0  # makes each activity id readable and unique
 
     @workflow.signal
     def event(self, event: dict[str, Any]) -> None:
@@ -60,7 +88,7 @@ class SessionWorkflow:
                 self._spawn(loop.start_polls(self._now()))
             if loop.ready(self._now()):
                 await self._pass()
-            elif loop.finished(self._now()):
+            elif loop.finished():
                 goal = (loop.state or {}).get("goal")
                 return {"session_id": start["session_id"], "goal": goal, "carried": loop.carried()}
             else:
@@ -84,18 +112,16 @@ class SessionWorkflow:
     async def _pass(self) -> None:
         loop, session_id = self._loop, self._start["session_id"]
         events = loop.take()
+        seconds = self._start.get("pass_timeout", 60)
         try:
             result = await workflow.execute_activity(
                 "process",
                 args=[session_id, loop.state, events, self._now(), sorted(loop.running)],
-                start_to_close_timeout=timedelta(seconds=self._start.get("pass_timeout", 60)),
+                start_to_close_timeout=timedelta(seconds=seconds),
                 retry_policy=RetryPolicy(maximum_attempts=PASS_ATTEMPTS),
             )
         except ActivityError as error:
-            kind = getattr(error.cause, "type", None) or type(error.cause).__name__
-            # only our own messages are safe to keep: others may quote fact values
-            detail = f"{kind}: {error.cause}" if kind == "EvaluationError" else kind
-            loop.failed(events, new_state(session_id), detail, self._now())
+            loop.failed(events, new_state(session_id), pass_failure(error, seconds), self._now())
             self._label_failure()
             return
         # the state is saved in the history before any of its commands runs
@@ -119,15 +145,28 @@ class SessionWorkflow:
 
     async def _call(self, call: dict[str, Any]) -> None:
         async with self._slots:
+            self._calls += 1
+            settings = call["settings"]
             try:
                 outcome = await workflow.execute_activity(
-                    "execute",
+                    f"{call['type']}:{call['op']}",
                     call,
-                    start_to_close_timeout=timedelta(seconds=self._start.get("call_timeout", 120)),
-                    retry_policy=RetryPolicy(maximum_attempts=1),
+                    task_queue=settings.get("queue"),
+                    start_to_close_timeout=_seconds(settings, "start_to_close"),
+                    schedule_to_close_timeout=_seconds(settings, "schedule_to_close"),
+                    schedule_to_start_timeout=_seconds(settings, "schedule_to_start"),
+                    heartbeat_timeout=_seconds(settings, "heartbeat"),
+                    retry_policy=RetryPolicy(
+                        maximum_attempts=settings["attempts"],
+                        initial_interval=_seconds(settings, "initial_interval") or timedelta(seconds=1),
+                        backoff_coefficient=settings.get("backoff", 2),
+                        maximum_interval=_seconds(settings, "maximum_interval"),
+                        non_retryable_error_types=settings.get("non_retryable"),
+                    ),
+                    activity_id=f"{call['instance']}:{call['op']}:{self._calls}",
+                    summary=f"{call['type'].rsplit('.', 1)[-1]} {call['item']}",
                 )
-            except ActivityError:
-                # the call may have happened: ask for its status later
-                detail = "no answer in time, or the worker stopped"
-                outcome = {"outcome": "unknown", "detail": detail, "raised": True}
+                outcome.pop("log", None)  # stays in the history; the session has no use for it
+            except ActivityError as error:
+                outcome = lost_outcome(error, settings)
         self._loop.finish(call, outcome, self._now())

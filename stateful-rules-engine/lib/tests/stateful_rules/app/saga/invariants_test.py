@@ -18,11 +18,13 @@ def context():
 def test_default_step_function_keeps_invariants():
     for task in CATALOG.tasks.values():
         assert check_step_function(task) == []
-    assert check_step_function(TaskType("task.app.send", effect="irreversible", on_change="approval")) == []
+    assert (
+        check_step_function(TaskType("task.app.send", mode="async", effect="irreversible", on_change="approval")) == []
+    )
 
 
 def test_unsafe_step_override_is_reported():
-    task = TaskType("task.app.bad", step=lambda instance, task: Step.REQUEST)
+    task = TaskType("task.app.bad", mode="async", step=lambda instance, task: Step.INVOKE)
     assert any("unwanted or already answered" in v for v in check_step_function(task, max_evidence=2))
 
 
@@ -33,9 +35,9 @@ def test_example_connectors_keep_the_contract():
 
 def test_connector_that_charges_twice_is_reported():
     class Careless(PaymentProvider):
-        async def request(self, ctx):
+        async def invoke(self, ctx):
             self.count = getattr(self, "count", 0) + 1
-            await super().request(ctx)
+            await super().invoke(ctx)
             return Outcome(Result.ACCEPTED, ref=str(self.count))
 
     assert asyncio.run(check_connector(Careless(), context())) == ["the same key must not create a second effect"]
@@ -54,7 +56,7 @@ def test_skill_starter_template_matches_the_example():
 
 
 def test_step_override_that_settles_a_standing_charge_is_reported():
-    task = TaskType("task.app.bad", step=lambda instance, task: Step.SETTLED)
+    task = TaskType("task.app.bad", mode="async", step=lambda instance, task: Step.SETTLED)
     assert any("forgets an effect" in v for v in check_step_function(task, max_evidence=2))
 
 

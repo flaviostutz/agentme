@@ -26,7 +26,7 @@ def _problems(instance: Instance, catalog: Catalog) -> list[dict[str, Any]]:
     found = list(instance["anomalies"])
     if not instance["retired"] and seen & FAILED and not seen & HAPPENED:
         found.append({"kind": "failed"})
-    if step is Step.REQUEST and instance.get("looping"):
+    if step is Step.INVOKE and instance.get("looping"):
         found.append({"kind": "keeps_coming_back"})
     if step is Step.ESCALATE:
         found.append({"kind": "compensation_failed"})
@@ -35,10 +35,12 @@ def _problems(instance: Instance, catalog: Catalog) -> list[dict[str, Any]]:
     if step is not Step.SETTLED and (cause := _raised(instance)):
         found.append({"kind": "call_failed", "detail": cause})
     latest = instance["evidence"][-1]["kind"] if instance["evidence"] else None
+    if latest == "not_sent" and step not in (Step.SETTLED, Step.NOTHING, Step.KEEP):
+        found.append({"kind": "not_sent"})
     if latest in ("unknown", "cancel_unknown") and step not in (Step.SETTLED, Step.NOTHING, Step.KEEP):
         found.append({"kind": "outcome_unknown"})
     reason = doubt(instance, catalog.tasks[instance["type"]])
-    if reason and step in (Step.STATUS, Step.STATUS_UNDO):
+    if reason and step in (Step.STATUS, Step.STATUS_UNDO, Step.WAIT_APPROVAL):
         found.append({"kind": reason})
     return found
 
@@ -76,7 +78,7 @@ def _invocation_state(instance: Instance) -> str:
     # an answer wins over progress reports whatever order they arrived in
     seen = kinds(instance)
     answer = next((kind for kind in ("applied", "refused", "not_applied") if kind in seen), None)
-    return answer or last_of(instance, ("requested", "accepted", "unknown")) or "not_sent"
+    return answer or last_of(instance, ("invoked", "accepted", "unknown", "not_sent")) or "not_sent"
 
 
 def _task_view(instance: Instance) -> dict[str, Any]:

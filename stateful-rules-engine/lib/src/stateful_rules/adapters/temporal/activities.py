@@ -5,20 +5,29 @@ import hashlib
 import hmac
 import json
 import logging
-from collections.abc import Mapping
+import os
+import socket
+import time
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from temporalio import activity
 
 from stateful_rules.app.evaluation.bounds import MAX_FULL_REF, clean
+from stateful_rules.app.evaluation.ports import DEADLINE
 from stateful_rules.app.evaluation.processor import Processor, new_state
+from stateful_rules.app.facts.catalog import TaskType
 from stateful_rules.app.operations.labels import labels
 from stateful_rules.app.saga.contract import Connector, Context, Outcome, Result
 
 if TYPE_CHECKING:
     from stateful_rules.adapters.temporal.control import Stops
 
+# of the time a pass may take; the rest is for recording events and labels
+EVALUATION_SHARE = 0.8
 LOG = logging.getLogger(__name__)
+CALLS = logging.getLogger("stateful_rules.calls")  # one line for every attempt to call a connector
 
 
 def reply_token(secret: str, instance_id: str) -> str:
@@ -52,6 +61,29 @@ def _plain(answer: Outcome, max_bytes: int) -> dict[str, Any]:
     return clean({**plain, "unreadable": unreadable} if unreadable else plain)
 
 
+async def _keep_alive(beat: Callable[[], None], seconds: float) -> None:
+    """Report that a call is still running, for a connector that waits without saying anything."""
+    while True:
+        await asyncio.sleep(seconds)
+        beat()
+
+
+def _methods(task: TaskType) -> list[str]:
+    """Connector methods the task type says it has."""
+    optional = {
+        "status": task.supports_status,
+        "cancel": task.supports_cancel,
+        "compensate": task.supports_compensate and task.effect == "mutating",
+    }
+    return ["invoke", *(name for name, wanted in optional.items() if wanted)]
+
+
+def _operations(task: TaskType) -> list[str]:
+    """Operations of a task, each with an activity type of its own."""
+    undo = ["status_undo"] if task.supports_status and task.effect == "mutating" else []
+    return [*_methods(task), *undo]
+
+
 class Activities:
     """Activities bound to one catalog, ruleset and set of connectors.
 
@@ -65,6 +97,15 @@ class Activities:
         missing = sorted(set(processor.catalog.tasks) - set(connectors))
         if missing:
             msg = f"no connector for task types {missing}"
+            raise ValueError(msg)
+        lacking = [
+            f"{name}.{method}"
+            for name, task in sorted(processor.catalog.tasks.items())
+            for method in _methods(task)
+            if not callable(getattr(connectors[name], method, None))
+        ]
+        if lacking:
+            msg = f"connectors lack methods their task types declare: {', '.join(lacking)}"
             raise ValueError(msg)
         self.processor = processor
         self.connectors = connectors
@@ -86,7 +127,8 @@ class Activities:
         )
         try:
             inputs = getattr(self.processor.engine, "inputs", ())
-            result["labels"] = labels(result["state"], self.processor.catalog, now, inputs=inputs)
+            build = getattr(self.processor.engine, "build", None)
+            result["labels"] = labels(result["state"], self.processor.catalog, now, inputs=inputs, build=build)
         except Exception as error:  # noqa: BLE001 - searching must not stop the session
             LOG.warning("no labels for %s: %s", session_id, type(error).__name__)
             result["labels"] = ["status:labels_failed"]
@@ -97,29 +139,94 @@ class Activities:
         self, session_id: str, state: dict[str, Any] | None, events: list[dict[str, Any]], now: int, busy: list[str]
     ) -> dict[str, Any]:
         """Run one processing pass."""
+        if activity.in_activity() and (timeout := activity.info().start_to_close_timeout):
+            # the thread cannot be cancelled: it must stop by itself, and say why, before Temporal gives up
+            DEADLINE.set(time.monotonic() + timeout.total_seconds() * EVALUATION_SHARE)
         releases = {e["stop"]: e["epoch"] for e in events if isinstance(e, dict) and e.get("kind") == "release_stop"}
         stops = await self.stops.read(releases) if self.stops else {}
         # in a thread: a long evaluation must not delay connector calls into a timeout
         return await asyncio.to_thread(self._run, session_id, state, events, now, busy, stops)
 
-    async def _stopped(self, command: dict[str, Any]) -> bool:
+    def handlers(self, task_queue: str = "") -> list[Callable[..., Any]]:
+        """One activity `<task type>:<operation>` for every task served by the queue; "" is the sessions' own."""
+        return [
+            self._handler(f"{name}:{operation}")
+            for name, task in sorted(self.processor.catalog.tasks.items())
+            if task.task_queue == task_queue
+            for operation in _operations(task)
+        ]
+
+    def _handler(self, name: str) -> Callable[..., Any]:
+        async def call(command: dict[str, Any]) -> dict[str, Any]:
+            return await self.execute(command)
+
+        return activity.defn(name=name)(call)
+
+    async def _stopped(self, command: dict[str, Any], operation: str) -> bool:
         if self.stops is None:
             return False
-        stop = f"{command['type']}:status"
+        stop = f"{command['type']}:{operation}"
         epoch = (await self.stops.read()).get(stop)
         return epoch is not None and command.get("released") != epoch
 
-    @activity.defn(name="execute")
-    async def execute(self, command: dict[str, Any]) -> dict[str, Any]:
-        """Call the connector of one command and normalise the answer."""
-        connector = self.connectors[command["type"]]
-        op = "status" if command["op"] == "status_undo" else command["op"]
-        if self.frozen and op == "cancel":
+    async def _skipped(self, command: dict[str, Any], calls: int) -> dict[str, Any] | None:
+        """The answer to give without calling the connector, if there is one."""
+        operation = "status" if command["op"] == "status_undo" else command["op"]
+        queried = self.processor.catalog.tasks[command["type"]].supports_status
+        if self.frozen and (operation == "cancel" or not queried):
             return {"outcome": str(Result.UNKNOWN)}
-        if self.frozen:
-            op = "status"  # a send planned before the backup may have happened after it
-        if op == "status" and command["op"] in ("status", "status_undo") and await self._stopped(command):
+        if calls > command.get("settings", {}).get("attempts", 1):
+            # pausing or resetting an activity in Temporal runs it again, past the limit of its task type
+            return {"outcome": str(Result.UNKNOWN), "detail": "not called again: no attempt left"}
+        asking = command["op"] in ("status", "status_undo")
+        if not (asking or calls > 1) or not await self._stopped(command, operation):
+            return None
+        if asking:
             return {"outcome": "held"}
+        return {"outcome": str(Result.UNKNOWN), "detail": "stopped by an operator while retrying"}
+
+    async def execute(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Call the connector of one command and normalise the answer.
+
+        The answer carries a `log` of the call. The same record is sent with heartbeats, so that a call that
+        times out keeps what happened until then, and written to the `stateful_rules.calls` logger. It holds
+        no parameters and no reply.
+        """
+        info = activity.info() if activity.in_activity() else None
+        attempt = info.attempt if info else 1
+        # a reset puts the attempt back to 1: the record heartbeated by the previous run still counts its call
+        previous = info.heartbeat_details[0] if info and info.heartbeat_details else {}
+        record: dict[str, Any] = {
+            "op": command["op"],
+            "key": command["key"],
+            "attempt": attempt,
+            "calls": max(attempt, previous.get("calls", 0) + 1),
+            "worker": f"{os.getpid()}@{socket.gethostname()}",
+            "queue": info.task_queue if info else "",
+            "started": datetime.now(UTC).isoformat(timespec="milliseconds"),
+        }
+        beat = (lambda: activity.heartbeat(record)) if info else None
+        notes: list[str] = []
+        record["notes"] = notes
+        started = time.monotonic()
+
+        def ended(outcome: str, error: str = "") -> dict[str, Any]:
+            record.update(ms=int((time.monotonic() - started) * 1000), outcome=outcome)
+            if error:
+                record["error"] = error
+            CALLS.info("%s:%s %s", command["type"], command["op"], json.dumps(record))
+            return record
+
+        def answered(answer: dict[str, Any], error: str = "") -> dict[str, Any]:
+            return {**answer, "log": ended(answer["outcome"], error)}
+
+        if skipped := await self._skipped(command, record["calls"]):
+            return answered(skipped)
+        connector = self.connectors[command["type"]]
+        # after a restore, a call planned before the backup may have happened after it: only ask
+        method = "status" if self.frozen or command["op"] == "status_undo" else command["op"]
+        if beat:
+            beat()
         ctx = Context(
             session_id=command["session_id"],
             instance_id=command["instance"],
@@ -127,11 +234,27 @@ class Activities:
             params=command["params"],
             ref=command["ref"],
             reply_token=reply_token(self.secret, command["instance"]),
+            notes=notes,
+            heartbeat=beat,
         )
+        every = command.get("settings", {}).get("heartbeat")
+        alive = asyncio.create_task(_keep_alive(beat, every / 3)) if beat and every else None
         try:
-            answer = await getattr(connector, op)(ctx)
-            return _plain(answer, self.processor.catalog.tasks[command["type"]].max_reply_bytes)
-        except Exception as error:  # noqa: BLE001 - any failure means the outcome is unknown
-            LOG.warning("connector %s %s failed: %s", command["type"], op, type(error).__name__)
-            cause = f"{type(error).__name__}: {error}"[:300]  # stored with the session and shown in the issue
-            return clean({"outcome": str(Result.UNKNOWN), "detail": cause, "raised": True})
+            answer = await getattr(connector, method)(ctx)
+            return answered(_plain(answer, self.processor.catalog.tasks[command["type"]].max_reply_bytes))
+        except asyncio.CancelledError:
+            ended("cancelled")  # timed out, or the worker stops
+            raise
+        except Exception as error:
+            kind = type(error).__name__
+            LOG.warning("connector %s %s failed: %s", command["type"], method, kind)
+            settings = command.get("settings", {})
+            retried = info and record["calls"] < settings.get("attempts", 1)
+            if retried and kind not in settings.get("non_retryable", ()):
+                ended("retried", kind)
+                raise  # Temporal tries again
+            cause = f"{kind}: {error}"[:300]  # stored with the session and shown in the issue
+            return answered(clean({"outcome": str(Result.UNKNOWN), "detail": cause, "raised": True}), kind)
+        finally:
+            if alive:
+                alive.cancel()

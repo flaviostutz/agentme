@@ -32,7 +32,11 @@ async def main() -> None:
     activities = Activities(
         Processor(MODELS, RegoEngine(RULES)), found, secret="example-only-secret-replace-in-real-use"
     )
-    async with await WorkflowEnvironment.start_time_skipping() as env, worker(env.client, activities, search_attributes=False):
+    # the test server has no Worker Versioning, so this runs unversioned: STAGE must be sbx, dev or tst
+    async with (
+        await WorkflowEnvironment.start_time_skipping() as env,
+        worker(env.client, activities, search_attributes=False, versioned=False),
+    ):
         sessions = Sessions(env.client, search_attributes=False)
 
         # a small order is paid and delivered

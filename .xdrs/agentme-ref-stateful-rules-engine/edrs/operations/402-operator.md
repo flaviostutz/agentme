@@ -29,7 +29,7 @@ History MUST be rebuilt from what the workflow runtime recorded, with each fact 
 
 #### 03-pause-must-send-nothing-and-keep-time
 
-A paused session MUST record events, evaluate rules and ask for the status of sent calls, and MUST NOT request, cancel or compensate. Rule deadlines MUST stand still while it is paused or held, counted once however many reasons there are. It MUST NOT complete.
+A paused session MUST record events, evaluate rules and ask for the status of sent calls, and MUST NOT invoke, cancel or compensate. Rule deadlines MUST stand still while it is paused or held, counted once however many reasons there are. It MUST NOT complete.
 
 #### 04-retry-must-not-force-anything
 
@@ -57,7 +57,7 @@ Changing facts, outcomes or goals by hand is not supported. It MUST NOT be done 
 
 #### 10-undo-after-a-goal-must-compensate-one-task
 
-An operator MAY undo the effect of one task of a session that reached its goal; before that the rules would ask for it again, so the facts MUST be changed instead. It MUST open a completed session again, retire only that task and let the normal compensation run, keeping the goal. It MUST be refused when the effect is not known to exist or cannot be compensated, when it was already undone, while an effect that depends on it still stands, and when the state of the session is gone.
+An operator MAY undo the effect of one task of a session that reached its goal; before that the rules would ask for it again, so the facts MUST be changed instead. It MUST retire only that task and let the normal compensation run, keeping the goal. It is possible only while the session is still open: a completed session is never opened again, so it MUST be refused there, and the effect is undone at the provider by hand. It MUST also be refused when the effect is not known to exist or cannot be compensated, when it was already undone, and while an effect that depends on it still stands.
 
 ## References
 

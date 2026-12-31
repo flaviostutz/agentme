@@ -11,7 +11,7 @@ from world import Rules, World, items, shop, shop_catalog
 
 @scenario
 def test_refused_payment_is_asked_again_when_an_operator_resolves_it():
-    return delivered(World().plan("charge", "request", "refused").order(0).operator(100, "resolve", "charge"))
+    return delivered(World().plan("charge", "invoke", "refused").order(0).operator(100, "resolve", "charge"))
 
 
 @scenario
@@ -33,7 +33,7 @@ def test_refund_with_approval_waits_and_a_double_click_is_harmless():
 
 @scenario
 def test_settled_payment_is_kept_and_reported():
-    world = World().plan("charge", "request", "accepted").order(0).webhook(10, "charge", "applied", final=True)
+    world = World().plan("charge", "invoke", "accepted").order(0).webhook(10, "charge", "applied", final=True)
     world.order(100, "cancelled").run(1000)
     assert "compensate" not in world.ops("charge")
     return ended(world.operator(1000, "resolve", "charge").run(), "cancelled", charges=1)
@@ -57,15 +57,15 @@ def test_resolving_a_live_anomaly_does_not_hide_a_later_problem():
 @scenario
 def test_second_shipment_needs_approval():
     world = World().order(0).input(10, "ship", {"to": "a"}).input(100, "ship", {"to": "b"}).run(1000)
-    assert world.ops("ship") == ["request"]
+    assert world.ops("ship") == ["invoke"]
     world.operator(1000, "approve", "ship", gen=2).run(2000)
-    assert world.ops("ship") == ["request", "request"]
+    assert world.ops("ship") == ["invoke", "invoke"]
     return delivered(world)
 
 
 @scenario
 def test_failed_task_kept_by_the_goal_does_not_block_forever():
-    world = World().plan("ship", "request", "refused").order(0).input(10, "ship", {"to": "a"})
+    world = World().plan("ship", "invoke", "refused").order(0).input(10, "ship", {"to": "a"})
     world.input(100, "delivery", {}).run(1000)
     assert not world.state["completed"]
     return ended(world.operator(1000, "resolve", "ship").run(), "completed", charges=1, reserves=1)
@@ -73,7 +73,7 @@ def test_failed_task_kept_by_the_goal_does_not_block_forever():
 
 @scenario
 def test_silent_task_kept_by_the_goal_can_be_settled():
-    world = World().plan("ship", "request", "accepted").order(0).input(10, "ship", {"to": "a"})
+    world = World().plan("ship", "invoke", "accepted").order(0).input(10, "ship", {"to": "a"})
     world.input(100, "delivery", {}).operator(1000, "settle", "ship").run()
     return ended(world, "completed", charges=1, reserves=1)
 
@@ -182,9 +182,9 @@ def test_rule_that_wants_a_payment_while_there_is_none_does_not_charge_forever()
     assert world.stuck
     assert world.standing("charge") == []
     world.at(9000, {"kind": "check"}).run(9500)
-    assert world.ops("charge").count("request") == 10
+    assert world.ops("charge").count("invoke") == 10
     world.operator(9500, "approve", "charge", gen=11).run(9700)  # a person may insist
-    assert world.ops("charge").count("request") > 10
+    assert world.ops("charge").count("invoke") > 10
     return ended(world.order(9700, "cancelled").run(), "cancelled")
 
 
@@ -249,7 +249,7 @@ def test_session_that_never_reaches_a_goal_is_reported():
 
 @scenario
 def test_person_who_never_answers_is_overdue_and_the_case_can_still_be_closed():
-    world = patient().plan("charge", "request", "accepted").plan("charge", "cancel", *["accepted"] * 9).order(0)
+    world = patient().plan("charge", "invoke", "accepted").plan("charge", "cancel", *["accepted"] * 9).order(0)
     world.run(3 * DAY)
     assert any("overdue task" in reason for reason in world.stuck)
     world.order(3 * DAY, "cancelled").run(6 * DAY)

@@ -47,7 +47,7 @@ def test_random_sessions_end_with_exactly_the_last_order(seed):
         world.latency = lambda _: rand.choice([0, 1, 7, 45, 119])
     for domain in ("reserve", "charge"):
         for op, answers in FAULTS.items():
-            sane = [a for a in answers if a != "refused"] if op == "request" else answers
+            sane = [a for a in answers if a != "refused"] if op == "invoke" else answers
             world.plan(domain, op, *rand.choices(sane, k=rand.randrange(8)))
     time = 0
     for sequence in range(rand.randrange(1, 25)):
@@ -79,8 +79,8 @@ def test_random_liars_are_reported_or_consistent(seed):
     world.run(20 * DAY).check()
     for instance in world.state["instances"].values():
         said = {(e["kind"]) for e in instance["evidence"]}
-        sends = [op for _, op, key in world.calls if key == instance["id"] and op in ("request", "compensate")]
-        assert max(sends.count("request"), sends.count("compensate")) <= 10
+        sends = [op for _, op, key in world.calls if key == instance["id"] and op in ("invoke", "compensate")]
+        assert max(sends.count("invoke"), sends.count("compensate")) <= 10
         assert len(instance["evidence"]) < 100
         if world.state["completed"]:
             # nothing the party itself said may be left open
@@ -191,7 +191,7 @@ def _simulate(rand: random.Random) -> None:
             )
         elif turn > cancel_at:
             break
-    requests = [c["key"] for c in sent if c["op"] == "request"]
+    requests = [c["key"] for c in sent if c["op"] == "invoke"]
     assert len(set(requests)) == 1
     assert refunded == charged, (sent, case.state["instances"])
 
@@ -203,9 +203,9 @@ def _answers(rand, command, charged, refunded, case):
         data = {"payment_id": ref} if result == "applied" else None
         return case.event(kind="outcome", instance=instance, op=kind_op, outcome=result, ref=ref, data=data)
 
-    if op == "request":
+    if op == "invoke":
         charged.add(instance)
-        return [event("request", rand.choice(["accepted", "unknown"]), instance), event("reply", "applied", instance)]
+        return [event("invoke", rand.choice(["accepted", "unknown"]), instance), event("reply", "applied", instance)]
     if op == "compensate":
         refunded.add(instance)
         return [event("compensate", "applied", f"r-{instance}")]

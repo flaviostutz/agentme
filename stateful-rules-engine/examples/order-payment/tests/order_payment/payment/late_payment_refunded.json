@@ -14,7 +14,7 @@
    "kind": "outcome",
    "task": "task.payment.charge",
    "item": "o1",
-   "op": "request",
+   "op": "invoke",
    "outcome": "accepted",
    "ref": "p1"
   },
@@ -35,7 +35,7 @@
  "expect": {
   "goal": "goal.order.expired",
   "commands": [
-   "request payment.charge",
+   "invoke payment.charge",
    "cancel payment.charge",
    "compensate payment.charge"
   ]

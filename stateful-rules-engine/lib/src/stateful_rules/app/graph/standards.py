@@ -182,25 +182,15 @@ def _meanings(model: type[BaseModel]) -> list[str]:
     return errors
 
 
-def _glossary(catalog: Catalog) -> list[str]:
-    """Names and attributes use terms their aggregate defines, and attributes say what they mean."""
+def _attribute_meanings(catalog: Catalog) -> list[str]:
+    """Every attribute of a fact, task or goal model says what it means."""
     errors: list[str] = []
-    named: dict[str, set[str]] = {}
     seen: set[type] = set()
-    for name, entry in [*catalog.facts.items(), *catalog.tasks.items(), *catalog.goals.items()]:
-        words = named.setdefault(entry.aggregate, set())
-        words.add(split_name(name)[1].split(".")[1])
+    for entry in [*catalog.facts.values(), *catalog.tasks.values(), *catalog.goals.values()]:
         for kind in ("model", "params_model", "reply_model"):
             model = getattr(entry, kind, None)
             for found in _models(model, seen) if model else ():
-                words.update(found.model_fields)
                 errors += _meanings(found)
-    for aggregate, words in sorted(named.items()):
-        terms = catalog.glossary.get(aggregate, {})
-        for term, definition in terms.items():
-            errors += _words(definition, f"{aggregate} glossary term {term}", "definition", DESCRIPTION_WORDS)
-        unknown = {part for word in words - set(terms) for part in word.split("_")} - set(terms)
-        errors += [f"{aggregate}: {term!r} is not defined in its glossary" for term in sorted(unknown)]
     return errors
 
 
@@ -287,6 +277,15 @@ def _type_of(model: Any, path: list[str]) -> Any:
     return model
 
 
+def _late_windows(catalog: Catalog) -> list[str]:
+    """A completed session is never opened again, so how long it waits for late news is a decision."""
+    return [
+        f"{name}: state late_window, the seconds its session stays open for late news (0 closes it at once)"
+        for name, task in sorted(catalog.tasks.items())
+        if task.effect == "mutating" and task.late_window is None
+    ]
+
+
 def check_standards(
     rules: list[Rule],
     files: list[SourceFile],
@@ -296,8 +295,8 @@ def check_standards(
 ) -> list[str]:
     """Every breach of the modelling standards; empty when they hold."""
     root = facts_schema(catalog)
-    errors = _catalog_docs(catalog, root) + _priorities(catalog)
-    errors += _glossary(catalog) + _tags(catalog)
+    errors = _catalog_docs(catalog, root) + _priorities(catalog) + _late_windows(catalog)
+    errors += _attribute_meanings(catalog) + _tags(catalog)
     errors += _ownership(rules, files, catalog, rules_dir) + _reads(rules, catalog) + _task_files(catalog, rules_dir)
     for rule in rules:
         if rule.kind != "helper" and rule.rule_id:

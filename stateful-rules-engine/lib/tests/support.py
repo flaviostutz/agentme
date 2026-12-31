@@ -44,7 +44,7 @@ async def running(provider, catalog=CATALOG):
     activities = Activities(Processor(catalog, engine), connectors, SECRET)
     async with (
         await WorkflowEnvironment.start_time_skipping() as env,
-        worker(env.client, activities, search_attributes=False),
+        worker(env.client, activities, search_attributes=False, versioned=False),
     ):
         yield env, Sessions(env.client, search_attributes=False)
 

@@ -1,7 +1,6 @@
 """Rules engine adapter for OPA Rego through regopy."""
 
 import contextlib
-import hashlib
 import json
 import queue
 import re
@@ -12,7 +11,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from stateful_rules.app.evaluation.ports import Evaluation, EvaluationError
+from stateful_rules.app.evaluation.ports import Evaluation, EvaluationError, time_left
+from stateful_rules.compat import app_digest, build_of, library_digest
 
 LIB_DIR = Path(__file__).parent / "lib"
 PAGE_BYTES = 4096
@@ -24,30 +24,17 @@ def rule_files(rules_dir: Path) -> list[Path]:
     return sorted(p for p in rules_dir.rglob("*.rego") if not p.name.endswith("_test.rego"))
 
 
-def digest_of(rules_dir: Path) -> str:
-    """Content hash of a ruleset."""
-    digest = hashlib.sha256()
-    for path in rule_files(rules_dir):
-        digest.update(path.relative_to(rules_dir).as_posix().encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()[:16]
-
-
 def read_manifest(rules_dir: Path) -> dict[str, Any]:
     """`manifest.json` of a ruleset: what the engine needs to run it."""
     return json.loads((rules_dir / "manifest.json").read_text())
-
-
-def build_of(rules_digest: str, catalog_digest: str) -> str:
-    """One fingerprint of everything that decides how a session is processed."""
-    return hashlib.sha256(f"{rules_digest}:{catalog_digest}".encode()).hexdigest()[:16]
 
 
 def write_manifest(rules_dir: Path, records: dict[str, Any] | None = None) -> None:
     """Record what was built; `records` are the catalog digest and what was derived from the rules."""
     derived = dict(records or {})
     if (catalog := derived.pop("catalog", None)) is not None:
-        derived = {"build": build_of(digest_of(rules_dir), catalog), **derived}
+        app = app_digest(rules_dir, derived.get("depends_on", {}))
+        derived = {"build": build_of(app, catalog, library_digest()), **derived}
     (rules_dir / "manifest.json").write_text(json.dumps(derived) + "\n")
 
 
@@ -145,7 +132,7 @@ class RegoEngine:
         self.build: str | None = manifest["build"] if verify else None
         self.inputs: list[str] = manifest.get("inputs", [])  # read by rules, recorded by build
         self.depends_on: dict[str, list[str]] = manifest.get("depends_on", {})  # derived from rules by build
-        self.digest = digest_of(self.rules_dir)
+        self.app = app_digest(self.rules_dir, self.depends_on) if verify else ""
         files = [*rule_files(LIB_DIR), *rule_files(self.rules_dir)]
         self.modules = {path.as_posix(): path.read_text() for path in files}
         found = (_PACKAGE.search(source) for source in self.modules.values())
@@ -157,9 +144,9 @@ class RegoEngine:
             self._idle.put(None)  # started on first use
 
     def check_build(self, catalog_digest: str) -> None:
-        """Refuse to run when the rules or the catalog are not the ones `build` saw."""
-        if self.build is not None and self.build != build_of(self.digest, catalog_digest):
-            msg = "the rules or the catalog changed since the last build: run `stateful-rules build`"
+        """Refuse to run when the application, the catalog or the library are not the ones `build` saw."""
+        if self.build is not None and self.build != build_of(self.app, catalog_digest, library_digest()):
+            msg = "the application, the catalog or the library changed since the last build: run `stateful-rules build`"
             raise EvaluationError(msg)
 
     def evaluate(self, facts: dict[str, Any]) -> Evaluation:
@@ -186,9 +173,11 @@ class RegoEngine:
         """Answer of a child process; empty when it died."""
         child = self._idle.get()
         done, answer, verdict = threading.Event(), "", []
+        left = time_left()
+        limit = self.timeout if left is None else max(min(self.timeout, left), 0)
         try:
             child = child or _Child(self.modules)
-            guard = threading.Thread(target=self._guard, args=(child, done, verdict), daemon=True)
+            guard = threading.Thread(target=self._guard, args=(child, done, verdict, limit), daemon=True)
             guard.start()
             try:
                 answer = child.ask(line)
@@ -207,12 +196,12 @@ class RegoEngine:
             raise EvaluationError(msg)
         return answer
 
-    def _guard(self, child: _Child, done: threading.Event, verdict: list[str]) -> None:
+    def _guard(self, child: _Child, done: threading.Event, verdict: list[str], limit: float) -> None:
         """Stop a process that takes too long or too much memory."""
-        end = time.monotonic() + self.timeout
+        end = time.monotonic() + limit
         while not done.wait(max(0, min(0.1, end - time.monotonic()))):
             if time.monotonic() >= end:
-                verdict.append(f"{self.timeout} seconds")
+                verdict.append(f"{limit:g} seconds")
             elif child.megabytes() > self.max_mb:
                 verdict.append(f"{self.max_mb} MB")
             if verdict:

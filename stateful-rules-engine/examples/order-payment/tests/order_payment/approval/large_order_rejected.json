@@ -25,7 +25,7 @@
  "expect": {
   "goal": "goal.order.rejected",
   "commands": [
-   "request approval.review"
+   "invoke approval.review"
   ]
  }
 }

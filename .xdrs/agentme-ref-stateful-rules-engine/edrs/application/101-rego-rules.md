@@ -123,14 +123,13 @@ Lint MUST fail on any of these:
 | Schemas | unknown attributes, wrong types and values not allowed, also inside functions; `params` or `value` not matching their pydantic model, including the type and allowed values of what they copy; a key fact path that does not exist |
 | Adapters | a task without a connector, a connector without a task, a connector missing an operation its contract promises, a connector outside its aggregate, an adapter module no task uses |
 | Orphans | a fact no rule produces or reads, a task no rule asks for, a published fact no other aggregate reads, a helper rule nothing uses |
-| Modelling | breaches of rules 08 to 10 and of [agentme-ref-stateful-rules-engine-adr-policy-203](../../adrs/data/203-aggregates.md): descriptions, glossary, attribute meanings, rule ids, folders, file size, missing sample replies and scenarios |
-| Generated files | files in `_generated/` that do not match the rules and models |
+| Modelling | breaches of rules 08 to 10 and of [agentme-ref-stateful-rules-engine-adr-policy-203](../../adrs/data/203-aggregates.md): descriptions, attribute meanings, rule ids, folders, file size, missing sample replies and scenarios |
 | Conflicts | two rules that may give one fact, goal, timer or task different values at once (rule 12) |
 | Engine | `every`, a file `regopy` cannot load, a scenario in which the rules fail to evaluate |
 | Goals | a goal without a `priority`, two goals with the same one, or goal attributes not matching their model |
 | Coverage | a rule that fires in no scenario (rule 13) |
 | Engines | `regopy` and `opa` producing different outputs for any evaluation of a scenario |
-| Build | `manifest.json` or `_generated/` not matching the rules and catalog (rule 14) |
+| Build | `manifest.json` not matching the rules and catalog (rule 14) |
 
 Lint MUST be run with `--connectors` when any rule asks for a task.
 
@@ -157,9 +156,9 @@ need them, so a new rule can be built and tried with `simulate` before its scena
 
 #### 14-build-must-produce-what-lint-only-checks
 
-`stateful-rules build` MUST be the only command that writes `manifest.json` and `_generated/`. It writes nothing
-while the rules or the catalog have errors. `lint` MUST NOT write; it fails on anything out of date. The built files
-MUST be committed. A pipeline that runs `build` before `lint` MUST also fail when the build changes a committed file.
+`stateful-rules build` MUST be the only command that writes `manifest.json`. It writes nothing
+while the rules or the catalog have errors. `lint` MUST NOT write; it fails on anything out of date.
+The manifest MUST be committed. A pipeline that runs `build` before `lint` MUST also fail when the build changes a committed file.
 
 `manifest.json` holds what the engine needs: a `build` fingerprint of the rules files and catalog declarations, the
 `inputs` that rules read and the task `depends_on`. At startup the engine MUST refuse to run when `manifest.json` is

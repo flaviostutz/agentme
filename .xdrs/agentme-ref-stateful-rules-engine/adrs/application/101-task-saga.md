@@ -20,7 +20,7 @@ How do external actions stay consistent with what the rules currently need?
 ### Details
 
 ```text
-wanted -> requested -> done
+wanted -> invoked -> done
 retired, never sent ............................ settled
 retired, outcome unknown -> cancel, status ..... settled, or compensate
 retired, effect happened -> compensate ......... settled
@@ -41,7 +41,7 @@ Instance state MUST be derived from the set of recorded, de-duplicated evidence,
 
 #### 04-retired-instances-must-reach-zero-effect
 
-A retired instance MUST be cancelled, proven not to have happened, or compensated. Late evidence of success MUST reopen a settled instance. An effect reported both as done and as failed MUST be confirmed by a status query before it is compensated. Its reply MUST be hidden from rules. An effect counts as soon as any answer shows it, even when its reply fails validation: the reply is not used, but the effect is still compensated.
+A retired instance MUST be cancelled, proven not to have happened, or compensated. Late evidence of success MUST reopen a settled instance while its session is open. An effect reported both as done and as failed MUST be confirmed by a status query before it is compensated. Its reply MUST be hidden from rules. An effect counts as soon as any answer shows it, even when its reply fails validation: the reply is not used, but the effect is still compensated.
 
 #### 05-compensation-must-come-from-the-catalog
 
@@ -97,7 +97,7 @@ An irreversible effect MUST declare a correction or require human approval befor
 
 #### 08-unknown-outcomes-must-be-verified
 
-At most one call MAY run per task instance, and nothing new MAY be decided about an instance while its call runs. Calls of different instances SHOULD run in parallel, so that one slow party does not delay the others. After a timeout the engine MUST query status; it MUST NOT blindly resend unless the provider guarantees idempotency for the instance id. "Not found" counts only after the declared visibility delay, measured from the end of the call. A cancel MUST report the fate of the request: not applied when stopped, applied when too late. A cancel or compensation call that got lost MUST be repeated once a status query shows it had no effect.
+At most one call MAY run per task instance, and nothing new MAY be decided about an instance while its call runs. Calls of different instances SHOULD run in parallel, so that one slow party does not delay the others. After a timeout the engine MUST query status; it MUST NOT blindly resend unless the provider guarantees idempotency for the instance id. A `read_only` task type without a status query is invoked again with the same key, with backoff, at most `max_sends` times, then waits for an operator. A call that no worker took, tried once, counts as not sent. "Not found" counts only after the declared visibility delay, measured from the end of the call. A cancel MUST report the fate of the request: not applied when stopped, applied when too late. A cancel or compensation call that got lost MUST be repeated once a status query shows it had no effect.
 
 A party that confirmed a call and then does not know it MUST NOT get the call again without approval by an operator. The same holds after a declared number of sends that never arrived. An answer MUST be compared only with answers given after the latest send.
 

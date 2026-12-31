@@ -1,8 +1,12 @@
 """Connector contract: the only code a project writes to reach an external party."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
+
+MAX_NOTES = 20  # per call
+NOTE_CHARS = 200
 
 
 class Result(StrEnum):
@@ -57,6 +61,15 @@ class Context:
     params: dict[str, Any] = field(default_factory=dict)
     ref: str | None = None
     reply_token: str = ""
+    notes: list[str] = field(default_factory=list, compare=False)
+    heartbeat: Callable[[], None] | None = field(default=None, compare=False)
+
+    def note(self, text: str) -> None:
+        """Add a line to the log of this call, kept in the history. No personal data and no secrets."""
+        if len(self.notes) < MAX_NOTES:
+            self.notes.append(str(text)[:NOTE_CHARS])
+        if self.heartbeat:
+            self.heartbeat()
 
 
 @runtime_checkable
@@ -71,22 +84,19 @@ class Lister(Protocol):
 class Connector(Protocol):
     """Stateless adapter to one external party, one per task type.
 
+    Only `invoke` is always needed. The task type declares which of these it also has, each
+    `async def <name>(self, ctx: Context) -> Outcome`:
+
+    - `status`: report what happened to the call identified by ctx.key.
+    - `cancel`: stop a pending call and report its fate: not_applied when stopped, applied when too late.
+    - `compensate`: undo an effect that happened.
+
+    Without `status`, a call with an unknown outcome is invoked again with the same key.
+
     An exception means the outcome is unknown. Its type and message are stored with the session and
     shown in a `call_failed` issue, so messages must carry no secrets or personal data.
     """
 
-    async def request(self, ctx: Context) -> Outcome:
-        """Ask for the effect."""
-        ...
-
-    async def status(self, ctx: Context) -> Outcome:
-        """Report what happened to the request identified by ctx.key."""
-        ...
-
-    async def cancel(self, ctx: Context) -> Outcome:
-        """Stop a request and report its fate: not_applied when stopped, applied when too late."""
-        ...
-
-    async def compensate(self, ctx: Context) -> Outcome:
-        """Undo an effect that happened."""
+    async def invoke(self, ctx: Context) -> Outcome:
+        """Ask for the effect or the answer."""
         ...

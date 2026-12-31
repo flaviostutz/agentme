@@ -12,6 +12,7 @@ from typing import Any
 
 from temporalio.client import Client
 
+from stateful_rules import compat
 from stateful_rules.adapters.connectors.rego import engine
 from stateful_rules.adapters.connectors.rego.analyze import analyze, sources, type_errors
 from stateful_rules.adapters.connectors.rego.reference import OpaReference
@@ -22,11 +23,12 @@ from stateful_rules.app.evaluation.coverage import check_scenarios
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.evaluation.simulate import simulate
 from stateful_rules.app.facts.catalog import Catalog
-from stateful_rules.app.graph.export import GENERATED, generated_files
+from stateful_rules.app.graph.export import generated_files
 from stateful_rules.app.graph.lint import depends_on, lint
 from stateful_rules.app.graph.model import Rule, SourceFile, expand
 from stateful_rules.app.graph.schema import schema_text
 from stateful_rules.app.graph.standards import check_standards
+from stateful_rules.app.operations import views
 
 _OPERATOR = ("approve", "settle", "resolve", "reopen", "pause", "resume", "undo")
 _CRISIS = ("search", "stops", "stop", "lift")  # not about one session
@@ -60,7 +62,7 @@ async def _reconcile(sessions: Sessions, catalog: Catalog, args: argparse.Namesp
     return {**result, "not_frozen": sum(1 for s in found if not s["frozen"]), "unchecked": waiting}
 
 
-_OWNED = ("*.json", "*.mmd")  # what the tool may delete from _generated/
+_OWNED = ("*.json", "*.mmd")  # what the tool may delete from its graph folder
 
 
 def _current(args: argparse.Namespace, catalog: Catalog, rules: list[Rule]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -69,32 +71,25 @@ def _current(args: argparse.Namespace, catalog: Catalog, rules: list[Rule]) -> t
     manifest = engine.read_manifest(args.rules) if path.exists() else {}
     read = {r.fact for rule in expand(rules) for r in rule.reads if r.fact.startswith("input.")}
     derived = {"inputs": sorted(read), "depends_on": depends_on(rules, catalog)}
-    return manifest, {"build": engine.build_of(engine.digest_of(args.rules), catalog.digest()), **derived}
+    app = compat.app_digest(args.rules, derived["depends_on"])
+    return manifest, {"build": compat.build_of(app, catalog.digest(), compat.library_digest()), **derived}
 
 
-def _generated_folder(args: argparse.Namespace) -> Path:
-    return args.rules / GENERATED
+def _graph_folder(args: argparse.Namespace) -> Path:
+    """Temporary and never committed: the graph and diagrams, beside the application folder."""
+    rules = args.rules.resolve()
+    return rules.parent / ".tmp" / "rules-graph" / rules.name
 
 
-def _left_over(folder: Path, outputs: dict[str, str]) -> list[Path]:
-    return sorted(path for pattern in _OWNED for path in folder.glob(pattern) if path.name not in outputs)
-
-
-def _stale(folder: Path, outputs: dict[str, str]) -> list[str]:
-    errors = [
-        f"missing or out of date: {folder / name}"
-        for name, text in outputs.items()
-        if not (folder / name).exists() or (folder / name).read_text() != text
-    ]
-    return errors + [f"no longer generated, delete: {path}" for path in _left_over(folder, outputs)]
-
-
-def _write(folder: Path, outputs: dict[str, str]) -> None:
+def _write_graph(args: argparse.Namespace, catalog: Catalog, rules: list[Rule], files: list[SourceFile]) -> Path:
+    """Write the graph files and remove the ones of aggregates that are gone."""
+    folder, outputs = _graph_folder(args), generated_files(rules, catalog, files)
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in outputs.items():
         (folder / name).write_text(text)
-    for path in _left_over(folder, outputs):
-        path.unlink()
+    for path in (p for pattern in _OWNED for p in folder.glob(pattern) if p.name not in outputs):
+        path.unlink(missing_ok=True)
+    return folder
 
 
 def _scenario_folder(args: argparse.Namespace) -> Path:
@@ -142,7 +137,7 @@ def _report(errors: list[str]) -> int:
 
 
 def run_build(args: argparse.Namespace) -> int:
-    """Write manifest.json and _generated/."""
+    """Write manifest.json."""
     catalog = load_catalog(args.catalog)
     rules, files = analyze(args.rules), sources(args.rules)
     errors = _rule_errors(args, catalog, rules, files)
@@ -151,12 +146,11 @@ def run_build(args: argparse.Namespace) -> int:
         if manifest != wanted:
             derived = {key: wanted[key] for key in ("inputs", "depends_on")}
             engine.write_manifest(args.rules, {"catalog": catalog.digest(), **derived})
-        _write(_generated_folder(args), generated_files(rules, catalog, files))
     return _report(errors)
 
 
 def run_lint(args: argparse.Namespace) -> int:
-    """Check rules, catalog, that the build is up to date, and the scenarios; nothing is written."""
+    """Check rules, catalog, that the build is up to date, and the scenarios; writes nothing."""
     catalog = load_catalog(args.catalog)
     rules, files = analyze(args.rules), sources(args.rules)
     errors = _rule_errors(args, catalog, rules, files) + _untested(args, rules)
@@ -164,22 +158,35 @@ def run_lint(args: argparse.Namespace) -> int:
         manifest, wanted = _current(args, catalog, rules)
         if manifest != wanted:
             errors = ["manifest.json is out of date: run `stateful-rules build`"]
-    if not errors:
-        stale = _stale(_generated_folder(args), generated_files(rules, catalog, files))
-        errors = [f"{error} (run `stateful-rules build`)" for error in stale]
     return _report(errors or _scenario_errors(args, catalog, rules))
 
 
-def run_graph(args: argparse.Namespace) -> int:
-    """Write the generated files of the application, or fail when they are stale."""
+def run_build_id(args: argparse.Namespace) -> int:
+    """Print the Build IDs of this application and library, with the parts of the session one.
+
+    It reads only what a worker reads, so it runs inside an image: compare the IDs of a hotfix
+    image with those of the workers it replaces.
+    """
     catalog = load_catalog(args.catalog)
-    outputs = generated_files(analyze(args.rules), catalog, sources(args.rules))
-    if args.check:
-        errors = _stale(_generated_folder(args), outputs)
-        for error in errors:
-            print(error, file=sys.stderr)
-        return 1 if errors else 0
-    _write(_generated_folder(args), outputs)
+    path = args.rules / "manifest.json"
+    manifest = engine.read_manifest(args.rules) if path.exists() else {}
+    parts = {
+        "app": compat.app_digest(args.rules, manifest.get("depends_on", {})),
+        "catalog": catalog.digest(),
+        "library": compat.library_digest(),
+    }
+    build = compat.build_of(**parts)
+    print(json.dumps({"build": build, **parts, "control": compat.control_digest()}, indent=1))
+    if manifest.get("build") != build:
+        print("manifest.json is out of date: run `stateful-rules build`", file=sys.stderr)
+        return 1
+    return 0
+
+
+def run_graph(args: argparse.Namespace) -> int:
+    """Write the graph and diagrams of the application to a temporary folder and print where."""
+    catalog = load_catalog(args.catalog)
+    print(_write_graph(args, catalog, analyze(args.rules), sources(args.rules)))
     return 0
 
 
@@ -242,9 +249,7 @@ async def run_session(args: argparse.Namespace) -> int:
     actor = os.environ.get("USER", "cli")
     result: Any
     if args.command == "send":
-        value = json.loads(args.value)
-        catalog.validate_input(args.name, value)
-        result = await sessions.send_input(args.session, args.name, value)
+        result = await operations.send_input(args.session, args.name, json.loads(args.value))
     elif args.command in _OPERATOR:
         given = {"instance": args.instance, "evidence": args.evidence}
         result = await operations.act(args.session, args.command, actor=actor, **given)
@@ -259,10 +264,15 @@ async def run_session(args: argparse.Namespace) -> int:
     elif args.command == "replay":
         result = await sessions.replay(json.loads(args.events.read_text()))
     elif args.command == "show":
-        state = await sessions.state(args.session)
-        result = {"summary": monitor.summary(state, catalog, now), "facts": monitor.facts_of(state, catalog)}
+        state, missing = await sessions.state(args.session), {}
+        result = {
+            "build": await sessions.build_id_of(args.session),
+            "summary": views.readable(missing, "summary", lambda: monitor.summary(state, catalog, now)),
+            "facts": views.readable(missing, "facts", lambda: monitor.facts_of(state, catalog)),
+            "missing": missing,
+        }
     else:
-        result = monitor.explain(await sessions.state(args.session), catalog, args.instance)
+        result = await operations.explain(args.session, args.instance)
     print(json.dumps(result, indent=1))
     return 0
 
@@ -287,7 +297,7 @@ def _operations_options(commands: Any, remote: argparse.ArgumentParser) -> None:
     found["history"].add_argument("--cursor", type=int, default=0)
     for name in ("stop", "lift"):
         found[name].add_argument("task", help="task type, such as task.payment.charge")
-        found[name].add_argument("--op", action="append", help="request, cancel, compensate or status; default all")
+        found[name].add_argument("--op", action="append", help="invoke, cancel, compensate or status; default all")
     found["stop"].add_argument("--reason", default="")
     found["lift"].add_argument("--rate", type=int, required=True, help="held sessions released a minute")
 
@@ -298,11 +308,10 @@ def parser() -> argparse.ArgumentParser:
     commands = root.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--catalog", required=True, help="module:attribute of the Catalog")
-    for name in ("build", "lint", "graph", "simulate", "scenarios"):
+    for name in ("build", "lint", "graph", "build-id", "simulate", "scenarios"):
         command = commands.add_parser(name, parents=[common])
         command.add_argument("--rules", type=Path, required=True)
     _check_options(*(commands.choices[name] for name in ("build", "lint", "scenarios")))
-    commands.choices["graph"].add_argument("--check", action="store_true", help="fail when stale")
     commands.choices["simulate"].add_argument("--events", type=Path, required=True, help="JSON list of events")
     remote = argparse.ArgumentParser(add_help=False, parents=[common])
     remote.add_argument("--address", default="localhost:7233")
@@ -334,16 +343,16 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Run one command."""
     args = parser().parse_args(argv)
-    if args.command == "build":
-        return run_build(args)
-    if args.command == "lint":
-        return run_lint(args)
-    if args.command == "graph":
-        return run_graph(args)
-    if args.command == "simulate":
-        return run_simulate(args)
-    if args.command == "scenarios":
-        return run_scenarios(args)
+    local = {
+        "build": run_build,
+        "lint": run_lint,
+        "graph": run_graph,
+        "build-id": run_build_id,
+        "simulate": run_simulate,
+        "scenarios": run_scenarios,
+    }
+    if run := local.get(args.command):
+        return run(args)
     return asyncio.run(run_session(args))
 
 

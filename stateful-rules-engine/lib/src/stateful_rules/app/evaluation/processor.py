@@ -18,7 +18,7 @@ from stateful_rules.app.evaluation.bounds import (
     short_ref,
 )
 from stateful_rules.app.evaluation.control import TIMER_WAKE, held_call, thaw, wait_for
-from stateful_rules.app.evaluation.ports import EvaluationError, RulesEngine
+from stateful_rules.app.evaluation.ports import Evaluation, EvaluationError, RulesEngine, time_left
 from stateful_rules.app.evaluation.views import Instance, State, is_open, issues_of, project
 from stateful_rules.app.facts.catalog import Catalog, TaskType, validate_value
 from stateful_rules.app.facts.naming import (
@@ -50,8 +50,8 @@ MAX_ANOMALIES = 20  # per task instance; later ones are only counted
 MAX_EVIDENCE = 60  # per task instance; repetitions in the middle are dropped
 MAX_DETAIL = 300  # characters of a party's own message
 _ID_PARTS = 6  # session, first event, aggregate, name, item, generation with fingerprint
-_OPS = ("request", "status", "cancel", "compensate", "status_undo", "reply")
-_ACTIONS = (Step.REQUEST, Step.CANCEL, Step.COMPENSATE)
+_OPS = ("invoke", "status", "cancel", "compensate", "status_undo", "reply")
+_ACTIONS = (Step.INVOKE, Step.CANCEL, Step.COMPENSATE)
 _UNDO = {
     "accepted": "undo_accepted",
     "applied": "undo_applied",
@@ -61,7 +61,12 @@ _UNDO = {
 # a party took back or changed what it said: an operator may settle even a wanted task
 _DOUBTS = {"contradictory_answers", "undone_while_wanted", "reference_reused", "reply_changed"}
 _RESULTS = tuple(str(result) for result in Outcomes)
-_SENDING = (Step.REQUEST, Step.CANCEL, Step.COMPENSATE)
+_SENDING = (Step.INVOKE, Step.CANCEL, Step.COMPENSATE)
+
+
+def _known_outcome(event: Event) -> bool:
+    """A party's result, or `not_sent`, which only the engine can know about its own calls."""
+    return event.get("outcome") in _RESULTS or (event.get("outcome") == "not_sent" and event.get("op") != "reply")
 
 
 def new_state(session_id: str) -> State:
@@ -304,7 +309,7 @@ class Processor:
         kind = event.get("kind")
         if kind == "input":
             self._record_input(state, event, now)
-        elif kind == "outcome" and event.get("op") in _OPS and event.get("outcome") in _RESULTS:
+        elif kind == "outcome" and event.get("op") in _OPS and _known_outcome(event):
             self._record_outcome(state, event, now)
         elif kind == "release_stop":
             state["released"][str(event["stop"])] = int(event["epoch"])
@@ -386,9 +391,16 @@ class Processor:
 
     def _record_news(self, state: State, instance: Instance, op: str, event: Event, now: int) -> None:
         result, ref, event_id = event["outcome"], event.get("ref"), event["id"]
+        if result == "not_sent":
+            # no worker took the call, so nothing happened; a status query that was not asked says nothing
+            if op in ("invoke", "compensate"):
+                _add(instance, "not_sent", event_id, now, ref, **_said(event))
+            elif op == "cancel":
+                _add(instance, "cancel_unknown", event_id, now, ref, **_said(event))
+            return
         if result == "not_found":
             # counted from the end of the call: its request may still be on the way
-            sent = [e["at"] for e in instance["evidence"] if e["kind"].endswith(("requested", "unknown"))]
+            sent = [e["at"] for e in instance["evidence"] if e["kind"].endswith(("invoked", "unknown"))]
             if sent and now - sent[-1] < self._task(instance).visibility_delay:
                 return
         if op in ("status", "status_undo") and not self._found(instance, op, result, now):
@@ -413,7 +425,7 @@ class Processor:
 
     def _found(self, instance: Instance, op: str, result: str, now: int) -> bool:
         """Note that the party was asked. After a restore it may know a call this state has no record of."""
-        sent = "undo_requested" if op == "status_undo" else "requested"
+        sent = "undo_invoked" if op == "status_undo" else "invoked"
         if result == "unknown":
             return sent in kinds(instance)
         instance["checked"][op] = now
@@ -423,6 +435,8 @@ class Processor:
 
     def _record_answer(self, state: State, instance: Instance, op: str, event: Event, now: int) -> None:
         result, ref, event_id, before = event["outcome"], event.get("ref"), event["id"], kinds(instance)
+        if result == "accepted" and op == "invoke" and self._task(instance).mode == "sync":
+            _anomaly(instance, "sync_accepted", event_id, now)
         if result == "applied":
             self._record_applied(state, instance, event, now)
         elif op != "cancel" or result in ("not_applied", "not_found"):
@@ -519,10 +533,12 @@ class Processor:
         if kind == "undo":
             return self._undo(state, instance, event, now)
         if kind == "approve":
-            if step is Step.REQUEST and instance.get("looping"):
+            if step is Step.INVOKE and instance.get("looping"):
                 instance["looping"], state["repeats"] = False, {}
                 return True
-            again = step in (Step.STATUS, Step.STATUS_UNDO) and doubt(instance, self._task(instance))
+            again = step in (Step.STATUS, Step.STATUS_UNDO, Step.WAIT_APPROVAL) and doubt(
+                instance, self._task(instance)
+            )
             if step is Step.WAIT_APPROVAL or again:
                 _add(instance, "resend" if again else "approved", event["id"], now)
                 return True
@@ -593,13 +609,28 @@ class Processor:
         outputs: dict[str, Any] = {}
         timers: dict[str, Any] = {}
         for _ in range(MAX_PASSES):
-            result = self.engine.evaluate(project(work, self.catalog, outputs, timers))
+            result = self._evaluate_once(project(work, self.catalog, outputs, timers))
             new_outputs, new_timers = self._collect(work, result.emits, now)
             if new_outputs == outputs and new_timers == timers:
                 return outputs, timers, result.tasks
             outputs, timers = new_outputs, new_timers
         msg = "rule outputs did not converge"
         raise EvaluationError(msg)
+
+    def _evaluate_once(self, facts: dict[str, Any]) -> Evaluation:
+        """One evaluation, unless the pass has no time left for it."""
+        self._in_time()
+        try:
+            return self.engine.evaluate(facts)
+        except EvaluationError:
+            self._in_time()  # it was cut short by the pass, which is what has to be reported
+            raise
+
+    def _in_time(self) -> None:
+        left = time_left()
+        if left is not None and left <= 0:
+            msg = "the pass ran out of time: the rules take too long for the facts of this session"
+            raise EvaluationError(msg)
 
     def _goal_value(self, name: str, given: Any) -> dict[str, Any]:
         """The aspects a rule gives a goal, with its priority."""
@@ -735,14 +766,14 @@ class Processor:
         known = {"id": instance_id, "type": name, "item": item, "gen": int(generation), "created_at": now}
         instance = {**_blank(), **known, "retired": True, "retired_at": now, "reason": "found again after it was lost"}
         instance["needs"] = list(self.engine.depends_on.get(name, []))
-        _add(instance, "requested", "found", now)
+        _add(instance, "invoked", "found", now)
         state["instances"][instance_id] = instance
         return instance
 
     def _retire(self, work: State, instance: Instance, reason: str, now: int) -> None:
-        if work.get("restored") and "requested" not in kinds(instance) and "status" not in instance["checked"]:
-            _add(instance, "requested", "assumed", now)  # may have been sent after the backup: ask first
-        if "requested" not in kinds(instance):
+        if work.get("restored") and "invoked" not in kinds(instance) and "status" not in instance["checked"]:
+            _add(instance, "invoked", "assumed", now)  # may have been sent after the backup: ask first
+        if "invoked" not in kinds(instance):
             del work["instances"][instance["id"]]  # never left the engine
             return
         instance.update(retired=True, reason=reason, retired_at=now)
@@ -773,7 +804,7 @@ class Processor:
             if not old["retired"]:
                 continue
             place, seen = (old["type"], old["item"]), kinds(old)
-            if "requested" in seen and (seen & HAPPENED or not seen & FAILED):
+            if "invoked" in seen and (seen & HAPPENED or not seen & FAILED):
                 index.sent.add(place)
             if old["id"] in busy or is_open(old, self.catalog):
                 index.unsettled.setdefault(place, set()).add(old["id"])
@@ -790,7 +821,7 @@ class Processor:
                 ids.discard(instance["id"])
 
     def _blocked(self, instance: Instance, step: Step, index: _Index) -> bool:
-        if step is Step.REQUEST:
+        if step is Step.INVOKE:
             # a looping task is shown as an issue until an operator approves or an input changes;
             # a replacement waits until the previous instance is settled
             return bool(instance.get("looping") or index.unsettled.get((instance["type"], instance["item"])))
@@ -802,14 +833,15 @@ class Processor:
         state["blocked"] = {}
         turn.index = self._index(state, turn.given.busy)
         for instance in list(state["instances"].values()):
-            if "requested" not in kinds(instance):
+            if "invoked" not in kinds(instance):
                 instance["repeats"] = (instance["type"], instance["item"]) in turn.index.sent
             step = step_of(instance, self._task(instance))
             since = state["frozen_since"]
             undo = step in (Step.STATUS_UNDO, Step.COMPENSATE)
             checked = instance["checked"].get("status_undo" if undo else "status", -1)
             ask = since is not None or (state["restored"] and step is not Step.CANCEL and checked < 0)
-            if step in (Step.STATUS, Step.STATUS_UNDO) or (ask and step in _SENDING):
+            asks = step in (Step.STATUS, Step.STATUS_UNDO) or (ask and step in _SENDING)
+            if asks and self._task(instance).supports_status:
                 self._poll(turn, instance, step)
             elif step in _SENDING and self._may_send(turn, instance, step):
                 self._send(turn, instance, step)
@@ -825,7 +857,7 @@ class Processor:
         if held_call(state, instance, "status", turn.given.stops):
             return
         task = self._task(instance)
-        sent = [e["at"] for e in instance["evidence"] if e["kind"].endswith("requested")]
+        sent = [e["at"] for e in instance["evidence"] if e["kind"].endswith("invoked")]
         undo = step in (Step.STATUS_UNDO, Step.COMPENSATE)
         query, since = "status_undo" if undo else "status", state["frozen_since"]
         checked = instance["checked"].get(query, -1)
@@ -836,7 +868,7 @@ class Processor:
         )
         command = self._command(state, instance, query, undo=undo)
         # an answer from before the latest send says nothing about it, so it is never "unchanged"
-        sends = ("requested", "cancel_requested", "undo_requested", "resend")
+        sends = ("invoked", "cancel_invoked", "undo_invoked", "not_sent", "resend")
         latest = last_of(instance, (*_REPEATABLE, *sends))
         if checked < (since or 0):
             latest = None  # the first answer after a restore is always recorded
@@ -849,26 +881,27 @@ class Processor:
     def _send(self, turn: _Turn, instance: Instance, step: Step) -> None:
         """Request, cancel or undo, unless it must wait or a stop forbids it."""
         state, now = turn.state, turn.given.now
-        if step is Step.REQUEST:
+        if step is Step.INVOKE:
             task = self._task(instance)
-            sent = [e["at"] for e in instance["evidence"] if e["kind"].endswith("requested")]
+            sent = [e["at"] for e in instance["evidence"] if e["kind"].endswith("invoked")]
             not_before = instance["created_at"] + int(task.dispatch_delay)
             if instance["attempts"]:
-                not_before = max(not_before, sent[-1] + int(task.poll_every))
-            if turn.hold_requests or (now < not_before and not turn.retry):
+                not_before = max(not_before, sent[-1] + task.resend_delay(instance["attempts"]))
+            approved = last_of(instance, ("invoked", "resend")) == "resend"  # an operator asked for it now
+            if turn.hold_requests or (now < not_before and not (turn.retry or approved)):
                 turn.wakes.append(not_before)
                 return
         if held_call(state, instance, str(step), turn.given.stops):
             return
-        if step is Step.REQUEST:
+        if step is Step.INVOKE:
             instance["attempts"] += 1
-            _add(instance, "requested", f"send-{instance['attempts']}", now)
-            turn.commands.append(self._command(state, instance, "request"))
+            _add(instance, "invoked", f"send-{instance['attempts']}", now)
+            turn.commands.append(self._command(state, instance, "invoke"))
             return
         undo = step is Step.COMPENSATE
         if undo:
             instance["undo_attempts"] = instance.get("undo_attempts", 0) + 1
-        kind = "undo_requested" if undo else "cancel_requested"
+        kind = "undo_invoked" if undo else "cancel_invoked"
         _add(instance, kind, f"{kind}-{len(instance['evidence'])}", now)
         turn.commands.append(self._command(state, instance, str(step), undo=undo))
         self._settle(instance, turn.index)
@@ -900,6 +933,8 @@ class Processor:
     def _command(self, state: State, instance: Instance, op: str, *, undo: bool = False) -> Command:
         return {
             "op": op,
+            "item": instance["item"],
+            "settings": self._task(instance).activity_settings(op),
             "session_id": state["session_id"],
             "instance": instance["id"],
             "type": instance["type"],
@@ -919,7 +954,7 @@ class Processor:
                     return
             elif "applied" not in kinds(instance):
                 return
-            window = int(self.catalog.tasks[instance["type"]].late_window)
+            window = int(self.catalog.tasks[instance["type"]].late_window or 0)
             if instance["evidence"]:
                 closes = max(closes, instance["evidence"][-1]["at"] + window)
         if closes <= now:

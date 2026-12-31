@@ -43,7 +43,7 @@ Each task type MUST declare:
 - effect: `read_only`, `mutating` or `irreversible`; human work is a connector with one of these effects
 - parameter and reply schemas
 - key facts: the values that keep an instance valid
-- whether cancel, status and compensate are supported
+- `mode`: `sync` or `async`, and whether status, cancel and compensate are supported
 - compensation approval: `auto` or `approval`; for `irreversible`, how a changed request is handled
 - whether the reply comes from an LLM or a person, and which facts gate an LLM reply
 - poll interval, provider visibility delay and late event window

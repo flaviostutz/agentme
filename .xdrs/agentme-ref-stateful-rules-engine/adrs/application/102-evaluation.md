@@ -1,6 +1,6 @@
 ---
 name: agentme-ref-stateful-rules-engine-adr-policy-102-evaluation
-description: Evaluation of a stateful rules session - recompute to convergence, task reconciliation, goals, timers and rule set change. Use when designing the evaluation loop or changing rules while sessions are open.
+description: Evaluation of a stateful rules session - recompute to convergence, task reconciliation, goals, completion, late events and timers. Use when designing the evaluation loop or changing rules while sessions are open.
 apply-to: Stateful rules engine evaluation
 valid-from: 2026-12-29
 ---
@@ -44,15 +44,12 @@ attributes of the goal fact and not additional goals.
 
 #### 06-completion-requires-nothing-open
 
-A session MUST complete only when sealed, with no pending task, lifecycle or issue item and all late event windows closed. An event that arrives while the session is completing MUST be processed first and MAY keep it open. An effect or a failure reported after completion MUST open the session again from its last state, so it is undone, kept or reported like any other. If that state is gone, the event MUST be kept as an open `issue`. Other later events MUST be rejected and alerted.
+A session MUST complete only when sealed, with no pending task, lifecycle or issue item and all late event windows closed. Every mutating task type MUST state its late event window (`late_window`, 0 allowed). An event that arrives while the session is completing MUST be processed first and MAY keep it open. A completed session MUST NOT be opened again. An effect or a failure reported after completion, unless the session already recorded it, MUST be kept as an open `issue` in a separate session `<id>.late`, where a person decides; nothing is requested, cancelled or compensated for it. Other later events MUST be rejected and alerted.
 
-#### 07-a-session-must-stay-on-one-release
+#### 07-a-session-must-stay-on-one-version
 
-The engine does not handle change: it records no version, migrates nothing and does not compare a session with the
-code that reads it. A session MUST therefore be served for its whole life, late events and reopening included, by
-the same rules, catalog, connectors and library. A release MUST NOT take over the sessions of another one, for
-example by giving each release its own task queue. Services that read or act on a session, such as the operations
-API and webhooks, MUST use a catalog and connectors that match it.
+The engine migrates nothing. A session MUST be served for its whole life by the build it started on: the same rules, catalog and library code. Only connector code may be replaced under it, per
+[agentme-ref-stateful-rules-engine-edr-policy-302](../../edrs/platform/302-releases.md), which says how versions are deployed, fixed and retired.
 
 #### 08-timers-must-be-facts
 

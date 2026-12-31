@@ -12,23 +12,23 @@ def test_paused_session_records_events_and_sends_nothing():
     assert case.input(order()) == []
     assert case.state["facts"]["input.order.details"]
     assert not case.state["completed"]
-    assert operator(case, "resume") == [("request", "payment")]
+    assert operator(case, "resume") == [("invoke", "payment")]
 
 
 def test_stopped_request_is_held_without_being_recorded_as_sent():
     case = Case()
     result = case.processor.process(case.state,
                                     [case.event(kind="input", name="input.order.details", value=order())], 1,
-                                    stops={"task.payment.charge:request": 7})  # fmt: skip
+                                    stops={"task.payment.charge:invoke": 7})  # fmt: skip
     state = result["state"]
     assert result["commands"] == []
-    assert [b["op"] for b in state["blocked"].values()] == ["request"]
+    assert [b["op"] for b in state["blocked"].values()] == ["invoke"]
     (instance,) = state["instances"].values()
     assert (instance["attempts"], instance["evidence"]) == (0, [])
-    released = {"id": "r", "kind": "release_stop", "stop": "task.payment.charge:request", "epoch": 7}
-    after = case.processor.process(state, [released], 2, stops={"task.payment.charge:request": 7})
-    assert [c["op"] for c in after["commands"]] == ["request"]
-    again = case.processor.process(state, [released], 2, stops={"task.payment.charge:request": 8})
+    released = {"id": "r", "kind": "release_stop", "stop": "task.payment.charge:invoke", "epoch": 7}
+    after = case.processor.process(state, [released], 2, stops={"task.payment.charge:invoke": 7})
+    assert [c["op"] for c in after["commands"]] == ["invoke"]
+    again = case.processor.process(state, [released], 2, stops={"task.payment.charge:invoke": 8})
     assert again["commands"] == [], "a later stop holds it again"
 
 

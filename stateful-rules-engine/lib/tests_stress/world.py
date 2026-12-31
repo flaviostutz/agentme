@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from stateful_rules.adapters.temporal.runtime import _recorded
 from stateful_rules.app.evaluation.compare import Listing, compare
 from stateful_rules.app.evaluation.loop import SessionLoop
 from stateful_rules.app.evaluation.monitor import facts_of, stuck
@@ -20,6 +21,7 @@ from stateful_rules.app.evaluation.ports import Evaluation
 from stateful_rules.app.evaluation.processor import Processor, new_state
 from stateful_rules.app.evaluation.views import issues_of
 from stateful_rules.app.facts.catalog import Catalog, FactType, Goal, TaskType
+from stateful_rules.app.facts.naming import INGEST_ISSUES
 from stateful_rules.app.operations.labels import labels
 from stateful_rules.app.saga.contract import Effect, Result
 
@@ -87,7 +89,7 @@ def shop_catalog(**changes: dict[str, Any]) -> Catalog:
         "charge": {"key_facts": ("input.order.details.amount",)},
         "ship": {"effect": "irreversible", "on_change": "approval"},
     }
-    common: dict[str, Any] = {"reply_model": Receipt, "poll_every": 60, "late_window": 50}
+    common: dict[str, Any] = {"mode": "async", "reply_model": Receipt, "poll_every": 60, "late_window": 50}
     tasks = [TaskType(f"task.app.{n}", **(common | b | changes.get(n, {}))) for n, b in base.items()]
     facts = [FactType("input.order.details", Order), FactType("input.app.ship"), FactType("input.order.delivery")]
     facts += [FactType("timer.app.deadline"), FactType("derived.app.note")]
@@ -111,7 +113,7 @@ class World:
     def __init__(self, rules: Any = None, catalog: Catalog | None = None, **options: Any) -> None:
         self.catalog = catalog or shop_catalog()
         self.processor = Processor(self.catalog, rules or Rules(shop), **options)
-        self.loop, self.now = SessionLoop({}, 0), 0
+        self.loop, self.now = SessionLoop({}), 0
         self.queue: list = []
         self.ids = itertools.count(1)
         self.passes = 0
@@ -162,7 +164,7 @@ class World:
         """Stop the calls of one task, as the control workflow would."""
 
         def act() -> None:
-            for op in ops or ("request", "cancel", "compensate", "status"):
+            for op in ops or ("invoke", "cancel", "compensate", "status"):
                 self.stops[f"task.app.{domain}:{op}"] = next(self.ids)
 
         return self.at(time, act)
@@ -360,7 +362,7 @@ class World:
     def _check_pass(self, before: dict, result: dict, stops: dict) -> None:
         """What must hold after every single pass."""
         after = result["state"]
-        sent = [c for c in result["commands"] if c["op"] in ("request", "cancel", "compensate")]
+        sent = [c for c in result["commands"] if c["op"] in ("invoke", "cancel", "compensate")]
         for command in sent:
             stop = f"{command['type']}:{command['op']}"
             if stop in stops and after["released"].get(stop) != stops[stop]:
@@ -396,7 +398,7 @@ class World:
             self._call(self.loop.start_polls(self.now))
             if self.loop.ready(self.now):
                 self._pass()
-            elif self.loop.finished(self.now):
+            elif self.loop.finished():
                 return self
             else:
                 times = [q[0] for q in self.queue[:1]]
@@ -409,15 +411,24 @@ class World:
         msg = "the session never rests"
         raise AssertionError(msg)
 
-    def reopen(self) -> "World":
-        """A late event starts a completed session again from what it returned."""
-        assert self.loop.finished(self.now)
-        self.loop = SessionLoop({**json.loads(json.dumps(self.loop.carried())), "linger": 60}, self.now)
-        return self
+    def late(self) -> dict[str, Any]:
+        """Deliver what is still queued to the completed session, as `Sessions.send` does.
+
+        It is not opened again: what it did not record goes to its late session, whose state is returned.
+        """
+        assert self.loop.finished()
+        events = []
+        while self.queue:
+            _, number, action = heapq.heappop(self.queue)
+            if event := action() if callable(action) else action:
+                events.append({"id": f"late{number}", **event})
+        kept = {**new_state(self.state["session_id"]), "sealed": True}
+        unknown = [event for event in events if not _recorded(self.state, event)]
+        return self.processor.process(kept, unknown, self.now)["state"] if unknown else kept
 
     def restore(self, backup: dict, events: int) -> "World":
         """Go back to an older state with frozen workers; sources deliver later events again."""
-        self.loop = SessionLoop(json.loads(json.dumps(backup)), self.now)
+        self.loop = SessionLoop(json.loads(json.dumps(backup)))
         self.queue, self.calling, self.frozen = [], set(), True
         self.at(self.now, {"kind": "check", "id": f"check{self.now}"})
         for event in self.log[events:]:
@@ -478,3 +489,8 @@ class World:
                 assert resolved, f"completed but {key} stands"
         if not self.state["completed"]:
             assert self.stuck, "neither completed nor reported"
+
+
+def held(state: dict[str, Any]) -> list[str]:
+    """Instances that a late session holds an issue about."""
+    return sorted(state["issues"].get(INGEST_ISSUES, {}))

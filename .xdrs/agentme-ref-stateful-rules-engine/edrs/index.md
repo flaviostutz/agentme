@@ -14,6 +14,7 @@ Engineering decisions and skills for building a stateful rules engine.
 ## Platform
 
 - [edr-policy-301](platform/301-runtime.md) - **Temporal runtime and infrastructure** - Workflow, activities, state size and environments
+- [edr-policy-302](platform/302-releases.md) - **Releases** - Versioned workers, adapter hotfix, rollout and retiring versions
 
 ## Operations
 

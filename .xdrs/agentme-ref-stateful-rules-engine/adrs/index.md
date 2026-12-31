@@ -10,7 +10,7 @@ Architecture of a stateful rules engine.
 
 - [adr-policy-201](data/201-facts.md) - **Fact model** - Types, naming, envelope, item maps and personal data
 - [adr-policy-202](data/202-catalog.md) - **Fact catalog** - Mandatory schemas and task contracts
-- [adr-policy-203](data/203-aggregates.md) - **Domain modelling** - Aggregate folders, hexagonal layers, ownership, published facts, glossary and tests
+- [adr-policy-203](data/203-aggregates.md) - **Domain modelling** - Aggregate folders, hexagonal layers, ownership, published facts, meaningful descriptions and tests
 
 ## Application
 

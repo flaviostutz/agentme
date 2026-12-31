@@ -61,10 +61,14 @@ def unchecked(state: State, catalog: Catalog) -> list[str]:
     since = state.get("frozen_since")
     if since is None:
         return []
-    queries = dict.fromkeys((Step.REQUEST, Step.STATUS, Step.CANCEL), "status")
+    queries = dict.fromkeys((Step.INVOKE, Step.STATUS, Step.CANCEL), "status")
     queries |= dict.fromkeys((Step.COMPENSATE, Step.STATUS_UNDO), "status_undo")
     steps = ((i, step_of(i, catalog.tasks[i["type"]])) for i in state["instances"].values())
-    return [i["id"] for i, step in steps if step in queries and i["checked"].get(queries[step], -1) < since]
+    return [
+        i["id"]
+        for i, step in steps
+        if step in queries and catalog.tasks[i["type"]].supports_status and i["checked"].get(queries[step], -1) < since
+    ]
 
 
 def summary(state: State, catalog: Catalog, now: int) -> dict[str, Any]:

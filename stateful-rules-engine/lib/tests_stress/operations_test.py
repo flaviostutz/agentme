@@ -12,6 +12,12 @@ from scenarios import DAY, FAULTS, ended, failing
 from world import World, shop_catalog
 
 
+def lingering(world_type: type[World] = World) -> World:
+    """A world whose sessions stay open long after the goal, so that an operator can still undo."""
+    long = {"late_window": 1_000_000}
+    return world_type(catalog=shop_catalog(reserve=long, charge=long))
+
+
 def paid_order(world: World) -> World:
     return world.order(1).pay(200).input(6000, "delivery", {})
 
@@ -30,7 +36,7 @@ def test_resume_after_a_long_pause_reaches_the_same_result_as_never_pausing():
 
 def test_order_created_during_a_pause_gets_its_full_deadline_after_resume():
     world = World()
-    world.plan("charge", "request", "accepted")  # never paid, so the deadline matters
+    world.plan("charge", "invoke", "accepted")  # never paid, so the deadline matters
     world.pause(1).order(5).resume(50_000).run(50_000 + 9_000)
     assert world.state["goal"] is None, "the 10 000 second deadline started at resume"
     world.run(50_000 + 11_000)
@@ -40,7 +46,7 @@ def test_order_created_during_a_pause_gets_its_full_deadline_after_resume():
 
 def test_deadline_does_not_fire_during_a_pause():
     world = World()
-    world.plan("charge", "request", "accepted")
+    world.plan("charge", "invoke", "accepted")
     world.order(1).pause(8_000).run(60_000)
     assert world.state["goal"] is None
     assert not [f for f in world.state["timers"]["timer.app.deadline"].values() if f["fired_at"]]
@@ -56,7 +62,7 @@ def test_deadline_does_not_fire_during_a_pause():
                                    "stop,pause,resume,lift"])  # fmt: skip
 def test_pause_and_stop_overlapping_in_any_order_extend_timers_once(order):
     world = World().order(1)
-    world.plan("reserve", "request", "lost")
+    world.plan("reserve", "invoke", "lost")
     for number, step in enumerate(order.split(",")):
         at = 1_000 + number * 1_000
         {"pause": world.pause, "resume": world.resume, "lift": world.lift,
@@ -78,13 +84,13 @@ def test_stop_during_an_in_flight_call_lift_and_stop_again_during_release():
     assert world.state["blocked"]
     world.release(401).stop(402, "charge").run(5_000)
     world.lift(5_000).run(6_000)
-    assert world.ops("charge") == ["request"]
+    assert world.ops("charge") == ["invoke"]
     world.pay(6_000).input(7_000, "delivery", {}).run()
     ended(world, "completed", charges=1, reserves=1).check()
 
 
 def test_cancellation_while_a_request_is_held_sends_nothing():
-    world = World().stop(0, "reserve", "request").order(1).order(100, "cancelled").lift(200).run()
+    world = World().stop(0, "reserve", "invoke").order(1).order(100, "cancelled").lift(200).run()
     assert world.ops("reserve") == []
     ended(world, "cancelled").check()
 
@@ -106,11 +112,11 @@ def test_paused_session_with_nothing_pending_does_not_complete():
 
 def test_reply_arriving_while_paused_is_recorded_and_nothing_is_sent():
     world = World()
-    world.plan("charge", "request", "accepted")
+    world.plan("charge", "invoke", "accepted")
     world.order(1).pause(100).webhook(200, "charge", "applied").run(250)
     assert world.facts["reply"]["app"]["charge"]
     world.order(300, "cancelled").run(10_000)
-    assert world.ops("charge") == ["request"]
+    assert world.ops("charge") == ["invoke"]
     world.resume(10_000).run()
     ended(world, "cancelled").check()
 
@@ -120,7 +126,7 @@ def test_events_cancels_and_amount_changes_during_a_pause_then_resume():
     for number, amount in enumerate((200, 300, 400)):
         world.order(300 + number * 100, amount=amount)
     world.order(900, "cancelled").run(20_000)
-    assert world.ops("charge") == ["request"]
+    assert world.ops("charge") == ["invoke"]
     world.resume(20_000).run()
     ended(world, "cancelled").check()
 
@@ -151,7 +157,7 @@ def test_reopen_while_paused():
 
 def test_retry_brings_the_next_call_forward_and_never_sends_twice():
     world = World()
-    world.plan("charge", "request", "lost")
+    world.plan("charge", "invoke", "lost")
     world.order(1)
     for at in range(2, 60, 3):
         world.at(at, {"kind": "retry", "actor": "ops"})
@@ -172,7 +178,7 @@ def _chaos(world: World, rand: random.Random, end: int) -> None:
         elif choice == 1:
             world.resume(at)
         elif choice == 2:
-            world.stop(at, domain, *rand.sample(["request", "cancel", "compensate", "status"], rand.randrange(1, 5)))
+            world.stop(at, domain, *rand.sample(["invoke", "cancel", "compensate", "status"], rand.randrange(1, 5)))
         elif choice == 3:
             world.lift(at, rand.choice(["", domain]))
         elif choice == 4:
@@ -189,7 +195,7 @@ def test_random_operations_among_random_events_stay_consistent(seed):
     world.latency, world.pass_latency = rand.choice([0, 5, 45]), rand.choice([0, 3, 20])
     for domain in ("reserve", "charge"):
         for op, answers in FAULTS.items():
-            sane = [a for a in answers if a != "refused"] if op == "request" else answers
+            sane = [a for a in answers if a != "refused"] if op == "invoke" else answers
             world.plan(domain, op, *rand.choices(sane, k=rand.randrange(6)))
     time = 0
     for sequence in range(rand.randrange(1, 12)):
@@ -246,22 +252,21 @@ class UndoWorld(World):
 
 
 def test_undo_after_completion_goes_from_the_dependent_task_down():
-    world = paid_order(UndoWorld()).run(20_000)
-    world.reopen().operator(world.now + 1, "undo", "reserve").run(30_000)
-    assert world.ops("reserve") == ["request"], "refused while the charge stands"
+    world = paid_order(lingering(UndoWorld)).run(20_000)
+    world.operator(world.now + 1, "undo", "reserve").run(30_000)
+    assert world.ops("reserve") == ["invoke"], "refused while the charge stands"
     ((key, problem),) = world.state["issues"]["issue.engine.ingest"].items()
     assert problem[0]["kind"] == "undo_rejected"
     assert not world.state["completed"], "open until someone reads the refusal"
     world.operator(world.now + 1, "resolve", key=key).operator(world.now + 2, "undo", "charge").run(40_000)
-    world.reopen().operator(world.now + 1, "undo", "reserve").run(50_000)
-    ended(world, "completed", charges=0, reserves=0).check()
+    world.operator(world.now + 1, "undo", "reserve").run(50_000)
+    ended(world.run(3_000_000), "completed", charges=0, reserves=0).check()
 
 
 @pytest.mark.parametrize("seed", range(300))
 def test_random_undos_after_completion_stay_consistent(seed):
     rand = random.Random(seed)  # noqa: S311
-    world = paid_order(UndoWorld()).run()
-    world.reopen()
+    world = paid_order(lingering(UndoWorld)).run(20_000)
     world.latency, world.pass_latency = rand.choice([0, 5, 45]), rand.choice([0, 3, 20])
     for domain in ("reserve", "charge"):
         for op in ("compensate", "status"):
@@ -281,10 +286,8 @@ def test_random_undos_after_completion_stay_consistent(seed):
         else:
             world.operator(at, "undo", domain)
     world.resume(start + 4_000).lift(start + 4_000).run(start + 300_000)
-    while world.queue:  # the session closed before a later action: it is opened again
-        world.reopen().run(start + 300_000)
     assert world.state["goal"] == "goal.app.completed"
     for domain in ("reserve", "charge"):
         undone = world.instance(domain)["retired"]
         assert bool(world.standing(domain)) != undone, f"{domain} undone: {undone}"
-    world.check()
+    world.run(3_000_000).check()

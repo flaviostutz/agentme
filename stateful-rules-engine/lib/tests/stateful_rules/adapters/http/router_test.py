@@ -40,6 +40,9 @@ class FakeSessions:
         self.sent.append((session_id, event))
         return event.get("id", "generated")
 
+    async def build_id_of(self, _session_id):
+        return None  # unversioned, so inputs are checked against this catalog
+
     async def state(self, session_id):
         if session_id != "ord-1":
             raise SessionNotFoundError(session_id)

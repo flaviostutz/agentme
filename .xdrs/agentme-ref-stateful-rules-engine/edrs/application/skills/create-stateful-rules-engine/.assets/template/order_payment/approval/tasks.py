@@ -31,6 +31,7 @@ TASKS = (
         "task.approval.review",
         description="A person decides whether a large order may be charged.",
         effect="read_only",
+        mode="async",
         key_facts=("input.order.details.amount_minor",),
         params_model=ApprovalParams,
         reply_model=ApprovalReply,

@@ -1,10 +1,14 @@
+import json
 import shutil
 
 import pytest
+from order_payment.models import MODELS
 
 from stateful_rules.adapters.cli.__main__ import main
 from stateful_rules.adapters.connectors.rego.engine import RegoEngine, load_errors, write_manifest
 from stateful_rules.adapters.connectors.rego.reference import OpaReference
+from stateful_rules.app.evaluation.coverage import check_scenarios
+from stateful_rules.app.evaluation.ports import Evaluation
 from support import RULES, SCENARIOS
 
 LINT = [
@@ -71,3 +75,28 @@ def test_a_difference_between_the_engines_is_seen(tmp_path):
     facts = {"input": {"app": {"x": {"good": [1, 2], "bad": [1, -1], "none": []}}}}
     assert len(reference.evaluate(facts).emits) == 2
     assert engine.evaluate(facts).emits == []  # why `every` is forbidden
+
+
+def test_each_input_is_compared_once_and_differences_name_every_scenario(app):
+    write_manifest(app[0], {"catalog": "", "depends_on": {}})
+    asked: list[str] = []
+
+    class Silent:
+        """A second engine that never produces anything."""
+
+        def evaluate(self, facts):
+            asked.append(json.dumps(facts, sort_keys=True))
+            return Evaluation([], [])
+
+    scenario = json.loads((app[1] / "order" / "paid_and_delivered.json").read_text())
+    found = check_scenarios(
+        MODELS,
+        (lambda folder: RegoEngine(folder, processes=1, verify=False), lambda _: Silent()),
+        str(app[0]),
+        {"first": scenario, "second": scenario},
+        {},
+    )
+    assert len(asked) == len(set(asked))
+    names = [error.split(":")[0] for error in found]
+    assert names == sorted(names)
+    assert set(names) == {"first", "second"}

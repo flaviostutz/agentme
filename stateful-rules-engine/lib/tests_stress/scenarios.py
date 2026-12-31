@@ -101,7 +101,7 @@ def liar(seed: int) -> tuple[World, random.Random]:
     world.latency, world.pass_latency = lambda _: rand.choice([0, 1, 7, 45, 119]), rand.choice([0, 3, 20])
     options = ["ok"] * 6 + ["lost", "timeout"] + [f"{how} {a}" for how in ("says", "does, says") for a in ANSWERS]
     for domain in ("reserve", "charge", "ship"):
-        for op in ("request", "status", "cancel", "compensate", "status_undo"):
+        for op in ("invoke", "status", "cancel", "compensate", "status_undo"):
             world.plan(domain, op, *rand.choices(options, k=rand.randrange(8)))
     time = 0
     for _ in range(rand.randrange(1, 10)):
@@ -124,7 +124,7 @@ def liar(seed: int) -> tuple[World, random.Random]:
 
 
 FAULTS = {
-    "request": ("ok", "ok", "accepted", "lost", "timeout", "refused"),
+    "invoke": ("ok", "ok", "accepted", "lost", "timeout", "refused"),
     "status": ("ok", "ok", "lost"),
     "cancel": ("ok", "ok", "lost", "timeout", "refused"),
     "compensate": ("ok", "ok", "lost", "timeout"),

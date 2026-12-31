@@ -42,12 +42,12 @@ def test_thousands_of_different_charges_for_one_request_stay_readable():
 @scenario
 def test_answers_that_change_for_ten_days_do_not_fill_the_session():
     world = patient(poll_every=300)
-    world.plan("charge", "request", "accepted")
+    world.plan("charge", "invoke", "accepted")
     world.plan("charge", "status", *["ok", "says unknown", "says not_found"] * 1000)
     world.order(0).run(10 * DAY)
     assert world.passes > 2000  # each change is a fact the rules may use
     assert len(str(world.state)) < 50_000
-    assert world.ops("charge") == ["request"]
+    assert world.ops("charge") == ["invoke"]
     world.plans.clear()
     world.pay(11 * DAY).input(12 * DAY, "delivery", {}).run(13 * DAY)
     return ended(world, "completed", charges=1, reserves=1)
@@ -55,7 +55,7 @@ def test_answers_that_change_for_ten_days_do_not_fill_the_session():
 
 @scenario
 def test_progress_reports_with_changing_references_do_not_fill_the_session():
-    world = patient().plan("charge", "request", "accepted").order(0)
+    world = patient().plan("charge", "invoke", "accepted").order(0)
     for number in range(2000):
         world.webhook(100 + number, "charge", "accepted", ref=f"r{number % 7}")
     world.run(5000)
@@ -85,7 +85,8 @@ def test_long_polling_continues_as_new_and_keeps_the_session():
             await env.sleep(5)
             handle = env.client.get_workflow_handle("o1")
             first = (await handle.describe()).run_id
-            await env.sleep(1200)
+            for _ in range(20):  # one long skip outlasts the server's call timeout on a busy machine
+                await env.sleep(60)
             assert (await handle.describe()).run_id != first
             provider.pay(key("o1", "open"))
             await env.sleep(5)
@@ -184,7 +185,7 @@ def test_full_session_can_still_be_cancelled_and_refunded():
 
 
 def test_waiting_events_travel_in_portions_and_in_order():
-    loop = SessionLoop({}, 0)
+    loop = SessionLoop({})
     for number in range(40):
         loop.receive({"id": number, "value": "x" * 50_000})
     taken = []
@@ -225,9 +226,9 @@ class Tiny:
 async def roomy(provider, processor=None, **options):
     """A real server, because only that one enforces the size limits."""
     facts = [FactType("input.order.details"), *(FactType(f"input.app.{name}") for name in "abc")]
-    catalog = Catalog(facts, [TaskType("task.payment.charge")], [Goal("goal.app.x")])
+    catalog = Catalog(facts, [TaskType("task.payment.charge", mode="async")], [Goal("goal.app.x")])
     activities = Activities(processor or Processor(catalog, Tiny()), {"task.payment.charge": provider}, SECRET)
-    async with real_server() as client, worker(client, activities):
+    async with real_server() as client, worker(client, activities, versioned=False):
         yield client, Sessions(client, **options)
 
 
@@ -265,9 +266,9 @@ def test_inputs_larger_than_the_server_accepts_do_not_hang_the_session():
 def test_flood_of_events_during_a_slow_call_does_not_end_the_session():
     # every pass writes the state to the history twice; the server ends a session at 50 MB
     class Slow(PaymentProvider):
-        async def request(self, ctx):
+        async def invoke(self, ctx):
             await asyncio.sleep(12)
-            return await super().request(ctx)
+            return await super().invoke(ctx)
 
     async def scenario():
         provider = Slow()
@@ -309,7 +310,7 @@ def test_pass_that_always_fails_becomes_an_issue_and_keeps_its_events():
         )
         async with (
             await WorkflowEnvironment.start_time_skipping() as env,
-            worker(env.client, activities, search_attributes=False),
+            worker(env.client, activities, search_attributes=False, versioned=False),
         ):
             sessions = Sessions(env.client, search_attributes=False)
             await sessions.send_input("s", "input.order.details", order(), event_id="open")

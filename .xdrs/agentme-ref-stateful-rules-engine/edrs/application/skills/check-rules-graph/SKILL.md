@@ -28,7 +28,7 @@ Run the library's static checks and explain each problem. Follows
 - Lint result, explanations and, when asked, the graph.
 
 #### Changes
-- The files in `<app>/_generated/`.
+- Temporary graph files in `.tmp/rules-graph/<app>/`, written by `stateful-rules graph`, never committed.
 - Rule fixes and `manifest.json`, when asked.
 
 ### Halt Conditions
@@ -64,9 +64,8 @@ as soon as a rule asks for a task.
 | no connector, orphan adapter, no async | rules and adapters disagree | add, register or remove the connector |
 | orphan fact, orphan task, published but | declared and unused | remove it, or add the rule that was meant to use it |
 | produces nothing | a misspelled `emit` or `task`, or a dead helper | rename or delete it |
-| missing or out of date | `_generated/` does not match the rules and models | run `stateful-rules build`; never edit those files |
 | is not published | a rule reads another aggregate's private fact | read its published conclusion, or ask the owner to publish one |
-| not defined in its glossary, meaning | a term or attribute is unexplained | ask the business what it means |
+| no description, description has ... words | a fact, task, goal or attribute is unexplained | ask the business what it means |
 | rule id must be | the id does not say the intent | rename to `<aggregate>.<verb>_<object>` |
 | no scenario test | an aggregate has no business scenario | add one in `tests/<app>/<aggregate>/` |
 | different values at once | two rules may both fire and disagree | ask which wins, then write that as a condition in the rule bodies |
@@ -78,12 +77,12 @@ as soon as a rule asks for a task.
 | regopy cannot run, rules failed | the run-time engine rejects what `opa` accepts | rewrite the construct named in the message |
 
 3. Change rule files only when the user asked for fixes. Fix a self-dependency before the messages it causes.
-4. When lint reports problems only about stale files or the manifest, and after changing rules, run
-   `stateful-rules build <catalog>`, then lint again. Build regenerates them; tell the user to commit it.
+4. When lint reports problems only about the manifest, and after changing rules, run
+   `stateful-rules build <catalog>`, then lint again. Build regenerates it; tell the user to commit it.
 5. After a clean lint, check that each changed rule still has a true description, and report any that is not. No
    check does this.
-6. To answer "what depends on X", read `<app>/_generated/rules-all-graph.json`: `facts.<type.aggregate.name>.read_by`, `written_by` and the
-   edges. An `unwinds` edge means that reaching the goal cancels or compensates the task.
+6. To answer "what depends on X", run `stateful-rules graph <catalog>` and read `rules-all-graph.json` in the folder it
+   prints: `facts.<type.aggregate.name>.read_by`, `written_by` and the edges. An `unwinds` edge means that reaching the goal cancels or compensates the task.
 
 ## Examples
 

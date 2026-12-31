@@ -125,6 +125,8 @@ Benchmark tests MUST live in one of these locations:
 - `<module>/tests_benchmark/` for module-specific harnesses or datasets
 - `<parent>/tests_benchmark/` when they cover multiple sibling modules
 
+Attack regression tests that are too slow or costly for the normal tests SHOULD live in `<module>/tests_attack/` per [agentme-edr-505](../governance/505-red-team-stress-testing.md).
+
 Performance tests of a deployed system (load, stress, soak, resilience) are not benchmarks. They MUST live in a `performance-<slug>/` module per [agentme-edr-306](../platform/306-performance-testing.md).
 
 #### 08-module-makefiles-must-expose-shared-targets

@@ -40,7 +40,7 @@ def test_cancel_during_broken_rules_waits_but_running_refunds_go_on():
     world = World().plan("charge", "compensate", "accepted").order(0, amount=1).order(100, amount=2).run(120)
     world.at(120, deploy(world, rules(broken))).webhook(200, "charge", "applied", undo=True)
     world.order(300, "cancelled").run(1000)
-    assert world.ops("charge") == ["request", "compensate"]  # no new payment while the rules are unknown
+    assert world.ops("charge") == ["invoke", "compensate"]  # no new payment while the rules are unknown
     return ended(world.at(1000, deploy(world, rules(shop))).run(), "cancelled")
 
 

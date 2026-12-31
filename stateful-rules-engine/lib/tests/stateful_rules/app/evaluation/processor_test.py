@@ -1,13 +1,14 @@
 """Named scenarios of the session logic."""
 
 import shutil
+import time
 
 import pytest
 from order_payment.models import MODELS as CATALOG
 
 from stateful_rules.adapters.connectors.rego.engine import RegoEngine, write_manifest
 from stateful_rules.app.evaluation.monitor import explain, facts_of, metrics, summary
-from stateful_rules.app.evaluation.ports import Evaluation, EvaluationError
+from stateful_rules.app.evaluation.ports import DEADLINE, Evaluation, EvaluationError
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.facts.catalog import Catalog
 from support import ENGINE, RULES, Case, key, order
@@ -24,18 +25,18 @@ class BrokenEngine:
 def paid_order(amount: int = 1000) -> Case:
     case = Case()
     case.input(order(amount))
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     case.paid()
     return case
 
 
 def test_order_walkthrough_matches_confirmed_example():
     case = Case()
-    assert case.input(order()) == [("request", "payment")]
+    assert case.input(order()) == [("invoke", "payment")]
     task = case.facts["task"]["payment"]["charge"]["value"]["items"]["o1"]
     assert task["status"] == "pending"
     assert case.commands[0]["key"] == key("ord-1", "e1")
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     assert [p["op"] for p in case.polls] == ["status"]
     case.paid()
     assert case.facts["task"]["payment"]["charge"]["value"]["items"]["o1"]["status"] == "done"
@@ -55,7 +56,7 @@ def test_pay_order_then_cancel_refunds_once():
     case.input(order(status="cancelled"))
     case.outcome("compensate", "applied", ref="r1")
     case.run(at=1000)
-    assert [c["op"] for c in case.commands] == ["request", "compensate"]
+    assert [c["op"] for c in case.commands] == ["invoke", "compensate"]
     assert case.state["completed"]
 
 
@@ -77,7 +78,7 @@ def test_completed_goal_keeps_payment_cancelled_goal_refunds_it():
 def test_deadline_expires_late_payment_is_refunded():
     case = Case()
     case.input(order())
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     assert case.wake_at == 3601
     assert case.run(at=3601) == [("cancel", "payment")]
     assert case.state["goal"] == "goal.order.expired"
@@ -86,17 +87,17 @@ def test_deadline_expires_late_payment_is_refunded():
 
 def test_order_above_limit_waits_for_approval_and_amount_change_asks_again():
     case = Case()
-    assert case.input(order(90_000)) == [("request", "approval")]
+    assert case.input(order(90_000)) == [("invoke", "approval")]
     assert "payment" not in case.facts["task"]
-    case.outcome("request", "accepted", "approval.review")
+    case.outcome("invoke", "accepted", "approval.review")
     # nothing to undo on a read-only task, so the replacement does not wait
-    assert case.input(order(95_000)) == [("cancel", "approval"), ("request", "approval")]
+    assert case.input(order(95_000)) == [("cancel", "approval"), ("invoke", "approval")]
 
 
 def test_approval_facts_match_confirmed_example():
     case = Case()
     case.input(order(90_000))
-    case.outcome("request", "accepted", "approval.review")
+    case.outcome("invoke", "accepted", "approval.review")
     approval = case.facts["task"]["approval"]["review"]["value"]["items"]["o1"]
     assert approval["status"] == "pending"
     assert approval["id"].startswith("ord-1.e1.approval.review.o1.1-")
@@ -107,14 +108,14 @@ def test_approval_facts_match_confirmed_example():
         "ord-1.e1.approval.review.o1.2-"
     )
     assert case.facts["lifecycle"] == {}
-    assert case.approve(gen=2) == [("request", "payment")]
+    assert case.approve(gen=2) == [("invoke", "payment")]
     assert case.facts["task"]["payment"]["charge"]["value"]["items"]["o1"]["params"] == {"amount_minor": 95_000}
 
 
 def test_rejected_approval_leaves_nothing_charged():
     case = Case()
     case.input(order(90_000))
-    case.outcome("request", "accepted", "approval.review")
+    case.outcome("invoke", "accepted", "approval.review")
     case.approve("rejected")
     case.run(at=1000)
     assert case.state["goal"] == "goal.order.rejected"
@@ -125,7 +126,7 @@ def test_rejected_approval_leaves_nothing_charged():
 def test_late_paid_reply_after_cancel_triggers_refund():
     case = Case()
     case.input(order())
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     assert case.input(order(status="cancelled")) == [("cancel", "payment")]
     assert case.paid() == [("compensate", "payment")]
     assert not case.state["completed"]
@@ -171,7 +172,7 @@ def test_failed_evaluation_holds_new_requests_but_continues_refunds():
 
     other = Case()
     other.input(order(90_000))
-    other.outcome("request", "accepted", "approval.review")
+    other.outcome("invoke", "accepted", "approval.review")
     other.input(order(95_000))
     other.processor.engine = BrokenEngine()
     assert other.input(order(96_000)) == []
@@ -179,13 +180,13 @@ def test_failed_evaluation_holds_new_requests_but_continues_refunds():
     assert "evaluation_failed" in other.facts["issue"]["engine"]["rules"]["value"]["items"]
     assert other.outcome("cancel", "not_applied", "approval.review", 1) == []
     other.processor.engine = ENGINE
-    assert ("request", "approval") in other.input(order(96_000))
+    assert ("invoke", "approval") in other.input(order(96_000))
 
 
 def test_refund_continues_while_evaluation_fails():
     case = Case()
     case.input(order())
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     case.input(order(status="cancelled"))
     case.processor.engine = BrokenEngine()
     assert case.paid() == [("compensate", "payment")]
@@ -196,8 +197,8 @@ def test_webhook_before_submit_result_gives_same_state():
     for case in (early, late):
         case.input(order())
     early.paid()
-    early.outcome("request", "accepted", ref="p1")
-    late.outcome("request", "accepted", ref="p1")
+    early.outcome("invoke", "accepted", ref="p1")
+    late.outcome("invoke", "accepted", ref="p1")
     late.paid()
     assert early.facts["task"] == late.facts["task"]
     assert early.facts["reply"] == late.facts["reply"]
@@ -206,7 +207,7 @@ def test_webhook_before_submit_result_gives_same_state():
 def test_repeated_pending_answers_raise_no_issue():
     case = Case()
     case.input(order(90_000))
-    case.outcome("request", "accepted", "approval.review")
+    case.outcome("invoke", "accepted", "approval.review")
     for _ in range(5):
         assert case.outcome("status", "accepted", "approval.review") == []
     assert case.issues() == {}
@@ -233,18 +234,18 @@ def test_replacement_waits_until_previous_instance_settles():
     case = paid_order()
     assert case.input(order(2000)) == [("compensate", "payment")]
     assert case.run() == []
-    assert case.outcome("compensate", "applied", ref="r1") == [("request", "payment")]
+    assert case.outcome("compensate", "applied", ref="r1") == [("invoke", "payment")]
     assert case.commands[-1]["key"].startswith("ord-1.e1.payment.charge.o1.2-")
 
 
 def test_crash_after_provider_call_leads_to_status_query_not_resubmit():
     case = Case()
     case.input(order())
-    assert case.outcome("request", "unknown") == []
+    assert case.outcome("invoke", "unknown") == []
     assert [p["op"] for p in case.polls] == ["status"]
     assert "payment" in case.issues()
     assert case.outcome("status", "not_found", at=10) == []  # too early to trust
-    assert case.outcome("status", "not_found", at=500) == [("request", "payment")]
+    assert case.outcome("status", "not_found", at=500) == [("invoke", "payment")]
     assert case.commands[-1]["key"] == case.commands[0]["key"]
 
 
@@ -290,13 +291,13 @@ def test_explain_tells_why_a_task_exists():
 def test_an_exception_of_a_call_is_an_issue_until_the_party_answers():
     case = Case()
     case.input(order())
-    case.outcome("request", "unknown", detail="ValueError: no rate for EUR", raised=True)
+    case.outcome("invoke", "unknown", detail="ValueError: no rate for EUR", raised=True)
     issue = case.facts["issue"]["payment"]["charge"]["value"]["items"]
     (item,) = issue.values()
     assert {"kind": "call_failed", "detail": "ValueError: no rate for EUR"} in item["events"]
     case.outcome("status", "not_found", at=case.now + 60)
     assert "call_failed" in str(case.facts["issue"]["payment"]["charge"])  # the party only says it never arrived
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     assert "call_failed" not in str(case.facts["issue"])
 
 
@@ -323,7 +324,7 @@ def test_of_two_goals_at_once_the_lowest_priority_number_wins():
 def test_facts_of_a_sealed_session_say_which_goal_they_are_from():
     case = Case()
     case.input(order())
-    case.outcome("request", "accepted", ref="p1")
+    case.outcome("invoke", "accepted", ref="p1")
     facts = facts_of(case.state, case.processor.catalog)
     assert "as_of" not in facts["derived"]["payment"]["result"]["source"]
     assert "source" not in facts["timer"]["order"]["payment_deadline"]["value"]["items"]["o1"]
@@ -342,7 +343,7 @@ def test_the_engine_refuses_to_start_on_an_outdated_build(tmp_path):
     manifest = rules / "manifest.json"
     built = manifest.read_text()
     fewer = Catalog([], [], [])
-    with pytest.raises(EvaluationError, match="catalog changed since the last build"):
+    with pytest.raises(EvaluationError, match="changed since the last build"):
         Processor(fewer, RegoEngine(rules))
     write_manifest(rules)  # without what a build records
     with pytest.raises(EvaluationError, match="incomplete"):
@@ -352,5 +353,17 @@ def test_the_engine_refuses_to_start_on_an_outdated_build(tmp_path):
         RegoEngine(rules)
     manifest.write_text(built)
     (rules / "order" / "rules" / "extra.rego").write_text("package rules.order.extra\n")
-    with pytest.raises(EvaluationError, match="catalog changed since the last build"):
+    with pytest.raises(EvaluationError, match="changed since the last build"):
         Processor(CATALOG, RegoEngine(rules))
+
+
+def test_a_pass_out_of_time_says_so_and_keeps_its_inputs():
+    case = Case()
+    token = DEADLINE.set(time.monotonic() - 1)
+    try:
+        assert case.input(order()) == []
+    finally:
+        DEADLINE.reset(token)
+    (issue,) = case.state["issues"]["issue.engine.rules"]["evaluation_failed"]
+    assert issue["detail"].startswith("the pass ran out of time")
+    assert case.facts["input"]["order"]["details"]

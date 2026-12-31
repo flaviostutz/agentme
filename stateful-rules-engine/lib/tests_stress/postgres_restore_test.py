@@ -74,12 +74,12 @@ def test_restored_database_does_not_charge_twice_and_refunds_what_it_forgot():
         async def charged(name: str) -> bool:
             return name in provider.charges
 
-        async with worker(client, activities()):
+        async with worker(client, activities(), versioned=False):
             await sessions.send_input("o1", "input.order.details", order(100), event_id="e100")
             await until(lambda: charged(first))
             await asyncio.sleep(1)
         backup()
-        async with worker(client, activities()):  # after the backup: a new amount, so a second payment
+        async with worker(client, activities(), versioned=False):  # after the backup: a new amount, so a second payment
             await sessions.send_input("o1", "input.order.details", order(70), event_id="e70")
             await until(lambda: charged(second))
             provider.pay(second)
@@ -88,7 +88,7 @@ def test_restored_database_does_not_charge_twice_and_refunds_what_it_forgot():
 
         client = await Client.connect(address, namespace=client.namespace)
         sessions = Sessions(client)
-        async with worker(client, activities(frozen=True)):
+        async with worker(client, activities(frozen=True), versioned=False):
             assert list((await sessions.state("o1"))["instances"]) == [first]  # the second one is forgotten
             compared = await sessions.compare(connectors, CATALOG, 0)
             assert [d["instance"] for f in compared["found"] for d in f["differences"]] == [second]
@@ -96,7 +96,7 @@ def test_restored_database_does_not_charge_twice_and_refunds_what_it_forgot():
             assert len(provider.charges) == 2
             assert not provider.refunds
 
-        async with worker(client, activities()):
+        async with worker(client, activities(), versioned=False):
             await sessions.send("o1", {"kind": "check"})
 
             async def settled() -> bool:

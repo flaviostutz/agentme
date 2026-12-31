@@ -65,7 +65,7 @@ def test_burst_of_large_inputs_while_workers_are_down_is_refused_and_later_deliv
             sources = asyncio.gather(*(one(number) for number in range(40)))
             await asyncio.sleep(5)
             assert not sources.done(), "the session takes only so much while no worker runs"
-            async with worker(client, activities):
+            async with worker(client, activities, versioned=False):
                 await asyncio.wait_for(sources, 120)
                 await patiently(
                     lambda: sessions.send_input(
@@ -82,7 +82,7 @@ def test_burst_of_large_inputs_while_workers_are_down_is_refused_and_later_deliv
 
 def test_flood_of_large_inputs_from_many_senders_does_not_end_the_session():
     async def scenario():
-        async with server() as (client, activities, sessions), worker(client, activities):
+        async with server() as (client, activities, sessions), worker(client, activities, versioned=False):
 
             async def one(number: int) -> None:
                 await patiently(lambda: sessions.send_input("two", "input.order.details", large("two", 1000 + number)))
@@ -102,7 +102,7 @@ def test_flood_of_large_inputs_from_many_senders_does_not_end_the_session():
 def test_flood_of_many_small_inputs_to_a_large_session_does_not_end_it():
     async def scenario():
         async with server() as (client, activities, sessions):
-            async with worker(client, activities):
+            async with worker(client, activities, versioned=False):
                 await patiently(lambda: sessions.send_input("s", "input.order.details", large("s", 1)))
                 delivery = {"order_id": "other", "note": "m" * BIG}
                 await patiently(lambda: sessions.send_input("s", "input.order.delivery", delivery))
@@ -118,7 +118,7 @@ def test_flood_of_many_small_inputs_to_a_large_session_does_not_end_it():
 
             sending = asyncio.ensure_future(source())
             await asyncio.sleep(20)
-            async with worker(client, activities):
+            async with worker(client, activities, versioned=False):
                 await asyncio.wait_for(sending, 180)
                 await patiently(
                     lambda: sessions.send_input("s", "input.order.details", placed("s", 7), event_id="last")

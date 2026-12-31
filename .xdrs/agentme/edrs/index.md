@@ -132,6 +132,8 @@ Contribution and collaboration standards shared across projects.
 - [agentme-edr-503](governance/503-test-groups-and-release-flow.md) - **Test groups and release flow** - Classify objective types, AI affinity and reusable techniques; define four groups and UAT gates
 - [agentme-edr-504](governance/504-gdpr-automated-checks.md) - **GDPR automated checks** - Deterministic hub check and full audit before release, finding severities, report *(includes skill: [review-gdpr](governance/skills/review-gdpr/SKILL.md))*
 - [review-gdpr](governance/skills/review-gdpr/SKILL.md) - **Review GDPR** — Read-only GDPR audit of a whole application and its docs: applicability hub or opt-out, personal data discovery, consent, code, storage, retention and runbooks, with findings, fixes and declaration drafts. *(skill)*
+- [agentme-edr-505](governance/505-red-team-stress-testing.md) - **Red-team stress testing** - Allowed targets, black-box attacks, probability x C-I-A ranking, abuse checklist, findings, fixes and regression tests *(includes skill: [conduct-redteam-tests](governance/skills/conduct-redteam-tests/SKILL.md))*
+- [conduct-redteam-tests](governance/skills/conduct-redteam-tests/SKILL.md) - **Conduct red-team tests** — Ranks attack scenarios, tries to break a disposable instance through its interfaces, reports confidentiality, integrity and availability findings and fixes the approved ones in rounds. *(skill)*
 
 ## Operations
 

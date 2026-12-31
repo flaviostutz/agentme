@@ -92,7 +92,7 @@ def compare(state: State, effects: Iterable[Effect], catalog: Catalog, listing: 
         elif instance and comparable(instance) and (event := _known(instance, effect)):
             events.append(event)
     for key, instance in instances.items():
-        sent = [e["at"] for e in instance["evidence"] if e["kind"] == "requested"]
+        sent = [e["at"] for e in instance["evidence"] if e["kind"] == "invoked"]
         in_range = sent and sent[0] >= listing.since + catalog.tasks[instance["type"]].visibility_delay
         believed = not instance["retired"] and kinds(instance) & HAPPENED
         if key not in listed and believed and in_range and comparable(instance):

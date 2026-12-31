@@ -107,6 +107,7 @@ Teams SHOULD run the kinds that fit the risk when a trigger from the Decision Ou
 
 ## References
 
+- [agentme-edr-505](../governance/505-red-team-stress-testing.md) - red-team attacks on a disposable instance, to break logic rather than measure load
 - [agentme-edr-158](../application/158-ai-performance-testing.md) - AI performance testing, extends this Policy
 - [agentme-edr-303](303-common-targets.md) - Makefile targets and `STAGE`
 - [agentme-edr-302](302-github-pipelines.md) - Optional pipeline step

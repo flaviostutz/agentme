@@ -1,6 +1,6 @@
 ---
 name: agentme-ref-stateful-rules-engine-adr-policy-203-aggregates
-description: DDD-inspired organisation of a stateful rules application - one folder per aggregate with its facts, rules, diagrams and hexagonal layers, write ownership, published facts, glossary, rule ids and mirrored tests. Use when modelling a process or deciding where a fact, rule or connector goes.
+description: DDD-inspired organisation of a stateful rules application - one folder per aggregate with its facts, rules, diagrams and hexagonal layers, write ownership, published facts, meaningful descriptions, rule ids and mirrored tests. Use when modelling a process or deciding where a fact, rule or connector goes.
 apply-to: Stateful rules engine applications
 valid-from: 2026-12-29
 ---
@@ -24,15 +24,11 @@ How is an application divided so that each part can be understood and troublesho
 <app>/
   models.py                     assembles the facts.py and tasks.py of every aggregate into MODELS
   manifest.json                 build fingerprint and data derived from the rules; read at run time
-  _generated/                    never edited, never read at run time
-    rules-all-graph.json        facts with their attributes, glossary, rules, files, dependencies, edges
-    rules-roots.mmd             aggregate roots and the facts they publish to each other
-    rules-<aggregate>.mmd       the rules of one aggregate
   shared/
     adapters/<inbound>/         entry points that span aggregates, such as cli/ or http/
     rules/<topic>.rego          rules that write facts of several aggregates
   <aggregate>/
-    facts.py                    fact and goal models, facts, goals and glossary
+    facts.py                    fact and goal models, facts and goals, each described
     tasks.py                    params and reply models and task types, when the aggregate has tasks
     rules/<topic>.rego          its rules
     app/                        algorithms of the aggregate, when it has any
@@ -43,8 +39,10 @@ tests/<app>/<aggregate>/        mirrors the source: scenarios and unit tests of 
 #### 01-folders-must-be-aggregate-roots
 
 An aggregate is a business entity with its own consistency rules, such as an order or a payment. Everything about it
-MUST live in its folder: facts, rules, algorithms and connectors. Only generated views are collected in `_generated/`. The application folder MUST
-NOT be divided into technical layers first.
+MUST live in its folder: facts, rules, algorithms and connectors. The application folder MUST
+NOT be divided into technical layers first. Related aggregates SHOULD share a name prefix, per
+[agentme-edr-130](../../../agentme/edrs/application/130-aggregates-and-contexts.md) rule `10`, such as
+`lending_retail` and `lending_corporate`.
 
 #### 02-hexagonal-layers-must-be-kept-inside-an-aggregate
 
@@ -79,24 +77,20 @@ changing a published fact MUST be treated as an interface change.
 #### 07-dependencies-must-be-minimal
 
 An aggregate SHOULD depend on another through one published fact, or a very small set. A missing conclusion MUST mean
-"not allowed". `_generated/rules-roots.mmd` MUST be reviewed when an edge is added.
+"not allowed". When a change adds an edge, `rules-roots.mmd` of rule `15` MUST be reviewed.
 
 #### 08-aggregates-must-refer-to-each-other-by-id
 
 Facts MUST point to other aggregates by their ids, used as item ids. They MUST NOT copy another aggregate's data,
 except the values a published conclusion is about, such as the amount that was cleared.
 
-#### 09-each-aggregate-must-have-a-glossary
-
-`Aggregate(glossary=...)` MUST define, in more than 5 and fewer than 50 words, every word used in the names of its
-facts, tasks, goals and attributes. A term MUST be used with the same meaning everywhere in the aggregate.
-
 #### 10-facts-and-attributes-must-be-meaningful
 
 Every fact, task and goal MUST have a description of more than 5 and fewer than 50 words. Every model attribute MUST
 be declared with `attribute(description)`, a description of more than 5 and fewer than 50 words that says why the
 value is relevant to the business and to the customer. When it has no relevance to one of them, the description
-covers the other. Lint checks only the length; the content is checked in review.
+covers the other. A description MUST also explain any business term in the name it describes. Lint checks only the length;
+the content is checked in review.
 
 #### 11-rule-ids-must-say-the-intent
 
@@ -117,14 +111,20 @@ Every aggregate with rules MUST have business scenarios in `tests/<app>/<aggrega
 
 #### 14-generated-files-are-for-development-only
 
-Files in `_generated/` MUST NEVER be used at run time. They exist only for development and documentation: no engine,
-worker, rule or connector may read or import them, and the application MUST run with the folder absent.
+The graph and diagrams exist only for development and documentation. An engine, worker, rule or connector MUST NOT read
+or import them.
 
-#### 15-generated-files-must-match-the-code
+#### 15-generated-files-must-not-be-committed
 
-`_generated/` MUST be produced only by the tool, committed and never edited by hand. Lint MUST build its content again
-from the `.rego` files and the pydantic models and fail when a file differs, is missing or is left over, so it is
-always in sync with the code.
+Nothing generated MUST be committed except `manifest.json`. Only `stateful-rules graph` writes the
+graph and diagrams, to `.tmp/rules-graph/<app>/`, beside the application folder, and `.tmp/` MUST be ignored by version
+control:
+
+| File | Holds |
+|---|---|
+| `rules-all-graph.json` | facts with their attributes, rules, files, dependencies, edges |
+| `rules-roots.mmd` | aggregate roots and the facts they publish to each other |
+| `rules-<aggregate>.mmd` | the rules of one aggregate |
 
 #### 16-pydantic-is-the-only-schema-source
 
@@ -136,8 +136,8 @@ memory to check the rules, and `rules-all-graph.json` documents each attribute w
 * Conflict with [agentme-edr-126](../../../agentme/edrs/application/126-pragmatic-hexagonal-architecture.md) rule `11`
   * Summary: applications of this scope use the aggregate layout at any size and with any number of aggregates.
   * Reason to accept: rules, facts and processors of one aggregate change together, and the tooling relies on the folders.
-* Conflict with [agentme-edr-130](../../../agentme/edrs/application/130-aggregates-and-contexts.md) rules `02` and `05`
-  * Summary: `models.py`, `manifest.json` and `_generated/` sit at the application root, and entry points and `models.py`
+* Conflict with [agentme-edr-130](../../../agentme/edrs/application/130-aggregates-and-contexts.md) rules `02`, `03` and `05`
+  * Summary: there are no context folders, `models.py` and `manifest.json` sit at the application root, and entry points and `models.py`
     import aggregate modules directly instead of through a public surface.
   * Reason to accept: the engine loads the catalog, rules and connectors by these paths.
 

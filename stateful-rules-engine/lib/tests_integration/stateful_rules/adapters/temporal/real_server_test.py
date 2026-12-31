@@ -20,7 +20,7 @@ def test_running_sessions_are_listed_on_a_real_server():
     async def scenario():
         connectors = {"task.payment.charge": PaymentProvider(), "task.approval.review": ApprovalDesk()}
         activities = Activities(Processor(CATALOG, ENGINE), connectors, SECRET)
-        async with real_server() as client, worker(client, activities):
+        async with real_server() as client, worker(client, activities, versioned=False):
             sessions = Sessions(client)
             await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             for _ in range(100):
@@ -55,7 +55,7 @@ def test_open_sessions_are_replayed_and_checked_from_the_command_line(tmp_path, 
                 await run_session(parser().parse_args(args))
                 return json.loads(capsys.readouterr().out)
 
-            async with worker(client, Activities(Processor(CATALOG, ENGINE), connectors, SECRET)):
+            async with worker(client, Activities(Processor(CATALOG, ENGINE), connectors, SECRET), versioned=False):
                 for number in range(3):
                     await sessions.send_input(f"s{number}", "input.order.details", order())
                 for _ in range(100):
@@ -68,7 +68,7 @@ def test_open_sessions_are_replayed_and_checked_from_the_command_line(tmp_path, 
                 again.write_text(json.dumps([sent]))
                 assert await command("replay", "--events", str(again)) == {"delivered": 1, "problems": []}
             frozen = Activities(Processor(CATALOG, ENGINE), connectors, SECRET, frozen=True)
-            async with worker(client, frozen):
+            async with worker(client, frozen, versioned=False):
                 found = await command("reconcile", "--wait", "3")
                 assert found == {"asked": 3, "not_frozen": 0, "unchecked": []}
                 (tmp_path / "parties.py").write_text(

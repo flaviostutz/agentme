@@ -83,7 +83,7 @@ def _dependents(state: State, task: str, catalog: Catalog) -> str:
         if other["retired"] or not holds or task not in other["needs"]:
             continue
         seen = kinds(other)
-        if seen & HAPPENED or ("requested" in seen and not seen & FAILED):
+        if seen & HAPPENED or ("invoked" in seen and not seen & FAILED):
             return f"undo {other['id']} first: it depends on this task"
     return ""
 

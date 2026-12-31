@@ -83,7 +83,7 @@ def test_history_shows_each_fact_change_with_its_cause_and_export_holds_it():
             assert changes[1]["value"]["status"] == "cancelled"
             assert [e["actor"] for e in entries if e["type"] == "action"] == ["ana"]
             calls = [(e["op"], e.get("outcome")) for e in entries if e["type"] == "call"]
-            assert calls[0] == ("request", "accepted")
+            assert calls[0] == ("invoke", "accepted")
             assert history["truncated"] is False
             page = await operations.history("o1", limit=2)
             assert page["entries"] == entries[:2]
@@ -138,20 +138,20 @@ def test_pause_bulk_and_resume():
 def test_stopped_requests_are_held_and_lifting_releases_them_at_the_given_rate():
     async def scenario():
         async with operating() as (operations, provider):
-            stops = await operations.stop("task.payment.charge", actor="ana", ops=["request"], reason="provider down")
+            stops = await operations.stop("task.payment.charge", actor="ana", ops=["invoke"], reason="provider down")
             assert stops["readable"]
-            assert list(stops["stops"]) == ["task.payment.charge:request"]
+            assert list(stops["stops"]) == ["task.payment.charge:invoke"]
             await asyncio.sleep(6)  # workers cache the stops
             for number in range(6):
                 await operations.send_input(f"o{number}", "input.order.details", placed(f"o{number}"))
-            await searched(operations, ["held:task.payment.charge:request"], 6)
+            await searched(operations, ["held:task.payment.charge:invoke"], 6)
             assert provider.charges == {}
             health = await operations.providers()
             assert health["tasks"]["task.payment.charge"]["held"] == 6
             system = await operations.system()
             assert system["queues"]["workflow"]["workers"]
             started = asyncio.get_event_loop().time()
-            await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["request"])
+            await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["invoke"])
 
             async def released():
                 return len(provider.charges) == 6
@@ -202,8 +202,8 @@ def test_reindex_wakes_running_sessions_without_new_calls():
             await until(woken)
             await asyncio.sleep(1)
             after = (await operations.history("o1"))["entries"]
-            assert [e for e in after if e["type"] == "call" and e["op"] == "request"] == [
-                e for e in before if e["type"] == "call" and e["op"] == "request"
+            assert [e for e in after if e["type"] == "call" and e["op"] == "invoke"] == [
+                e for e in before if e["type"] == "call" and e["op"] == "invoke"
             ]
             assert len(provider.charges) == 1
 
@@ -270,7 +270,7 @@ def test_history_crosses_continue_as_new_and_says_where_it_was_cut_off():
                 {"task.payment.charge": PaymentProvider(), "task.approval.review": ApprovalDesk()},
                 SECRET,
             )
-            async with worker(env.client, activities):
+            async with worker(env.client, activities, versioned=False):
                 operations = Operations(env.client, CATALOG, inputs=())
                 for number in range(8):
                     name = f"n{number}"
@@ -331,9 +331,9 @@ def test_operator_searches_pauses_stops_and_reads_history_from_the_command_line(
             await searched(operations, ["status:paused"], 0)
             history = await command("history", "o1")
             assert [e["actor"] for e in history["entries"] if e["type"] == "action"] == ["ana", "ana"]
-            stopped = await command("stop", "task.payment.charge", "--op", "request")
-            assert list(stopped["stops"]) == ["task.payment.charge:request"]
-            await command("lift", "task.payment.charge", "--rate", "60", "--op", "request")
+            stopped = await command("stop", "task.payment.charge", "--op", "invoke")
+            assert list(stopped["stops"]) == ["task.payment.charge:invoke"]
+            await command("lift", "task.payment.charge", "--rate", "60", "--op", "invoke")
 
             async def dropped():
                 return (await command("stops"))["stops"] == {}
@@ -353,7 +353,7 @@ async def _closed(operations, session_id: str):
     await until(check, timeout=150)
 
 
-def test_operator_undoes_one_task_of_a_closed_session_once():
+def test_operator_undoes_one_task_once_and_never_after_the_session_completed():
     async def scenario():
         async with operating() as (operations, provider):
             await operations.send_input("o1", "input.order.details", placed("o1"))
@@ -364,9 +364,14 @@ def test_operator_undoes_one_task_of_a_closed_session_once():
             reply = {"kind": "outcome", "op": "reply", "instance": key, "outcome": "applied", "ref": charge["id"]}
             await operations.sessions.send("o1", reply | {"data": {"payment_id": charge["id"]}})
             await operations.send_input("o1", "input.order.delivery", {"order_id": "o1"})
-            await _closed(operations, "o1")
+
+            async def delivered():
+                return (await operations.state("o1"))["summary"]["goal"] == "goal.order.completed"
+
+            # the goal is reached and the late window keeps the session open: it can still be undone
+            await until(delivered)
             shown = await operations.state("o1")
-            assert [a["action"] for a in shown["actions"] if a["allowed"]] == ["undo"], payment
+            assert "undo" in [a["action"] for a in shown["actions"] if a["allowed"]], payment
 
             # two operators at once
             await asyncio.gather(*(operations.act("o1", "undo", actor=who, instance=key) for who in ("ana", "bo")))
@@ -380,11 +385,14 @@ def test_operator_undoes_one_task_of_a_closed_session_once():
             assert len(provider.charges) == 1, "the undone task is not asked for again"
             after = await operations.state("o1")
             assert after["summary"]["goal"] == shown["summary"]["goal"]
+            assert not [a for a in after["actions"] if a["allowed"]], "a completed session takes no action"
+            with pytest.raises(SessionClosedError):
+                await operations.act("o1", "note", actor="ana", text="too late")
             with pytest.raises(RefusedError, match="already undone"):
                 await operations.act("o1", "undo", actor="ana", instance=key)
             history = (await operations.history("o1", limit=10_000))["entries"]
             assert "undo" in {e["action"] for e in history if e["type"] == "action"}
-            assert [e["op"] for e in history if e["type"] == "call"].count("request") == 1
+            assert [e["op"] for e in history if e["type"] == "call"].count("invoke") == 1
             assert "compensate" in {e["op"] for e in history if e["type"] == "call"}
 
             # nothing is left to compensate from once Temporal dropped the session

@@ -33,7 +33,7 @@
  "expect": {
   "goal": "goal.order.cancelled",
   "commands": [
-   "request payment.charge",
+   "invoke payment.charge",
    "compensate payment.charge"
   ]
  }

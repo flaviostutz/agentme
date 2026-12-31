@@ -24,7 +24,7 @@ Which tests are required, and what must pass before a release?
 
 #### 01-step-functions-must-pass-invariants
 
-Every task type MUST pass the invariant test kit: no compensation without evidence of effect, no request for a retired instance, no settling a retired mutating instance whose effect stands.
+Every task type MUST pass the invariant test kit: no compensation without evidence of effect, no invocation for a retired instance, no settling a retired mutating instance whose effect stands.
 
 #### 02-event-order-must-be-tested
 
@@ -46,8 +46,8 @@ Restore drills MUST also run against Temporal with its production kind of databa
 
 #### 05-deploy-gates
 
-A deployment MUST be blocked when graph lint fails, or when it would serve sessions that another release started, per
-[agentme-ref-stateful-rules-engine-adr-policy-102](../../adrs/application/102-evaluation.md) rule `07`.
+A deployment MUST be blocked when graph lint fails, or when a hotfix image would change the Build ID of the workers it
+replaces, per [agentme-ref-stateful-rules-engine-edr-policy-302](../platform/302-releases.md) rule `04`.
 
 #### 06-stress-tests-are-required
 

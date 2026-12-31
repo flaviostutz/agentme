@@ -119,10 +119,13 @@ def _status(state: State, catalog: Catalog, now: int) -> list[str]:
     return found or ["status:running"]
 
 
-def labels(state: State, catalog: Catalog, now: int, *, inputs: Collection[str] = ()) -> list[str]:
+def labels(
+    state: State, catalog: Catalog, now: int, *, inputs: Collection[str] = (), build: str | None = None
+) -> list[str]:
     """Labels of a session, most important first, within the size the server accepts."""
     problems, failing = problem_kinds(state, catalog)
     found = _status(state, catalog, now)
+    found += [f"build:{build}"] if build else []
     found += [f"issue:{kind}" for kind in problems]
     found += sorted({f"held:{b['type']}:{b['op']}" for b in state.get("blocked", {}).values()})
     found += [f"failing:{name}" for name in failing]

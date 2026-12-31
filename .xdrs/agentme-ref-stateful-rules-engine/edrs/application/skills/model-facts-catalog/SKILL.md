@@ -4,7 +4,7 @@ description: >
   Derives the facts catalog, task contracts and goals of a business process for a stateful rules engine. Use when modelling a new process or adding facts and external tasks.
 metadata:
   author: agentme
-  version: "3.0.0"
+  version: "4.0.0"
   updated: 2026-12-30
 ---
 
@@ -48,13 +48,13 @@ Turn a description of a business process into catalog code that lint and the eng
 The API is in `stateful_rules.app.facts.catalog`; follow the
 starter `order_payment/` folder shipped with
 [create-stateful-rules-engine](../create-stateful-rules-engine/SKILL.md) and assemble `MODELS` in `<app>/models.py` with
-`Catalog.from_aggregates`. Each `<aggregate>/facts.py` has `AGGREGATE = Aggregate(name, facts=..., goals=...,
-glossary=...)`. Task types and their params and reply models go in `<aggregate>/tasks.py` as `TASKS`, and `models.py`
+`Catalog.from_aggregates`. Each `<aggregate>/facts.py` has `AGGREGATE = Aggregate(name, facts=..., goals=...)`. Task types and their params and reply models go in `<aggregate>/tasks.py` as `TASKS`, and `models.py`
 attaches them with `replace(<aggregate>.AGGREGATE, tasks=<aggregate>_tasks.TASKS)`. Every entry takes `description` (6 to 49 words), and every model attribute is declared with
 `attribute(description)`. Mark what other aggregates read with `published`.
 
 - `FactType(name, model, keyed)` for `input`, `derived`, `alarm` and `timer` facts
-- `TaskType(name, effect, key_facts, reply_model, compensation, on_change, supports_cancel, supports_compensate,
+- `TaskType(name, effect, mode, key_facts, reply_model, compensation, on_change, supports_status, supports_cancel,
+  supports_compensate, idempotent, task_queue, operations, resend_after, resend_backoff,
   poll_every, visibility_delay, late_window, dispatch_delay, max_age, allows_upstream_undo_first, llm, gates, human, params_model)`
 - `Goal(name, keeps, priority, model)`; `Catalog(facts, tasks, goals)`
 
@@ -65,8 +65,9 @@ Rules to get right:
 - Validation is strict: JSON strings are rejected for `date`, `Decimal` or `Enum` fields. Use `str`, `int`,
   `bool` and `Literal`.
 - `on_change` (`correction` or `approval`) is the choice for irreversible tasks.
-- An effect that becomes permanent later is reported by the connector with `final=True`. `late_window` is only
-  how long a finished session still waits for late replies.
+- An effect that becomes permanent later is reported by the connector with `final=True`. `late_window` is how long a
+  finished session still waits for late replies before it closes for good; every mutating task must state it, 0 allowed.
+  Ask how long the party can still take a payment back or report late, since later news only raises an issue.
 - A person's decision is a task with `effect="read_only"` and `human=True`.
 - Dependencies between tasks are not declared: the build derives them from the rules.
 - `allows_upstream_undo_first=True` lets the tasks before this one be undone without waiting for it. Set it only when the
@@ -85,7 +86,7 @@ owner, and connect aggregates through as few facts as possible, preferably one t
 2. For every task decide, asking when the description does not say:
    - effect: `read_only`, `mutating` or `irreversible`
    - key facts: which values make an earlier result wrong when they change
-   - compensation: `auto` or `approval`; whether the provider supports cancel, status and undo
+   - compensation: `auto` or `approval`; whether the provider answers at once (`mode="sync"`) or later (`"async"`), and supports status, cancel and undo
    - for `irreversible`, `on_change`: send a `correction` or wait for `approval`. Never leave the default; while unanswered write `approval`
      and list it as an open question
    - poll interval, late window, maximum age
@@ -99,9 +100,9 @@ owner, and connect aggregates through as few facts as possible, preferably one t
 6. When rules exist, run `stateful-rules build --catalog <app>.models:MODELS --rules <app>` and then `lint` with the
    same options. Rules written for another catalog, such as the starter's, fail until rewritten: report that; do not add their facts back.
 
-7. Define in each glossary every word of its names and attributes, in the business's own language. Each attribute
-   description says why the value matters to the business and to the customer. Ask what a term or an attribute means
-   to them when it is not stated; do not invent it.
+7. Write descriptions in the business's own language, and explain any business term in the name they describe. Each
+   attribute description says why the value matters to the business and to the customer. Ask what a term or an
+   attribute means to them when it is not stated; do not invent it.
 8. Write one scenario per main path in `tests/<app>/<aggregate>/`, and enough of them to make every rule fire.
 
 9. Declare only what rules use: every fact, task and publication needs a reader, and every task a connector registered for `--connectors`.

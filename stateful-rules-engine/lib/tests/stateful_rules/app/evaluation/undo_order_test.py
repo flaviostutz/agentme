@@ -25,7 +25,11 @@ class Chain:
 
 
 def completed_chain(**points):
-    tasks = [TaskType("task.app.reserve"), TaskType("task.app.charge"), TaskType("task.app.points", **points)]
+    tasks = [
+        TaskType("task.app.reserve", mode="async"),
+        TaskType("task.app.charge", mode="async"),
+        TaskType("task.app.points", mode="async", **points),
+    ]
     goal = Goal("goal.app.done", keeps=tuple(task.name for task in tasks), priority=1)
     case = Case(Chain(), catalog=Catalog([FactType("input.app.order")], tasks, [goal]))
     case.input({"status": "open"}, "input.app.order")

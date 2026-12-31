@@ -131,6 +131,7 @@ No conflict with existing policies. [agentme-edr-501](501-project-quality-standa
 
 ## References
 
+- [agentme-edr-505 - Red-team stress testing](505-red-team-stress-testing.md)
 - [agentme-edr-152 - AI test types taxonomy](../application/152-ai-test-types-taxonomy.md)
 - [agentme-edr-157 - AI A/B testing](../application/157-ai-a-b-testing.md)
 - [agentme-edr-158 - AI performance testing](../application/158-ai-performance-testing.md)

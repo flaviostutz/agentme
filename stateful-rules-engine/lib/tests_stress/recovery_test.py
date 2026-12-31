@@ -19,15 +19,14 @@ from stateful_rules.app.evaluation.monitor import stuck, unchecked
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.saga.contract import Context
 from support import CATALOG, ENGINE, SECRET, key, order, real_server, running
-from world import World
+from world import World, held
 
 
-@scenario
-def test_payment_after_completion_reopens_and_is_refunded():
-    world = cancelled(World().plan("charge", "request", "accepted").order(0), at=100)
-    world.reopen().webhook(world.now + 1, "charge", "applied").webhook(world.now + 2, "charge", "applied").run()
-    assert world.ops("charge") == ["request", "cancel", "compensate"]
-    return ended(world, "cancelled")
+def test_payment_after_completion_is_kept_as_an_issue_of_the_late_session():
+    world = cancelled(World().plan("charge", "invoke", "accepted").order(0), at=100)
+    world.webhook(world.now + 1, "charge", "applied").webhook(world.now + 2, "charge", "applied")
+    assert held(world.late()) == [world.instance("charge")["id"]]
+    assert world.ops("charge") == ["invoke", "cancel"], "a person decides: nothing is sent"
 
 
 @scenario
@@ -84,7 +83,7 @@ def test_random_restores_send_nothing_twice(seed):
         world.at(at, action)
     end = max(world.now, time) + 20_000
     world.at(world.now, {"kind": "check"}).order(end, "cancelled").run(end + 200_000)
-    ended(world.reopen(), "cancelled").check()
+    ended(world, "cancelled").check()
 
 
 def test_payment_for_a_session_that_is_gone_is_kept_as_an_issue():
@@ -134,7 +133,7 @@ async def crash_at(point: str, client, address: str, folder: Path) -> tuple[list
         keep_alive([sys.executable, str(WORKER), address, str(folder), point, client.namespace], deaths)
     )
     try:
-        sessions = Sessions(client, task_queue=point, call_timeout=3, pass_timeout=3)
+        sessions = Sessions(client, task_queue=point, pass_timeout=3)
         await sessions.send_input(point, "input.order.details", order())
         while True:  # the charge is made and its answer known
             await asyncio.sleep(0.3)
@@ -228,13 +227,13 @@ def test_lost_payment_is_found_by_the_list_and_refunded_on_a_real_server():
         provider = PaymentProvider()
         connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
         activities = Activities(Processor(CATALOG, ENGINE), connectors, SECRET)
-        async with real_server() as client, worker(client, activities):
+        async with real_server() as client, worker(client, activities, versioned=False):
             sessions = Sessions(client)
             await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             lost, stranger = key("o1", "open", 4, amount_minor=77), key("o9", "gone", amount_minor=5)
             for name in (lost, stranger, "made by hand"):
                 params = {"amount_minor": 77}
-                await provider.request(Context(name.split(".")[0], name, name, params))
+                await provider.invoke(Context(name.split(".")[0], name, name, params))
                 provider.pay(name)
             await asyncio.sleep(1)
             found = await sessions.compare(connectors, CATALOG, 0)

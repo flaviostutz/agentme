@@ -21,13 +21,11 @@ _SAME = {"accepted": ("accepted", "undo_accepted"), "not_found": ("not_found",),
 class SessionLoop:
     """Inbox, polls and running calls of one session. At most one call runs per task instance."""
 
-    def __init__(self, start: dict[str, Any], now: int) -> None:
+    def __init__(self, start: dict[str, Any]) -> None:
         self.state: dict[str, Any] | None = start.get("state")
         self.polls: dict[str, Call] = start.get("polls", {})
         self.wake_at: int | None = start.get("wake_at")
         self.count: int = start.get("count", 0)
-        linger = start.get("linger", 0)
-        self.open_until: int = now + linger if linger else start.get("open_until", 0)
         self.inbox: list[dict[str, Any]] = start.get("inbox", [])
         self.running: dict[str, Call] = {}
         self.changes = 0  # grows on everything that may end a wait
@@ -38,7 +36,7 @@ class SessionLoop:
     def carried(self) -> dict[str, Any]:
         """What the next run of the session needs."""
         kept = {"state": self.state, "polls": self.polls, "wake_at": self.wake_at, "count": self.count}
-        return {**kept, "inbox": self.inbox, "open_until": self.open_until, "linger": 0}
+        return {**kept, "inbox": self.inbox}
 
     def receive(self, event: dict[str, Any]) -> None:
         """An event from outside is processed at once, even while calls are running."""
@@ -126,9 +124,9 @@ class SessionLoop:
         """Nothing is running or waiting to be processed."""
         return not self.inbox and not self.running
 
-    def finished(self, now: int) -> bool:
+    def finished(self) -> bool:
         """The session completed and may close."""
-        return self.idle() and self.state is not None and self.state["completed"] and now >= self.open_until
+        return self.idle() and self.state is not None and self.state["completed"]
 
     def deadline(self) -> int | None:
         """When to look again if nothing arrives."""
@@ -138,8 +136,6 @@ class SessionLoop:
         times = [p["due"] for p in self.polls.values() if p["instance"] not in self.running]
         times += [self.wake_at] if self.wake_at is not None else []
         times += [self._process_at] if self._process_at is not None else []
-        if self.idle() and self.state is not None and self.state["completed"]:
-            times.append(self.open_until)
         return min(times, default=None)
 
     def _start(self, calls: list[Call]) -> list[Call]:

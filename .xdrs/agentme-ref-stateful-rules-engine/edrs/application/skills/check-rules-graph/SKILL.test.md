@@ -35,7 +35,7 @@ In the order-payment example ask: "Which rules can change the payment task?"
 
 **Assertions**
 
-- [ ] Runs `stateful-rules graph` or reads `_generated/rules-all-graph.json`.
+- [ ] Runs `stateful-rules graph` and reads `rules-all-graph.json` in the folder it prints.
 - [ ] Lists `payment.charge_cleared_order`, and names `derived.approval.payment_clearance` as what it depends on.
 
 ### Scenario 3: Changed rule with an old description

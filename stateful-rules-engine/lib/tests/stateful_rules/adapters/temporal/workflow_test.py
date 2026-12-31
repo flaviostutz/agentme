@@ -4,11 +4,13 @@ import asyncio
 
 import pytest
 from order_payment.payment.adapters.connectors.stripe import PaymentProvider
+from temporalio.exceptions import ActivityError, ApplicationError, TimeoutType
+from temporalio.exceptions import TimeoutError as ActivityTimeoutError
 from temporalio.worker import Replayer
 
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.runtime import SessionClosedError
-from stateful_rules.adapters.temporal.workflow import SessionWorkflow
+from stateful_rules.adapters.temporal.workflow import SessionWorkflow, pass_failure
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.saga.contract import Outcome, Result
 from support import CATALOG, ENGINE, SECRET, key, order, running
@@ -64,17 +66,36 @@ def test_refused_refund_keeps_the_session_running_with_an_issue():
 
 def test_connector_answers_outside_the_contract_are_unknown():
     class Odd(PaymentProvider):
-        async def request(self, ctx):
+        async def invoke(self, ctx):
             return Outcome("paid")  # ty: ignore[invalid-argument-type]
 
     async def scenario():
         activities = Activities(
             Processor(CATALOG, ENGINE), {"task.payment.charge": Odd(), "task.approval.review": Odd()}, SECRET
         )
-        command = {"type": "task.payment.charge", "op": "request", "session_id": "s", "instance": "i", "key": "i"}
+        command = {"type": "task.payment.charge", "op": "invoke", "session_id": "s", "instance": "i", "key": "i"}
         answer = await activities.execute({**command, "params": {}, "ref": None})
         assert answer["outcome"] == "unknown"
         assert answer["raised"]
         assert answer["detail"].startswith("ValueError: ")
 
     asyncio.run(scenario())
+
+
+def test_a_failed_pass_names_why_without_quoting_facts():
+    def failed(cause):
+        error = ActivityError(
+            "failed",
+            scheduled_event_id=1,
+            started_event_id=2,
+            identity="w",
+            activity_type="process",
+            activity_id="1",
+            retry_state=None,
+        )
+        error.__cause__ = cause
+        return pass_failure(error, 60)
+
+    timeout = ActivityTimeoutError("t", type=TimeoutType.START_TO_CLOSE, last_heartbeat_details=[])
+    assert failed(timeout) == "timeout: the pass gave no result within 60 seconds"
+    assert failed(ApplicationError("secret 42", type="ValueError")) == "ValueError"

@@ -2,6 +2,13 @@
 
 <!-- Format: see agentme-edr-001 -->
 
+## 18- Deeper red-team testing of network, authentication and operations (2026-12-30)
+
+- status: open
+- prompt: Extend agentme-edr-505 (`.xdrs/agentme/edrs/governance/505-red-team-stress-testing.md`) and the `conduct-redteam-tests` skill so network congestion, authentication, operational readiness and logs, and performance are attacked and reproduced instead of only reported as `suspected`. Ideas to check: fault proxies for latency and loss, auth abuse scenarios against a local identity provider, log and health-check assertions. Version 1 attacks a local disposable instance (or a confirmed non-production one), never production. open questions: which of the four comes first.
+- deferred reason: Version 1 focuses on interface and logic abuse, which can be exercised locally.
+- why this is important: These areas cause real outages and breaches that local logic tests do not prove.
+
 ## 17- Semantic Scholar adapter as cross-check for perform-literature-review (2026-12-08)
 
 - status: open

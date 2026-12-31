@@ -2,6 +2,20 @@
 
 <!-- Format: see agentme-edr-001 -->
 
+## [BACKLOG] 30- Choose the version of a new session by feature flag (2026-12-30)
+
+- status: open
+- prompt: Add an optional hook to `Sessions` in `lib/src/stateful_rules/adapters/temporal/runtime.py` that picks the Build ID when a session is started, from the application's feature flag service, and pins it with `PinnedVersioningOverride`. Check that the picked version has workers, and follow Temporal's current version when the hook fails. Then update agentme-ref-stateful-rules-engine-edr-policy-302 rule 03.
+- deferred reason: Current and ramping versions cover rollouts for now.
+- why this is important: Ramping chooses sessions by id, not by audience.
+
+## [BACKLOG] 29- Migrate the facts of open sessions to a fixed version (2026-12-30)
+
+- status: open
+- prompt: In plan mode, design an operator-run migration that converts the facts of sessions of one build and continues them as new on a fixed one. It must keep effects, idempotency keys and history, and preview the calls the new rules would make first.
+- deferred reason: A rule defect is handled with stops and manual fixes for now.
+- why this is important: Sessions pinned to a defective version keep the defect until they end.
+
 ## [BACKLOG] 27- Manual overrides of facts, outcomes and goals (2026-12-30)
 
 - status: open

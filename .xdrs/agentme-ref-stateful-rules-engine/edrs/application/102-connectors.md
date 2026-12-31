@@ -15,13 +15,14 @@ What does a project implement to integrate a party and expose a session?
 
 ## Decision Outcome
 
-**A project implements a stateless connector (four operations plus configuration); the engine owns the lifecycle.**
+**A project implements a stateless connector (`invoke` plus the operations its task type declares); the engine owns the lifecycle.**
 
 ### Details
 
 ```python
 class Connector(Protocol):
-    async def request(self, ctx: Context) -> Outcome: ...
+    async def invoke(self, ctx: Context) -> Outcome: ...
+    # as declared by the task type
     async def status(self, ctx: Context) -> Outcome: ...
     async def cancel(self, ctx: Context) -> Outcome: ...
     async def compensate(self, ctx: Context) -> Outcome: ...
@@ -35,13 +36,14 @@ A connector MUST NOT read session state or decide what happens next. It receives
 
 Every mutating call MUST send `ctx.key` as the idempotency key. Any exception MUST become `unknown`, and its type and message MUST be
 recorded and shown in a `call_failed` issue until the party gives a later answer. Exception messages MUST NOT carry
-secrets or personal data, because they are stored with the session. The runtime MUST NOT retry a mutating call by itself.
+secrets or personal data, because they are stored with the session. The runtime MUST NOT retry a call that changes
+something unless its task type declares `idempotent=True`, which MUST be set only when the party never acts twice on one key.
 
 #### 03-overrides-must-keep-invariants
 
-Projects MAY override timing, approval of compensation and the undo behaviour of a connector. A task type MAY replace the step function only if it passes the invariant test kit of [agentme-ref-stateful-rules-engine-edr-policy-501](../governance/501-testing.md). A new or changed connector MUST pass the connector test kit, for requests and for cancel and compensation, against the provider's sandbox.
+Projects MAY override timing, approval of compensation and the undo behaviour of a connector. A task type MAY replace the step function only if it passes the invariant test kit of [agentme-ref-stateful-rules-engine-edr-policy-501](../governance/501-testing.md). A new or changed connector MUST pass the connector test kit, for invocations and for cancel and compensation, against the provider's sandbox.
 
-Where the party can list its effects, the connector SHOULD implement `list_effects(since)`: every request since that time with its idempotency key and whether it stands, is pending, failed or was undone.
+Where the party can list its effects, the connector SHOULD implement `list_effects(since)`: every call since that time with its idempotency key and whether it stands, is pending, failed or was undone.
 
 #### 04-inbound-events-must-be-authenticated
 
@@ -66,6 +68,22 @@ A connector that calls a model or an agent workflow MUST follow [agentme-edr-141
 #### 09-inbound-content-must-be-bounded
 
 Everything that enters a session MUST be limited in size and be storable as UTF-8 text. A party's report MUST be trimmed and cleaned, never refused. A request of a person or source system that breaks a limit MUST be refused with a reason. A party's reference over 400 characters MUST be shortened so that different ones stay different, and MUST raise an issue with up to 5,000 characters of the original, because the connector only receives the short one. Rejected messages MUST be capped, counting the rest; reports about unknown tasks MUST NOT be dropped by that cap. A session whose recorded history leaves no room for its waiting events MUST refuse further inputs, so that the source sends them again; a party's report MUST NOT be refused for this.
+
+#### 10-task-types-must-declare-mode-and-operations
+
+Every task type MUST declare `mode`: `sync` when `invoke` answers with the result, `async` when the result comes later. A sync task answered `accepted` raises an issue.
+
+| | `sync` | `async` |
+|---|---|---|
+| `read_only` | `invoke` | `invoke`; `status`, `cancel` optional |
+| `mutating` | `invoke`, `status`, `compensate` | `invoke`, `status`, `compensate`; `cancel` optional |
+| `irreversible` | `invoke`, `status` | `invoke`, `status`; `cancel` optional |
+
+The connector MUST implement every operation its task type declares. A task without `status` is invoked again with the same key after an unknown outcome, so its connector MUST deduplicate by `ctx.key`.
+
+#### 11-call-notes-must-carry-no-personal-data
+
+`ctx.note(...)` adds lines to the log of a call, which is kept in the history and written to the logger. A connector SHOULD note what an operator needs to find the call at the party, and MUST NOT note personal data, secrets, parameters or replies.
 
 ## References
 

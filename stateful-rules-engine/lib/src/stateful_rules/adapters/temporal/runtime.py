@@ -3,6 +3,8 @@
 import asyncio
 import json
 import logging
+import os
+import re
 import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping
@@ -10,11 +12,22 @@ from contextlib import AbstractAsyncContextManager, nullcontext
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from temporalio.client import Client, WorkflowExecutionStatus, WorkflowFailureError
-from temporalio.common import WorkflowIDReusePolicy
+from temporalio.client import (
+    Client,
+    WorkflowExecutionStatus,
+    WorkflowFailureError,
+    WorkflowQueryRejectedError,
+)
+from temporalio.common import (
+    QueryRejectCondition,
+    VersioningBehavior,
+    WorkerDeploymentVersion,
+    WorkflowIDReusePolicy,
+)
 from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.runtime import OpenTelemetryConfig, Runtime, TelemetryConfig
 from temporalio.service import RPCError, RPCStatusCode
-from temporalio.worker import Worker
+from temporalio.worker import Worker, WorkerDeploymentConfig
 
 from stateful_rules.adapters.temporal.activities import Activities
 from stateful_rules.adapters.temporal.control import ControlActivities, ControlWorkflow, Stops, control_queue
@@ -28,16 +41,19 @@ from stateful_rules.app.evaluation.processor import new_state
 from stateful_rules.app.facts.catalog import Catalog
 from stateful_rules.app.facts.naming import InvalidFactError, check_item_id
 from stateful_rules.app.operations.labels import check_tag
+from stateful_rules.compat import control_digest
 
 if TYPE_CHECKING:
     from stateful_rules.app.saga.contract import Effect
 
 LOG = logging.getLogger(__name__)
 TASK_QUEUE = "stateful-rules"
+# the log of a running call travels with its heartbeats: send it soon, for it is what a timeout leaves behind
+HEARTBEAT_EVERY = timedelta(seconds=1)
 LATE = ".late"  # suffix of the session that holds events whose own session is gone
-LINGER_SECONDS = 60
 NEWS = ("applied", "not_applied", "refused")  # answers that may contradict how a session ended
 PARALLEL_READS = 20
+UNVERSIONED_STAGES = re.compile(r"(sbx|dev|tst)(-[a-z0-9]+)*")  # where the `STAGE` variable allows it
 # Temporal ends a session whose history passes 50 MB, and each batch of waiting events adds the state to it
 # twice: with more than this queued or recorded, a session takes no other input for the moment
 BACKLOG_BYTES = 5_000_000
@@ -84,26 +100,116 @@ class SessionWorker(Worker):
             await ensure_search_attributes(self.search_client)
 
 
-def worker(
-    client: Client, activities: Activities, *, task_queue: str = TASK_QUEUE, search_attributes: bool = True
+def worker(  # noqa: PLR0913 - keyword arguments of the public API
+    client: Client,
+    activities: Activities,
+    *,
+    task_queue: str = TASK_QUEUE,
+    search_attributes: bool = True,
+    deployment: str = "",
+    versioned: bool = True,
 ) -> Worker:
     """Build a worker that serves sessions and the control workflow.
 
+    Workers are versioned: the session worker takes the build of `manifest.json` as its Temporal Build ID
+    and its sessions stay pinned to it; the control worker has a Build ID of its own and its workflow moves
+    to the current one. Both deployments, `deployment` (default: the task queue) and `<deployment>-control`,
+    need a current version before they get any work.
+
+    `versioned=False` works only where the `STAGE` environment variable starts with sbx, dev or tst.
     `search_attributes=False` is for test servers without search; give the same to `Sessions`.
     """
+    sessions, controls = _versions(activities, deployment or task_queue) if versioned else _unversioned()
     activities.stops = Stops(client, task_queue)
     control = ControlActivities(client)
     built = SessionWorker(
-        client, task_queue=task_queue, workflows=[SessionWorkflow], activities=[activities.process, activities.execute]
+        client,
+        task_queue=task_queue,
+        workflows=[SessionWorkflow],
+        activities=[activities.process, *activities.handlers()],
+        deployment_config=sessions,
+        default_heartbeat_throttle_interval=HEARTBEAT_EVERY,
+        max_heartbeat_throttle_interval=HEARTBEAT_EVERY,
     )
     built.control = Worker(
         client,
         task_queue=control_queue(task_queue),
         workflows=[ControlWorkflow],
         activities=[control.list_sessions, control.signal_sessions],
+        deployment_config=controls,
     )
     built.search_client = client if search_attributes else None
     return built
+
+
+def activity_worker(  # noqa: PLR0913 - keyword arguments of the public API
+    client: Client,
+    activities: Activities,
+    *,
+    task_queue: str,
+    sessions_queue: str = TASK_QUEUE,
+    deployment: str = "",
+    versioned: bool = True,
+) -> Worker:
+    """Build a worker for the calls of the task types that declare this `task_queue`.
+
+    It must run next to `worker`, from the same build and with the same `deployment`, so that pinned
+    sessions reach it: a call that no worker of their build takes is not sent. `sessions_queue` is the
+    `task_queue` of `worker`, where the stops of operators are kept.
+    """
+    handlers = activities.handlers(task_queue)
+    if not handlers or task_queue in (sessions_queue, control_queue(sessions_queue)):
+        msg = f"no task type declares the task queue {task_queue!r}, or the sessions use it"
+        raise ValueError(msg)
+    sessions, _ = _versions(activities, deployment or sessions_queue) if versioned else _unversioned()
+    activities.stops = Stops(client, sessions_queue)
+    return Worker(
+        client,
+        task_queue=task_queue,
+        activities=handlers,
+        deployment_config=sessions,
+        default_heartbeat_throttle_interval=HEARTBEAT_EVERY,
+        max_heartbeat_throttle_interval=HEARTBEAT_EVERY,
+    )
+
+
+def telemetry(url: str, **options: Any) -> Runtime:
+    """A Temporal runtime that pushes the SDK's metrics to an OpenTelemetry collector.
+
+    Connect workers with `Client.connect(..., runtime=telemetry("http://collector:4317"))`. Activity
+    metrics carry `activity_type`, which names task type and operation. For OTLP over HTTP give the full
+    URL and `http=True`. `options` are those of `temporalio.runtime.OpenTelemetryConfig`.
+    """
+    return Runtime(telemetry=TelemetryConfig(metrics=OpenTelemetryConfig(url=url, **options)))
+
+
+def _versions(activities: Activities, deployment: str) -> tuple[WorkerDeploymentConfig, WorkerDeploymentConfig]:
+    """Versioning of the session worker and of the control worker."""
+    if "." in deployment:
+        msg = f"a deployment name cannot contain a dot: {deployment}"
+        raise ValueError(msg)
+    build = getattr(activities.processor.engine, "build", None)
+    if not build:
+        msg = "a versioned worker needs a built application: run `stateful-rules build`"
+        raise RuntimeError(msg)
+    LOG.info("deployment %s runs build %s, control build %s", deployment, build, control_digest())
+
+    def config(name: str, build_id: str, behavior: VersioningBehavior) -> WorkerDeploymentConfig:
+        version = WorkerDeploymentVersion(name, build_id)
+        return WorkerDeploymentConfig(version=version, use_worker_versioning=True, default_versioning_behavior=behavior)
+
+    return (
+        config(deployment, build, VersioningBehavior.PINNED),
+        config(f"{deployment}-control", control_digest(), VersioningBehavior.AUTO_UPGRADE),
+    )
+
+
+def _unversioned() -> tuple[None, None]:
+    stage = os.environ.get("STAGE", "")
+    if not UNVERSIONED_STAGES.fullmatch(stage):
+        msg = f"STAGE is {stage!r}: workers must be versioned unless it starts with sbx, dev or tst"
+        raise RuntimeError(msg)
+    return None, None
 
 
 def _sized(event: dict[str, Any]) -> dict[str, Any]:
@@ -115,6 +221,18 @@ def _sized(event: dict[str, Any]) -> dict[str, Any]:
         return {**event, "data": None, "unreadable": f"reply larger than {BATCH_BYTES} bytes"}
     msg = f"event larger than {BATCH_BYTES} bytes: store the body elsewhere and send a reference"
     raise InvalidFactError(msg)
+
+
+def _recorded(state: dict[str, Any], event: dict[str, Any]) -> bool:
+    """Tell whether a session already has this event, or what it says about an effect."""
+    if event["id"] in state["seen"]:
+        return True
+    key = str(event.get("instance", ""))
+    instance = state["instances"].get(key.removesuffix(".undo"))
+    if instance is None:
+        return False
+    kind = f"undo_{event['outcome']}" if key.endswith(".undo") else event["outcome"]
+    return any(entry["kind"] == kind and entry.get("ref") == event.get("ref") for entry in instance["evidence"])
 
 
 def _check(session_id: str) -> None:
@@ -130,16 +248,14 @@ class Sessions:
         *,
         task_queue: str = TASK_QUEUE,
         search_attributes: bool = True,
-        call_timeout: int = 120,
         pass_timeout: int = 60,
     ) -> None:
-        """`call_timeout` limits one connector call and `pass_timeout` one evaluation, in seconds."""
+        """`pass_timeout` limits one processing pass, in seconds; connector calls follow their task type."""
         self.client = client
         self.task_queue = task_queue
         self._large = asyncio.Lock()  # large events go one by one, or all would see the same room
         self.options = {
             "search_attributes": search_attributes,
-            "call_timeout": call_timeout,
             "pass_timeout": pass_timeout,
         }
 
@@ -191,30 +307,24 @@ class Sessions:
     async def send(self, session_id: str, event: dict[str, Any]) -> str:
         """Deliver a reply or operator event. Returns the event id.
 
-        An effect or a failure (such as a bounced payment) reported after the session completed
-        opens it again, so it is handled like any other, and so does an operator's `undo`.
+        A completed session is never opened again. An effect or a failure (such as a bounced payment)
+        that it has not recorded goes to the session `<id>.late`, which holds it as an issue for a person.
         Everything else is rejected.
         """
         _check(session_id)
         event = _sized({**event, "id": event.get("id") or uuid.uuid4().hex})
-        handle = self.client.get_workflow_handle(session_id)
-        for _ in range(3):
-            try:
-                async with self._gate(event):
-                    event = await self._admit(session_id, event)
-                    await handle.signal("event", event)
-            except RPCError as error:
-                if error.status is not RPCStatusCode.NOT_FOUND:
-                    raise
-                news = event.get("outcome") in NEWS or event.get("compared")
-                if event.get("kind") != "undo" and (event.get("kind") != "outcome" or not news):
-                    raise SessionClosedError(session_id) from error
-            else:
-                return event["id"]
-            if await self._reopen(session_id, event):
-                return event["id"]
-        msg = "the session keeps closing and opening"
-        raise TimeoutError(msg)
+        try:
+            async with self._gate(event):
+                event = await self._admit(session_id, event)
+                await self.client.get_workflow_handle(session_id).signal("event", event)
+        except RPCError as error:
+            if error.status is not RPCStatusCode.NOT_FOUND:
+                raise
+            news = event.get("outcome") in NEWS or event.get("compared")
+            if event.get("kind") != "outcome" or not news:
+                raise SessionClosedError(session_id) from error
+            await self._late(session_id, event)
+        return event["id"]
 
     def _gate(self, event: dict[str, Any]) -> AbstractAsyncContextManager[Any]:
         return self._large if len(json.dumps(event)) > LARGE_BYTES else nullcontext()
@@ -241,36 +351,52 @@ class Sessions:
             return {**event, "data": None, "unreadable": "session busy: reply data not stored"}
         raise SessionBusyError(session_id)
 
-    async def _reopen(self, session_id: str, event: dict[str, Any]) -> bool:
-        """Start a completed session again; False when it already runs."""
-        started = time.monotonic()
+    async def _late(self, session_id: str, event: dict[str, Any]) -> None:
+        """Keep what arrived for a session that is over, unless it already knows it."""
+        base = session_id.removesuffix(LATE)
+        ended = await self._saved(session_id)
+        if ended and _recorded(ended, event):
+            return
+        if ended is None:
+            LOG.error("late answer for a session whose state is gone: %s", base)
+        else:
+            LOG.warning("late answer for a completed session: %s", base)
+        held = ended if session_id.endswith(LATE) else await self._saved(base + LATE)
+        if held and _recorded(held, event):
+            return
+        # sealed: no rules run, it only holds the issue and completes when an operator resolves it
+        state = held or {**new_state(base), "sealed": True}
+        # signals the session that holds late events when it runs, else starts it
+        await self._start(base + LATE, event, {"state": state}, WorkflowIDReusePolicy.ALLOW_DUPLICATE)
+
+    async def _saved(self, session_id: str) -> dict[str, Any] | None:
+        """State a completed session ended with, read without its workers; None when there is none."""
         try:
             found = await self.client.get_workflow_handle(session_id).describe()
-            if found.status is WorkflowExecutionStatus.RUNNING:
-                return False
-            closed = self.client.get_workflow_handle(session_id, run_id=found.run_id)
-            carried = {**(await closed.result(follow_runs=False))["carried"], "linger": LINGER_SECONDS}
-            LOG.warning("%s opens a completed session: %s", event.get("kind"), session_id)
-        except (RPCError, WorkflowFailureError) as error:
-            if isinstance(error, RPCError) and error.status is not RPCStatusCode.NOT_FOUND:
+            if found.status is not WorkflowExecutionStatus.COMPLETED:
+                return None
+            ended = self.client.get_workflow_handle(session_id, run_id=found.run_id)
+            return (await ended.result(follow_runs=False))["carried"]["state"]
+        except RPCError as error:
+            if error.status is not RPCStatusCode.NOT_FOUND:
                 raise
-            if event.get("kind") == "undo":  # without the state there is nothing to compensate from
-                raise SessionClosedError(session_id) from error
-            # after retention, or terminated by hand: keep the event where stuck detection finds it.
-            # Sealed: it only holds the issue and completes when an operator resolves it.
-            LOG.error("late answer for a session whose state is gone: %s", session_id)  # noqa: TRY400
-            carried = {"state": {**new_state(session_id.removesuffix(LATE)), "sealed": True}}
-            session_id = session_id.removesuffix(LATE) + LATE
-        # A run opened by another late event stays open longer than reading and starting takes here,
-        # so an older state can never replace a newer one: the event is signalled to that run instead.
-        if time.monotonic() - started > LINGER_SECONDS / 2:
-            msg = "reading the completed session took too long"
-            raise TimeoutError(msg)
+        except WorkflowFailureError:
+            pass
+        return None
+
+    async def build_id_of(self, session_id: str) -> str | None:
+        """Build ID a session is pinned to, to convert data into the format its workers expect.
+
+        None for an unversioned session and for one that no worker has taken yet.
+        """
+        _check(session_id)
         try:
-            await self._start(session_id, event, carried, WorkflowIDReusePolicy.ALLOW_DUPLICATE)
-        except WorkflowAlreadyStartedError:
-            return False  # another late event was faster
-        return True
+            found = await self.client.get_workflow_handle(session_id).describe()
+        except RPCError as error:
+            if error.status is RPCStatusCode.NOT_FOUND:
+                raise SessionNotFoundError(session_id) from error
+            raise
+        return found.raw_description.workflow_execution_info.versioning_info.deployment_version.build_id or None
 
     async def state(self, session_id: str) -> dict[str, Any]:
         """State of a running or retained session."""
@@ -280,10 +406,19 @@ class Sessions:
         return state
 
     async def _query(self, session_id: str) -> dict[str, Any] | None:
-        """State of a session; None before its first pass."""
+        """State of a session; None before its first pass.
+
+        A completed one is read from its saved result: the workers of its build may be gone.
+        """
         _check(session_id)
+        handle = self.client.get_workflow_handle(session_id)
         try:
-            return await self.client.get_workflow_handle(session_id).query("state")
+            try:
+                return await handle.query("state", reject_condition=QueryRejectCondition.NOT_OPEN)
+            except WorkflowQueryRejectedError:
+                if (saved := await self._saved(session_id)) is not None:
+                    return saved
+                return await handle.query("state")  # closed without a result, as when terminated
         except RPCError as error:
             if error.status is RPCStatusCode.NOT_FOUND:
                 raise SessionNotFoundError(session_id) from error

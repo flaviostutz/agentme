@@ -1,6 +1,17 @@
 """Rules engine port: any engine that turns facts into outputs and wanted tasks."""
 
+import time
+from contextvars import ContextVar
 from typing import Any, NamedTuple, Protocol
+
+# when the running pass must have its rules evaluated, as `time.monotonic()`; None without a limit
+DEADLINE: ContextVar[float | None] = ContextVar("pass_deadline", default=None)
+
+
+def time_left() -> float | None:
+    """Seconds the running pass still has to evaluate rules; None without a limit."""
+    deadline = DEADLINE.get()
+    return None if deadline is None else deadline - time.monotonic()
 
 
 class EvaluationError(Exception):

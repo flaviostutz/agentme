@@ -38,6 +38,6 @@ def test_history_of_a_saved_sample_still_decodes():
     assert next((e["kind"], e["id"]) for e in entries if e["type"] == "event") == ("input", "first")
     assert [e["actor"] for e in entries if e["type"] == "action"] == ["ana"]
     calls = [(e["op"], e.get("outcome")) for e in entries if e["type"] == "call"]
-    assert calls[0] == ("request", "accepted")
+    assert calls[0] == ("invoke", "accepted")
     goal = next(e for e in entries if e["type"] == "fact" and e["name"] == "goal.order.cancelled")
     assert "input:second" in goal["cause"]

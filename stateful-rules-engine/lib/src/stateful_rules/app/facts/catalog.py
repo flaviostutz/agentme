@@ -31,11 +31,71 @@ class FactType:
     severity: str = "info"
 
 
+# operations of a task, as named in activity types, stops and history
+OPERATIONS = ("invoke", "status", "status_undo", "cancel", "compensate")
+# options that only shape how a call is scheduled: changing them does not make a new build
+_SCHEDULING = {"build": False}
+
+
+@dataclass(frozen=True)
+class Retry:
+    """How Temporal retries one call. Times are in seconds."""
+
+    maximum_attempts: int = 1
+    initial_interval: float = 1
+    backoff: float = 2
+    maximum_interval: float | None = None
+    non_retryable: tuple[str, ...] = ()  # exception type names
+
+    def __post_init__(self) -> None:
+        if self.maximum_attempts < 1:  # Temporal takes 0 as forever
+            msg = f"maximum_attempts must be at least 1: {self.maximum_attempts}"
+            raise InvalidFactError(msg)
+        if min(self.initial_interval, self.maximum_interval or 1) <= 0 or self.backoff < 1:
+            msg = "retry intervals must be positive and backoff at least 1"
+            raise InvalidFactError(msg)
+
+
+@dataclass(frozen=True)
+class Operation:
+    """Temporal activity settings of one operation of a task. Times are in seconds; None means no limit.
+
+    heartbeat: a call that does not report for this long counts as lost; a running call reports by itself three
+    times in that time, unless its connector blocks the event loop.
+    """
+
+    start_to_close: float = 120
+    schedule_to_close: float | None = None
+    schedule_to_start: float | None = None
+    heartbeat: float | None = 60
+    retry: Retry | None = None
+
+    def __post_init__(self) -> None:
+        times = (self.start_to_close, self.schedule_to_close, self.schedule_to_start, self.heartbeat)
+        if any(time is not None and time <= 0 for time in times):
+            msg = "activity timeouts must be positive"
+            raise InvalidFactError(msg)
+
+
+# a call to a queue of its own fails when no worker takes it for this long
+QUEUE_WAIT_SECONDS = 300
+
+
 @dataclass(frozen=True)
 class TaskType:
     """Contract of an external task.
 
     effect: `read_only`, `mutating` or `irreversible`.
+    mode: required. `sync`: `invoke` answers with the result. `async`: `invoke` is accepted and the result
+        comes later, by an event or a status query.
+    supports_status / supports_cancel / supports_compensate: which optional connector methods exist. By
+        default `status` for everything but sync read-only tasks, `cancel` for async tasks and `compensate`
+        for mutating ones. Only async read-only tasks may be without `status`.
+    idempotent: the party never acts twice on one key, so calls that change something may be retried.
+    task_queue: serve the calls of this task from workers of their own.
+    operations: activity settings by operation (`OPERATIONS`); `status_undo` defaults to those of `status`.
+    resend_after / resend_backoff: how long to wait before invoking again (default `poll_every`), and by how
+        much the wait grows each time.
     compensation: `auto` or `approval`.
     on_change: for irreversible effects, `correction` (send again) or `approval`.
     max_sends: how often a request or an undo that never arrives is sent before an operator must approve.
@@ -69,11 +129,18 @@ class TaskType:
     reply_model: type[BaseModel] | None = None
     compensation: str = "auto"
     on_change: str = "correction"
-    supports_cancel: bool = True
-    supports_compensate: bool = True
+    supports_cancel: bool | None = None
+    supports_compensate: bool | None = None
+    mode: str = ""
+    supports_status: bool | None = None
+    idempotent: bool = False
+    task_queue: str = field(default="", metadata=_SCHEDULING)
+    operations: Mapping[str, Operation] | None = field(default=None, metadata=_SCHEDULING)
+    resend_after: float | None = field(default=None, metadata=_SCHEDULING)
+    resend_backoff: float = field(default=1.0, metadata=_SCHEDULING)
     poll_every: float = 300
     visibility_delay: float = 30
-    late_window: float = 0
+    late_window: float | None = None  # how long the session stays open for late news; lint asks mutating tasks
     dispatch_delay: float = 0
     max_age: float = 86_400
     max_sends: int = 10
@@ -98,12 +165,86 @@ class TaskType:
         if self.on_change not in ("correction", "approval"):
             msg = f"unknown on_change {self.on_change!r} of {self.name}"
             raise InvalidFactError(msg)
-        if self.poll_every < 1 or min(self.visibility_delay, self.late_window, self.dispatch_delay, self.max_age) < 0:
+        if (
+            self.poll_every < 1
+            or min(self.visibility_delay, self.late_window or 0, self.dispatch_delay, self.max_age) < 0
+        ):
             msg = f"poll_every must be at least 1 second and other times not negative: {self.name}"
             raise InvalidFactError(msg)
         if min(self.max_sends, self.max_reply_bytes, self.max_repeats) < 1:
             msg = f"max_sends, max_reply_bytes and max_repeats must be at least 1: {self.name}"
             raise InvalidFactError(msg)
+        self._check_operations()
+
+    def _check_operations(self) -> None:
+        if self.mode not in ("sync", "async"):
+            msg = f"mode of {self.name} must be 'sync' or 'async': {self.mode!r}"
+            raise InvalidFactError(msg)
+        query = self.effect == "read_only" and self.mode == "sync"
+        defaults = {
+            "supports_status": not query,
+            "supports_cancel": self.mode == "async",
+            "supports_compensate": self.effect == "mutating",
+        }
+        for name, value in defaults.items():
+            if getattr(self, name) is None:
+                object.__setattr__(self, name, value)
+        if not self.supports_status and self.effect != "read_only":
+            msg = f"only read_only tasks may be without status: {self.name}"
+            raise InvalidFactError(msg)
+        if self.mode == "sync" and self.supports_cancel:
+            msg = f"a sync task has nothing to cancel: {self.name}"
+            raise InvalidFactError(msg)
+        if (self.resend_after is not None and self.resend_after < 0) or self.resend_backoff < 1:
+            msg = f"resend_after must not be negative and resend_backoff at least 1: {self.name}"
+            raise InvalidFactError(msg)
+        if unknown := sorted(set(self.operations or {}) - set(OPERATIONS)):
+            msg = f"unknown operations {unknown} of {self.name}; use {', '.join(OPERATIONS)}"
+            raise InvalidFactError(msg)
+        unsafe = [
+            op
+            for op in ("invoke", "cancel", "compensate")
+            if self.retry(op).maximum_attempts > 1 and self.effect != "read_only" and not self.idempotent
+        ]
+        if unsafe:
+            msg = f"retrying {unsafe} of {self.name} may act twice: declare idempotent=True if the party prevents it"
+            raise InvalidFactError(msg)
+
+    def operation(self, op: str) -> Operation:
+        """Declared settings of one operation, or the defaults."""
+        declared = self.operations or {}
+        fallback = "status" if op == "status_undo" else op
+        return declared.get(op) or declared.get(fallback) or Operation()
+
+    def retry(self, op: str) -> Retry:
+        """Retries of one operation. By default only calls that change nothing are tried more than once."""
+        query = op == "invoke" and self.effect == "read_only" and self.mode == "sync"
+        safe = query or op in ("status", "status_undo")
+        return self.operation(op).retry or Retry(maximum_attempts=3 if safe else 1)
+
+    def activity_settings(self, op: str) -> dict[str, Any]:
+        """What the workflow needs to schedule one call, as data that is recorded in its history."""
+        operation, retry = self.operation(op), self.retry(op)
+        wait = operation.schedule_to_start or (QUEUE_WAIT_SECONDS if self.task_queue else None)
+        settings = {
+            "queue": self.task_queue,
+            "start_to_close": operation.start_to_close,
+            "schedule_to_close": operation.schedule_to_close,
+            "schedule_to_start": wait,
+            "heartbeat": operation.heartbeat,
+            "attempts": retry.maximum_attempts,
+            "initial_interval": retry.initial_interval,
+            "backoff": retry.backoff,
+            "maximum_interval": retry.maximum_interval,
+            "non_retryable": list(retry.non_retryable),
+        }
+        return {key: value for key, value in settings.items() if value}
+
+    def resend_delay(self, sent: int) -> int:
+        """Seconds to wait before invoking again after `sent` calls."""
+        first = self.poll_every if self.resend_after is None else self.resend_after
+        # the exponent is bounded: max_sends ends the sending long before
+        return int(min(first * self.resend_backoff ** min(max(sent - 1, 0), 30), 30 * 86_400))
 
 
 @dataclass(frozen=True)
@@ -128,7 +269,7 @@ GOAL_FIELDS = ("priority", "overrode")  # written by the engine into every goal 
 
 @dataclass(frozen=True)
 class Aggregate:
-    """What one aggregate owns. `glossary` defines every word used in its names and attributes.
+    """What one aggregate owns.
 
     tags: search tags read from its facts, such as `{"customer_id": "input.order.details.customer_id"}`.
     """
@@ -137,7 +278,6 @@ class Aggregate:
     facts: tuple[FactType, ...] = ()
     tasks: tuple[TaskType, ...] = ()
     goals: tuple[Goal, ...] = ()
-    glossary: Mapping[str, str] = field(default_factory=dict)
     tags: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -153,7 +293,6 @@ class Catalog:
         self.facts = {f.name: f for f in facts}
         self.tasks = {t.name: t for t in tasks}
         self.goals = {g.name: g for g in goals}
-        self.glossary: dict[str, Mapping[str, str]] = {}
         self.tags: dict[str, str] = {}
         self.tag_owners: list[tuple[str, str, str]] = []  # aggregate, key, path
         for name in self.facts:
@@ -172,7 +311,6 @@ class Catalog:
             [replace(task, aggregate=a.name) for a in aggregates for task in a.tasks],
             [replace(goal, aggregate=a.name) for a in aggregates for goal in a.goals],
         )
-        catalog.glossary = {a.name: a.glossary for a in aggregates}
         catalog.tags = {key: path for a in aggregates for key, path in a.tags.items()}
         catalog.tag_owners = [(a.name, key, path) for a in aggregates for key, path in a.tags.items()]
         return catalog
@@ -182,7 +320,7 @@ class Catalog:
 
         Functions count by name only: a changed body of a step is not seen.
         """
-        declared = [self.facts, self.tasks, self.goals, self.glossary, self.tag_owners]
+        declared = [self.facts, self.tasks, self.goals, self.tag_owners]
         text = json.dumps(_plain(declared), sort_keys=True)
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
@@ -200,7 +338,7 @@ def _plain(value: Any) -> Any:
     if isinstance(value, type):
         return value.model_json_schema() if issubclass(value, BaseModel) else value.__qualname__
     if is_dataclass(value):
-        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value) if f.metadata.get("build", True)}
     if isinstance(value, Mapping):
         return {str(key): _plain(item) for key, item in value.items()}
     if isinstance(value, list | tuple):

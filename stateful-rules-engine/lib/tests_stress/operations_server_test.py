@@ -27,9 +27,9 @@ class Counting(PaymentProvider):
         super().__init__()
         self.requests: list[tuple[float, str]] = []
 
-    async def request(self, ctx):
+    async def invoke(self, ctx):
         self.requests.append((asyncio.get_running_loop().time(), ctx.key))
-        return await super().request(ctx)
+        return await super().invoke(ctx)
 
 
 async def send_all(operations, ids, tags=None):
@@ -48,13 +48,13 @@ def test_many_held_sessions_release_at_the_set_rate_despite_new_events():
 
     async def scenario():
         async with operating(Counting()) as (operations, provider):
-            await operations.stop("task.payment.charge", actor="ana", ops=["request"])
+            await operations.stop("task.payment.charge", actor="ana", ops=["invoke"])
             await asyncio.sleep(6)
             ids = [f"o{n}" for n in range(count)]
             await send_all(operations, ids)
-            await searched(operations, ["held:task.payment.charge:request"], count, timeout=900)
+            await searched(operations, ["held:task.payment.charge:invoke"], count, timeout=900)
             assert provider.requests == []
-            await operations.lift("task.payment.charge", actor="ana", rate=rate, ops=["request"])
+            await operations.lift("task.payment.charge", actor="ana", rate=rate, ops=["invoke"])
             started = asyncio.get_running_loop().time()
             # new events reach the held sessions while they wait for their turn
             noisy = random.Random(1).sample(ids, count // 5)  # noqa: S311
@@ -80,12 +80,12 @@ def _starts(provider, started):
 def test_control_workflow_terminated_during_release_strands_no_session():
     async def scenario():
         async with operating(Counting()) as (operations, provider):
-            await operations.stop("task.payment.charge", actor="ana", ops=["request"])
+            await operations.stop("task.payment.charge", actor="ana", ops=["invoke"])
             await asyncio.sleep(6)
             ids = [f"o{n}" for n in range(30)]
             await send_all(operations, ids)
-            await searched(operations, ["held:task.payment.charge:request"], 30)
-            await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["request"])
+            await searched(operations, ["held:task.payment.charge:invoke"], 30)
+            await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["invoke"])
             await asyncio.sleep(3)
             await operations.client.get_workflow_handle(CONTROL).terminate()
             assert 0 < len(provider.charges) < 30
@@ -113,12 +113,12 @@ def test_workers_restarted_during_pause_release_and_bulk_repeat_no_effect():
         async with real_server() as client:
             operations = Operations(client, CATALOG, inputs=())
             ids = [f"o{n}" for n in range(40)]
-            async with worker(client, activities()):
-                await operations.stop("task.payment.charge", actor="ana", ops=["request"])
+            async with worker(client, activities(), versioned=False):
+                await operations.stop("task.payment.charge", actor="ana", ops=["invoke"])
                 await asyncio.sleep(6)
                 await send_all(operations, ids, tags={"batch": "a"})
-                await searched(operations, ["held:task.payment.charge:request"], 40)
-                await operations.lift("task.payment.charge", actor="ana", rate=600, ops=["request"])
+                await searched(operations, ["held:task.payment.charge:invoke"], 40)
+                await operations.lift("task.payment.charge", actor="ana", rate=600, ops=["invoke"])
                 await asyncio.sleep(1)
                 bulk = asyncio.create_task(
                     operations.bulk("pause", actor="ana", confirm_count=40, labels=["tag.batch:a"])
@@ -126,10 +126,10 @@ def test_workers_restarted_during_pause_release_and_bulk_repeat_no_effect():
                 await asyncio.sleep(0.2)
             done = await bulk  # signals are kept while no worker runs
             assert len(done["done"]) == 40
-            async with worker(client, activities()):
+            async with worker(client, activities(), versioned=False):
                 await searched(operations, ["status:paused"], 40)
                 await operations.bulk("resume", actor="ana", confirm_count=40, labels=["tag.batch:a"])
-            async with worker(client, activities()):
+            async with worker(client, activities(), versioned=False):
 
                 async def all_sent():
                     return len(provider.charges) == 40

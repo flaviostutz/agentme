@@ -120,25 +120,20 @@ def test_connector_outside_its_aggregate_folder_is_reported():
 
 def test_catalog_entries_need_an_owner_and_a_description():
     catalog = Catalog([*CATALOG.facts.values(), FactType("input.app.extra")], [*CATALOG.tasks.values()], [])
-    catalog.glossary = CATALOG.glossary
     found = check_standards([], [], catalog, RULES)
     assert found[:2] == ["input.app.extra: no description", "input.app.extra: needs the aggregate that owns it"]
 
 
-def test_names_and_attributes_need_glossary_terms_and_meaning():
+def test_attributes_need_a_meaning():
     class Parcel(BaseModel):
         weight: int = Field(description="In grams.")
 
     order = Aggregate(
         "order",
         facts=(FactType("input.order.parcel", Parcel, description="A parcel as the carrier sees it on arrival."),),
-        glossary={"parcel": "A box holding the goods of an order."},
     )
     found = check_standards([], [], Catalog.from_aggregates(order), RULES)
-    assert found == [
-        "attribute Parcel.weight: description has 2 words, needs 6 to 49",
-        "order: 'weight' is not defined in its glossary",
-    ]
+    assert found == ["attribute Parcel.weight: description has 2 words, needs 6 to 49"]
 
 
 @pytest.mark.parametrize(
@@ -219,7 +214,7 @@ def test_a_shared_connector_is_not_an_orphan(tmp_path):
 
 def test_connector_must_support_what_its_task_promises():
     class OnlyAsks:
-        async def request(self, ctx): ...
+        async def invoke(self, ctx): ...
 
     OnlyAsks.__module__ = "order_payment.payment.adapters.connectors.stripe"
     found = check_standards(
@@ -238,7 +233,6 @@ def test_rules_with_tasks_need_the_connectors_to_be_checked():
 def test_unused_declarations_are_reported():
     facts = [*CATALOG.facts.values(), FactType("derived.app.forgotten", aggregate="order", published=True)]
     catalog = Catalog(facts, [*CATALOG.tasks.values()], [*CATALOG.goals.values()])
-    catalog.glossary = CATALOG.glossary
     found = check_standards(analyze(RULES), sources(RULES), catalog, RULES, connectors())
     assert "derived.app.forgotten: orphan fact, no rule produces it" in found
     assert "derived.app.forgotten: published, but no other aggregate reads it" in found
@@ -257,7 +251,6 @@ def test_goal_priorities_must_be_declared_and_distinct():
             replace(g, priority=cancelled) if g.name == "goal.order.cancelled" else g for g in CATALOG.goals.values()
         ]
         changed = Catalog(list(CATALOG.facts.values()), list(CATALOG.tasks.values()), goals)
-        changed.glossary = CATALOG.glossary
         return check_standards(analyze(RULES), sources(RULES), changed, RULES, connectors())
 
     assert check(None) == [

@@ -55,7 +55,7 @@ Turn a scenario into events and run them through the real engine. Follows
 ]
 ```
 
-   `op` is `request`, `status`, `cancel`, `compensate` or `reply`; `outcome` is `accepted`, `applied`,
+   `op` is `invoke`, `status`, `cancel`, `compensate` or `reply`; `outcome` is `accepted`, `applied`,
    `not_applied`, `not_found`, `refused` or `unknown`. `at` is the time in seconds. Operator events use `kind`
    `approve`, `settle`, `resolve` or `reopen`; the first three take `task` and `item`, plus optional `actor`
    and `evidence`. A reply carries its fields in `data`.
@@ -87,6 +87,6 @@ Turn a scenario into events and run them through the real engine. Follows
 - **Mistake:** Expecting cancel to finish a case.
   **Why it happens:** A cancel is only a request.
   **Instead:** Add the cancel or compensate outcome event and check `lifecycle` is empty.
-- **Mistake:** Using `not_found` right after a request.
+- **Mistake:** Using `not_found` right after an invocation.
   **Why it happens:** It looks like the request was lost.
   **Instead:** Answers inside the visibility delay are ignored; set `at` later.

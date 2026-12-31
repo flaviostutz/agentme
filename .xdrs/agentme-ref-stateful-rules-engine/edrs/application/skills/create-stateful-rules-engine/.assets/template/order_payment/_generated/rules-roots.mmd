@@ -1,6 +1,0 @@
-%% generated from the .rego files and pydantic models: do not edit
-flowchart LR
-  order[order] -->|input.order.details| approval
-  approval[approval] -->|derived.approval.decision| order
-  payment[payment] -->|derived.payment.result| order
-  approval[approval] -->|derived.approval.payment_clearance| payment

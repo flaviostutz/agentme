@@ -15,7 +15,7 @@ flowchart LR
   WF -->|state + events| PROC[process activity<br/>rules, reconcile, saga]
   PROC -->|new state + commands| WF
   PROC --- REGO[rules port / regopy]
-  WF -->|command| EXEC[execute activity]
+  WF -->|command| EXEC[one activity per task operation]
   EXEC --> CONN[connector per task type] <--> PROV[external party]
   EXEC -->|outcome| WF
 ```
@@ -43,7 +43,7 @@ stateDiagram-v2
 | Rules state only what is needed now | Cancel and refund logic is written once, in the engine |
 | Facts are typed `type.aggregate.name` | Outside facts are kept; rule conclusions are rebuilt on every change |
 | Temporal holds the session state | No search across sessions beyond Temporal; add a projection if you need it |
-| No versioning of rules, models or code | A session must be served by the release that started it, see [Releases](#releases-of-your-application) |
+| Sessions are pinned to a Build ID computed from code and rules | Open sessions never meet changed rules; old workers run until they drain, see [Releases](#releases) |
 | The fact model imports no engine, workflow or web library | OPA/Rego and Temporal can be replaced |
 
 Policies behind these: [agentme-ref-stateful-rules-engine](../.xdrs/agentme-ref-stateful-rules-engine/index.md).
@@ -70,10 +70,32 @@ A project writes three things:
    [payment/tasks.py](examples/order-payment/order_payment/payment/tasks.py), all assembled in
    [models.py](examples/order-payment/order_payment/models.py).
 2. **Rules** in Rego plus `manifest.json`, written by `build`: [example](examples/order-payment/order_payment/payment/rules/collection.rego).
-3. A **connector** per task type with `request`, `status`, `cancel` and `compensate`:
+3. A **connector** per task type with `invoke` and, as the task type declares, `status`, `cancel` and `compensate`:
    [example](examples/order-payment/order_payment/payment/adapters/connectors/stripe.py). `cancel` reports the fate of the request:
    `not_applied` when stopped, `applied` when too late. Put the provider's own code or message in
    `Outcome.detail`: operators see it in the issue.
+
+Every task type declares `mode="sync"` (`invoke` answers with the result) or `mode="async"` (the result comes later):
+
+| | `sync` | `async` |
+|---|---|---|
+| `read_only` | `invoke` | `invoke`; `status`, `cancel` optional |
+| `mutating` | `invoke`, `status`, `compensate` | `invoke`, `status`, `compensate`; `cancel` optional |
+| `irreversible` | `invoke`, `status` | `invoke`, `status`; `cancel` optional |
+
+Each operation runs as the activity `<task type>:<operation>`, such as `task.payment.charge:invoke`; checking an
+undo is `:status_undo`. `TaskType` also takes, without making a new build:
+
+```python
+operations={"invoke": Operation(start_to_close=30, retry=Retry(maximum_attempts=3))}  # plus idempotent=True
+task_queue="payments"  # served by `activity_worker(client, activities, task_queue="payments")`
+resend_after=30, resend_backoff=2  # waits before the engine invokes again
+```
+
+Retries above one on a call that changes something need `idempotent=True`. The result of every call, in the
+history, has a `log` with its times, worker, outcome and the lines the connector added with `ctx.note(...)`.
+`telemetry(url)` gives a Temporal runtime that pushes the SDK's metrics over OTLP, labelled by `activity_type`;
+connector errors answered as `unknown` are not counted there as failed activities.
 
 Then start a worker and send inputs:
 
@@ -83,12 +105,15 @@ async with worker(client, activities):
     await Sessions(client).send_input("order-1", "input.order.details", {...})
 ```
 
+Workers are versioned: nothing runs until a version of the deployment is set as current, see [Releases](#releases).
+On a development machine `STAGE=dev` with `worker(..., versioned=False)` skips that.
+
 Operators use the [operations API](#operations-api), in Python, over HTTP or from the command line.
 
 ### How a project is organised
 
-One folder per aggregate holds its facts, rules, algorithms and connectors, and `tests/` mirrors it. `_generated/`
-holds the graph and diagrams; it is never read at run time, and lint fails when it differs from the code.
+One folder per aggregate holds its facts, rules, algorithms and connectors, and `tests/` mirrors it. The graph and
+diagrams are not committed: `graph` writes them to `.tmp/rules-graph/<app>/`, beside the application folder.
 An aggregate reads another only through published facts. Every rule, fact and attribute carries its business
 meaning. See the [aggregates policy](../.xdrs/agentme-ref-stateful-rules-engine/adrs/data/203-aggregates.md), the
 [rule authoring policy](../.xdrs/agentme-ref-stateful-rules-engine/edrs/application/101-rego-rules.md) and the
@@ -100,9 +125,10 @@ Every command takes `--catalog module:attribute`.
 
 | Command | Purpose |
 |---|---|
-| `stateful-rules build --rules app [--connectors module:attr]` | Write `manifest.json` and `_generated/` |
+| `stateful-rules build --rules app [--connectors module:attr]` | Write `manifest.json` |
 | `stateful-rules lint --rules app [--connectors module:attr]` | Static checks, up-to-date build and scenarios; writes nothing |
-| `stateful-rules graph --rules app [--check]` | Write only `_generated/` |
+| `stateful-rules graph --rules app` | Write the graph and diagrams to `.tmp/rules-graph/app/` and print the folder |
+| `stateful-rules build-id --rules app` | Print the Build IDs, to check that a hotfix image keeps them |
 | `stateful-rules scenarios --rules app [--tests folder]` | Run the business scenarios of every aggregate |
 | `stateful-rules simulate --rules app --events events.json` | Try a scenario without external calls |
 | `stateful-rules reconcile [--connectors module:attr]` | Ask providers about every open task and compare their own lists with the sessions |
@@ -110,7 +136,7 @@ Every command takes `--catalog module:attribute`.
 | `stateful-rules sessions`, `show`, `explain`, `stuck` | Inspect sessions |
 | `stateful-rules search [--label x] [--goal g]`, `history <session>` | Find sessions; read what happened to one |
 | `stateful-rules send`, `approve`, `settle`, `resolve`, `reopen`, `pause`, `resume`, `undo` | Act on a session |
-| `stateful-rules stop <task> [--op request]`, `lift <task> --rate 60`, `stops` | Hold the calls of a task and release them |
+| `stateful-rules stop <task> [--op invoke]`, `lift <task> --rate 60`, `stops` | Hold the calls of a task and release them |
 
 `lint` and `graph` need the `opa` binary; evaluation uses `regopy`. `lint` also loads the rules in `regopy`,
 rejects rules that may give one fact two values, and runs the scenarios to find rules that never fire and places
@@ -122,7 +148,7 @@ For finding the cases of an incident, seeing what happened, and holding or resum
 library; `create_router` puts the same over HTTP inside your application.
 
 ```python
-operations = Operations(client, MODELS, inputs=engine.inputs)
+operations = Operations(client, MODELS, inputs=engine.inputs, build=engine.build)
 app.include_router(create_router(operations, actor), prefix="/ops")  # actor: your dependency that returns who asks
 app.include_router(create_webhook_router(Sessions(client), webhook_secret=..., reply_secret=...))
 ```
@@ -155,15 +181,15 @@ stateDiagram-v2
 | `GET /reindex/preview`; `POST /reindex` | Wake idle sessions so they get labels |
 | `GET /health/providers`, `/health/system`, `/impact`, `/rejected`, `/stuck`, `/metrics` | Reports |
 
-Labels look like `status:paused`, `issue:call_failed`, `waiting:task.payment.charge`, `held:task.payment.charge:request`,
-`failing:task.payment.charge`, `claimed:ana`, `rules:2` and `tag.customer_id:c-42`. Declare tags per aggregate
+Labels look like `status:paused`, `issue:call_failed`, `waiting:task.payment.charge`, `held:task.payment.charge:invoke`,
+`failing:task.payment.charge`, `claimed:ana`, `build:7dc07a49132a3f26` and `tag.customer_id:c-42`. Declare tags per aggregate
 (`Aggregate(..., tags={"customer_id": "input.order.details.customer_id"})`), or give them with `send_input(tags=...)`.
 An incident is `bulk("tag", tags={"incident": "i-1"}, ...)`.
 
 ```python
 found = await operations.search(["tag.customer_id:c-42", "issue:call_failed"])  # items, next
-await operations.stop("task.payment.charge", actor="ana", ops=["request"], reason="provider down")
-await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["request"])  # 60 sessions a minute
+await operations.stop("task.payment.charge", actor="ana", ops=["invoke"], reason="provider down")
+await operations.lift("task.payment.charge", actor="ana", rate=60, ops=["invoke"])  # 60 sessions a minute
 ```
 
 What to know:
@@ -179,14 +205,17 @@ What to know:
   server without search, pass `search_attributes=False` to both `worker` and `Sessions`.
 - Temporal is the only store: finished sessions, and older runs of long ones, disappear after the namespace
   retention. `history` says when it is cut off.
-- A **paused** session records events, evaluates rules and asks for the status of sent calls, but sends no request,
+- A **paused** session records events, evaluates rules and asks for the status of sent calls, but invokes nothing,
   cancel or undo, and its deadlines stand still.
 - A **stop** takes effect within 5 seconds; calls already dispatched finish. If the control workflow cannot be
   read, **sessions run as if there were no stop**, and `stops` reports `readable: false`.
-- **`undo`** compensates one task of a session that already reached its goal, and keeps the goal. It opens a completed
-  session again while Temporal retains it, and is refused when the effect cannot be undone or another task built on it
-  still stands. Before a goal, change the facts instead: the rules would only ask for the task again.
-  `operations.act("o-1", "undo", actor="ana", instance=...)`
+- **`undo`** compensates one task of a session that already reached its goal, and keeps the goal. It works while the
+  session is still open (within its late window, or with an issue), and is refused when the effect cannot be undone or
+  another task built on it still stands. Before a goal, change the facts instead: the rules would only ask for the task
+  again. `operations.act("o-1", "undo", actor="ana", instance=...)`
+- **A completed session is never opened again.** A payment or failure reported after it completed, and not recorded by
+  it, is kept as an issue of `<session>.late` for a person. Every mutating task states `late_window`, how long its
+  session waits before closing.
 - Bulk actions never approve, settle, resolve, reopen or undo. Manual overrides of facts and outcomes are not supported.
 
 See the [operator actions policy](../.xdrs/agentme-ref-stateful-rules-engine/edrs/operations/402-operator.md).
@@ -196,17 +225,67 @@ See the [operator actions policy](../.xdrs/agentme-ref-stateful-rules-engine/edr
 A session ends with one goal. Give each a distinct `priority`: if several hold in the same pass, the lowest number
 wins. Put variations of an ending in the goal's `model`, which the rule fills through `value`, instead of adding goals.
 
-### Releases of your application
+### Releases
 
-The library does not handle changes. It records no version, migrates no data and does not check that the code reading
-a session is the code that started it. Keep every session, until nothing can reopen it, on the release that started
-it: the same rules, models, connectors and library. A task queue per release does this
-(`worker(..., task_queue="orders-r7")`, and the same value for `Sessions`, `Operations` and `--task-queue`), with that
-release's containers left running. Two things to plan for:
+Every session is pinned to the Temporal Build ID it started on, and `build` computes that ID into `manifest.json`
+from everything that can change how a session is processed. A new release runs beside the old one; old sessions
+finish on the old workers.
 
-- A late reply or `undo` that reopens a finished session starts it on the queue of whoever sends it. Send it from
-  the release that started the session.
-- Stops and bulk releases are held per task queue, so apply them to each release.
+```mermaid
+flowchart LR
+  A[App files: rules, models, helpers] --> B[build in manifest.json]
+  C[Catalog declarations] --> B
+  L[Library: workflow, state and rule evaluation code] --> B
+  X[adapters/] -. excluded .-> B
+  B --> W[Session worker Build ID, pinned]
+  K[Library control code] --> Q[Control worker Build ID, auto-upgrade]
+```
+
+```mermaid
+sequenceDiagram
+  participant P as Your pipeline
+  participant T as Temporal
+  participant V1 as Workers, old build
+  participant V2 as Workers, new build
+  P->>V2: deploy
+  P->>T: ramp, then set current
+  T->>V2: new sessions
+  T->>V1: open sessions
+  P->>V1: shut down once drained
+```
+
+| You change | Build ID | What to do |
+|---|---|---|
+| `payment/rules/collection.rego`, facts, tasks, helpers, the library | new | deploy beside the old workers, then make it current |
+| `payment/adapters/connectors/stripe.py` | same | replace the workers of that version |
+| `regopy`, `pydantic`, `temporalio` versions | same | treat as a hotfix: it reaches open sessions |
+
+```bash
+stateful-rules lint --catalog order_payment.models:MODELS --rules order_payment   # fails on a stale manifest
+temporal worker deployment set-ramping-version --deployment-name stateful-rules --build-id <build> --percentage 10
+temporal worker deployment set-current-version --deployment-name stateful-rules --build-id <build>
+temporal worker deployment set-current-version --deployment-name stateful-rules-control --build-id <control>
+stateful-rules build-id --catalog order_payment.models:MODELS --rules order_payment   # in a hotfix image
+```
+
+Key decisions:
+
+- Both deployments, the one of the sessions and `-control`, need a current version, or they get no work.
+- A worker refuses to start when its files differ from `manifest.json`. Ship the whole application folder.
+- Unversioned workers (`versioned=False`) start only when `STAGE` begins with `sbx`, `dev` or `tst`.
+- A defect in rules or workflow cannot be hotfixed: release a new version, and handle sessions on the bad one with
+  stops and operator actions.
+- Keep the workers of a version running until Temporal reports it drained. Finished sessions need no workers.
+- Keep reply contracts stable. When the data of a request differs between versions, convert it in front of the engine:
+
+```python
+build = await sessions.build_id_of(order_id)  # None for a new session, or one no worker has taken yet
+await sessions.send_input(order_id, "input.order.details", to_format_of(build, request))
+```
+
+Temporal 1.29.1 or newer is required. Details:
+[releases policy](../.xdrs/agentme-ref-stateful-rules-engine/edrs/platform/302-releases.md),
+[evaluation policy](../.xdrs/agentme-ref-stateful-rules-engine/adrs/application/102-evaluation.md).
 
 ### Test what you plug in
 
@@ -229,9 +308,9 @@ idempotency key, the provider's reference, the last answers with time and messag
 |---|---|---|
 | reports a payment as done and as failed | `contradictory_answers` | keeps it as paid; rules can hold the next step on `issue.<aggregate>.<name>` |
 | reports a refund as done and as refused | `compensation_failed` | waits for an operator |
-| confirms a request or refund, then does not know it | `forgotten_by_party` | keeps asking, does not send again |
-| denies a request or refund `max_sends` times (10) | `never_arrives` | keeps asking, does not send again |
-| returns an earlier, replaced effect for a new request | `reference_reused` | keeps it as paid, waits for an operator |
+| confirms a call or refund, then does not know it | `forgotten_by_party` | keeps asking, does not send again |
+| denies a call or refund `max_sends` times (10) | `never_arrives` | keeps asking, does not send again |
+| returns an earlier, replaced effect for a new call | `reference_reused` | keeps it as paid, waits for an operator |
 | reports a payment as done and as failed, and the order is then cancelled | `contradictory_answers` | asks the status before any refund |
 | reports a second effect, or other content for the same one | `duplicate_reply`, `reply_changed` | uses the first answer |
 | sends a reply that is unreadable or above `max_reply_bytes` | `invalid_reply` | counts the effect, does not use the reply |

@@ -20,7 +20,7 @@ async def operating(provider=None):
     activities = Activities(Processor(CATALOG, ENGINE),
                             {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()},
                             SECRET)  # fmt: skip
-    async with real_server() as client, worker(client, activities):
+    async with real_server() as client, worker(client, activities, versioned=False):
         yield Operations(client, CATALOG, inputs=ENGINE.inputs), provider
 
 
@@ -46,7 +46,7 @@ async def pending(operations, session_id: str):
 
     async def check():
         state = await operations.sessions._query(session_id)  # noqa: SLF001
-        return state and any("requested" in {e["kind"] for e in i["evidence"]} for i in state["instances"].values())
+        return state and any("invoked" in {e["kind"] for e in i["evidence"]} for i in state["instances"].values())
 
     await until(check)
 

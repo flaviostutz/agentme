@@ -37,9 +37,10 @@ from stateful_rules.adapters.temporal.search import GOAL_ATTRIBUTE, LABELS_ATTRI
 from stateful_rules.app.evaluation import monitor
 from stateful_rules.app.evaluation.bounds import MAX_ACTOR, check_text
 from stateful_rules.app.evaluation.control import undo_problem
+from stateful_rules.app.evaluation.ports import EvaluationError
 from stateful_rules.app.evaluation.processor import Processor
 from stateful_rules.app.facts.catalog import Catalog
-from stateful_rules.app.facts.naming import INGEST_ISSUES, check_item_id
+from stateful_rules.app.facts.naming import INGEST_ISSUES, InvalidFactError, check_item_id
 from stateful_rules.app.operations import views
 from stateful_rules.app.operations.history import ACTIONS
 from stateful_rules.app.operations.labels import check_label, check_tag, tags_of
@@ -47,7 +48,7 @@ from stateful_rules.app.operations.labels import check_label, check_tag, tags_of
 if TYPE_CHECKING:
     from stateful_rules.app.evaluation.ports import RulesEngine
 
-OPS = ("request", "cancel", "compensate", "status")
+OPS = ("invoke", "cancel", "compensate", "status")
 BULK_ACTIONS = ("retry", "pause", "resume", "claim", "tag", "note")
 MAX_MATCHED = 10_000  # sessions of one bulk action
 MAX_SCANNED = 20_000  # sessions of a report over labels
@@ -101,20 +102,26 @@ def _listed(item: WorkflowExecution) -> dict[str, Any]:
 class Operations:
     """The operations API of one application."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - keyword arguments of the public API
         self,
         client: Client,
         catalog: Catalog,
         *,
         task_queue: str = TASK_QUEUE,
         inputs: Sequence[str],
+        build: str | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        """`inputs` are the input facts that rules read, to tell which ones a session still misses."""
+        """`inputs` are the input facts that rules read, to tell which ones a session still misses.
+
+        `build` is the build the catalog belongs to (`RegoEngine.build`): data of a session pinned to
+        another one is not checked against this catalog, its own workers do that.
+        """
         self.client = client
         self.catalog = catalog
         self.task_queue = task_queue
         self.inputs = tuple(inputs)
+        self.build = build
         self.clock = clock
         self.sessions = Sessions(client, task_queue=task_queue)
         self._processor = Processor(catalog, cast("RulesEngine", None))  # never evaluates rules here
@@ -122,6 +129,14 @@ class Operations:
 
     def _now(self) -> int:
         return int(self.clock())
+
+    async def _of_another_build(self, session_id: str) -> bool:
+        """Tell whether a session is pinned to a build that this catalog may not describe."""
+        try:
+            found = await self.sessions.build_id_of(session_id)
+        except SessionNotFoundError:
+            return False
+        return found is not None and found != self.build
 
     # see
 
@@ -166,21 +181,29 @@ class Operations:
             {"activity": a.activity_type.name, "attempt": a.attempt, "state": a.state}
             for a in described.raw_description.pending_activities
         ]
-        actions = views.actions(state, self.catalog)
-        if described.status != WorkflowExecutionStatus.RUNNING:
+        missing: dict[str, str] = {}
+
+        def shown(name: str, view: Callable[[], Any]) -> Any:
+            return views.readable(missing, name, view)
+
+        actions = shown("actions", lambda: views.actions(state, self.catalog))
+        if actions is not None and described.status != WorkflowExecutionStatus.RUNNING:
             closed = {"allowed": False, "why": "the session is closed"}
-            actions = [a if a["action"] == "undo" else {**a, **closed} for a in actions]
+            actions = [{**a, **closed} for a in actions]
+        now = self._now()
         return {
             "session_id": session_id,
-            "summary": monitor.summary(state, self.catalog, self._now()),
-            "facts": monitor.facts_of(state, self.catalog),
-            "waiting": views.waiting(state, self.catalog, self.inputs),
+            "build": await self.sessions.build_id_of(session_id),
+            "summary": shown("summary", lambda: monitor.summary(state, self.catalog, now)),
+            "facts": shown("facts", lambda: monitor.facts_of(state, self.catalog)),
+            "waiting": shown("waiting", lambda: views.waiting(state, self.catalog, self.inputs)),
             "actions": actions,
-            "tags": tags_of(state, self.catalog),
+            "tags": shown("tags", lambda: tags_of(state, self.catalog)),
             "paused": state.get("paused"),
             "held": list(state.get("blocked", {}).values()),
             "claim": state.get("claim"),
             "notes": state.get("notes", []),
+            "missing": missing,
             "temporal": {
                 "status": described.status.name.lower() if described.status else "",
                 "run_id": described.run_id,
@@ -191,7 +214,10 @@ class Operations:
 
     async def explain(self, session_id: str, instance_id: str) -> dict[str, Any]:
         """Why one task exists and what happened to it; empty when unknown."""
-        return monitor.explain(await self.sessions.state(session_id), self.catalog, instance_id)
+        state = await self.sessions.state(session_id)
+        missing: dict[str, str] = {}
+        found = views.readable(missing, "task", lambda: monitor.explain(state, self.catalog, instance_id))
+        return {"id": instance_id, "missing": missing} if missing else found
 
     async def history(self, session_id: str, *, limit: int = 200, cursor: int = 0) -> dict[str, Any]:
         """Events, fact changes, calls and operator actions, oldest first, as far as Temporal keeps them."""
@@ -228,8 +254,12 @@ class Operations:
         sequence: int | None = None,
         tags: Mapping[str, str] | None = None,
     ) -> str:
-        """Record an input fact, checked against the catalog."""
-        self.catalog.validate_input(name, value)
+        """Record an input fact, checked against the catalog when the session is of its build."""
+        try:
+            self.catalog.validate_input(name, value)
+        except InvalidFactError:
+            if not await self._of_another_build(session_id):
+                raise
         return await self.sessions.send_input(session_id, name, value, event_id=event_id, sequence=sequence, tags=tags)
 
     def _event(self, kind: str, actor: str, **given: Any) -> dict[str, Any]:
@@ -258,14 +288,16 @@ class Operations:
     ) -> str:
         """Do one operator action; returns the event id."""
         event = self._event(kind, actor, instance=instance, evidence=evidence, text=text, tags=tags)
-        if kind == "undo":
-            # checked here too: a refused undo would otherwise open a closed session just to report it
+        # what another build allows is for its own workers to judge
+        checked = kind in ("undo", "retry") and not await self._of_another_build(session_id)
+        if checked and kind == "undo":
+            # checked here too, to tell why at once
             state = await self.sessions.state(session_id)
             found = state["instances"].get(instance)
             problem = undo_problem(state, found, self.catalog) if found else "unknown task"
             if problem:
                 raise RefusedError(problem)
-        if kind == "retry":
+        if checked and kind == "retry":
             state = await self.sessions.state(session_id)
             retry = next(a for a in views.actions(state, self.catalog) if a["action"] == "retry")
             if not retry["allowed"]:
@@ -276,7 +308,12 @@ class Operations:
         """The calls an action would cause right away. Nothing is sent or changed."""
         state = await self.sessions.state(session_id)
         event = self._event(kind, "preview", instance=instance)
-        commands = self._processor.upcoming(state, self._now(), events=[event], stops=await self._stops.read())
+        stops = await self._stops.read()
+        try:
+            commands = self._processor.upcoming(state, self._now(), events=[event], stops=stops)
+        except (KeyError, EvaluationError) as error:
+            msg = f"the calls of this session cannot be told with this catalog: {error}"
+            raise RefusedError(msg) from error
         return {
             "calls": [
                 {"op": c["op"], "task": c["type"], "instance": c["instance"], "params": c.get("params")}
