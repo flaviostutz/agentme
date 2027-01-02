@@ -30,6 +30,7 @@ How is an application divided so that each part can be understood and troublesho
   <aggregate>/
     facts.py                    fact and goal models, facts and goals, each described
     tasks.py                    params and reply models and task types, when the aggregate has tasks
+    data/<name>.json            the value of data.<aggregate>.<name>, when it ships with the rules
     rules/<topic>.rego          its rules
     app/                        algorithms of the aggregate, when it has any
     adapters/connectors/        its providers and task processors
@@ -39,7 +40,7 @@ tests/<app>/<aggregate>/        mirrors the source: scenarios and unit tests of 
 #### 01-folders-must-be-aggregate-roots
 
 An aggregate is a business entity with its own consistency rules, such as an order or a payment. Everything about it
-MUST live in its folder: facts, rules, algorithms and connectors. The application folder MUST
+MUST live in its folder: facts, data files, rules, algorithms and connectors. The application folder MUST
 NOT be divided into technical layers first. Related aggregates SHOULD share a name prefix, per
 [agentme-edr-130](../../../agentme/edrs/application/130-aggregates-and-contexts.md) rule `10`, such as
 `lending_retail` and `lending_corporate`.
@@ -51,10 +52,13 @@ with the meaning and naming of [agentme-edr-126](../../../agentme/edrs/applicati
 `app/` MUST NOT import a connector's provider library. Inbound adapters that serve several aggregates MUST be in
 `shared/adapters/`. An aggregate MUST NOT import code of another aggregate.
 
+Data files are optional and read only by an explicit `load_data(<app>)`; values from elsewhere override a whole fact,
+never a part of it: `load_data("app", {"order": {"prices": fetched}})`.
+
 #### 03-every-fact-has-one-owner
 
-Every input, output fact, task type and goal MUST belong to the one aggregate that lists it: facts and goals in the
-`Aggregate` of its `facts.py`, task types in its `tasks.py`.
+Every input, data and output fact, task type and goal MUST belong to the one aggregate that lists it: facts, data models
+and goals in the `Aggregate` of its `facts.py`, task types in its `tasks.py`.
 The `reply`, `task`, `lifecycle` and `issue` facts of a task belong to the aggregate of the task.
 
 #### 04-only-the-owner-may-write
@@ -70,7 +74,7 @@ package MUST write facts of at least two aggregates, and `shared` MUST NOT own f
 #### 06-only-published-facts-may-be-read-across-aggregates
 
 A fact another aggregate reads, in a rule or as a task's key fact, MUST be marked in its definition: `published=True`
-for facts, `published=(...)` for the kinds of a task type. An aggregate SHOULD publish a conclusion
+for facts, `attribute(..., published=True)` for data, `published=(...)` for the kinds of a task type. An aggregate SHOULD publish a conclusion
 (`derived.payment.result`) and keep its task, reply and lifecycle facts private. Publishing is a promise to readers:
 changing a published fact MUST be treated as an interface change.
 
@@ -106,7 +110,7 @@ included.
 #### 13-scenario-tests-must-mirror-the-aggregates
 
 Every aggregate with rules MUST have business scenarios in `tests/<app>/<aggregate>/`, one JSON file each with a
-`description`, the `events` and what it `expect`s (`goal` and `commands`). `rulesaga scenarios` MUST pass in
+`description`, the `events` and what it `expect`s (`goal` and `commands`). `temposaga scenarios` MUST pass in
 `make test`. Unit tests of its code are in the same folder, mirroring the source path.
 
 #### 14-generated-files-are-for-development-only
@@ -116,7 +120,7 @@ or import them.
 
 #### 15-generated-files-must-not-be-committed
 
-Nothing generated MUST be committed except `manifest.json`. Only `rulesaga graph` writes the
+Nothing generated MUST be committed except `manifest.json`. Only `temposaga graph` writes the
 graph and diagrams, to `.tmp/rules-graph/<app>/`, beside the application folder, and `.tmp/` MUST be ignored by version
 control:
 
@@ -128,7 +132,7 @@ control:
 
 #### 16-pydantic-is-the-only-schema-source
 
-Fact and attribute schemas MUST be declared only as pydantic models. No schema file is kept: lint builds the schema in
+Fact, data and attribute schemas MUST be declared only as pydantic models. No schema file is kept: lint builds the schema in
 memory to check the rules, and `rules-all-graph.json` documents each attribute with its type and description.
 
 ## Conflicts

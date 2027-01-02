@@ -1,0 +1,29 @@
+{
+ "evals": [
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 90000,
+      "status": "open"
+     }
+    },
+    "reply": {
+     "approval": {
+      "review": {
+       "o1": {
+        "decision": "rejected",
+        "approver": "boss"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "goal": "goal.order.rejected"
+   }
+  }
+ ]
+}

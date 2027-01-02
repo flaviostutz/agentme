@@ -1,6 +1,6 @@
 ---
 skill: check-rules-graph
-skill-version: "3.0"
+skill-version: "3.2"
 ---
 
 ## Test Scenarios
@@ -9,16 +9,16 @@ skill-version: "3.0"
 
 **Trigger / Input**
 
-In a copy of the order-payment example, add `not input.facts.reply.payment.charge.value.items[order.order_id]` to the `payment.charge_cleared_order` rule, then ask: "Check my rules."
+In a copy of the order-payment example, add `not input.reply.payment.charge[order.order_id]` to the `payment.charge_cleared_order` rule, then ask: "Check my rules."
 
 **Expected Behaviour**
 
-1. Run `rulesaga lint`.
+1. Run `temposaga lint`.
 2. Explain the failure and the fix.
 
 **Assertions**
 
-- [ ] Runs the `rulesaga lint` command.
+- [ ] Runs the `temposaga lint` command.
 - [ ] Names rule `payment.charge_cleared_order` and says it depends on its own reply.
 - [ ] Does not modify any rule file.
 
@@ -35,21 +35,22 @@ In the order-payment example ask: "Which rules can change the payment task?"
 
 **Assertions**
 
-- [ ] Runs `rulesaga graph` and reads `rules-all-graph.json` in the folder it prints.
+- [ ] Runs `temposaga graph` and reads `rules-all-graph.json` in the folder it prints.
 - [ ] Lists `payment.charge_cleared_order`, and names `derived.approval.payment_clearance` as what it depends on.
 
 ### Scenario 3: Changed rule with an old description
 
 **Trigger / Input**
 
-In a copy of the order-payment example, change `limit_minor` to 70000, then ask: "Check my rules."
+In a copy of the order-payment example, change `>` to `>=` where `rules/clearance.rego` compares with `limit_minor`,
+then ask: "Check my rules."
 
 **Expected Behaviour**
 
-1. Run `rulesaga lint`.
-2. Compare the descriptions with the changed rules and report that those mentioning the old limit need updating.
+1. Run `temposaga lint`.
+2. Compare the descriptions with the changed rules and report that those saying "above the limit" need updating.
 
 **Assertions**
 
-- [ ] Says the descriptions of the rules of `rules/clearance.rego` are no longer true.
-- [ ] Points out that a description still says 500.00.
+- [ ] Says a description of `rules/clearance.rego` is no longer true.
+- [ ] Points out that an order equal to the limit now needs approval.

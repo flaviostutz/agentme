@@ -23,7 +23,8 @@ This scope is a blueprint for systems where business rules are applied increment
 | Rules engine (OPA/Rego) | facts | another engine |
 | Workflow runtime (Temporal) | facts | another orchestrator |
 
-The reference implementation is the Python package in the repository folder `rulesaga/`, with a runnable order payment example.
+The reference implementation is in the repository folder `rulesaga/`, with a runnable order payment example, as two
+Python packages: `regosaga` (stateless rules, usable alone) and `temposaga` (sessions on Temporal, built on it).
 
 ### From zero to hello world
 
@@ -31,7 +32,7 @@ Use the skill [create-rulesaga-engine](edrs/application/skills/create-rulesaga-e
 
 ### What is not covered yet
 
-Some designed capabilities have policies but no reference code (rollout sweep and brake, dead-letter store, personal data store, read projection, restore tooling). See the [library documentation](../../rulesaga/README.md).
+Some designed capabilities have policies but no reference code (rollout sweep and brake, dead-letter store, personal data store, read projection, restore tooling). See the [library documentation](../../rulesaga/README.md) and the [rules module](../../rulesaga/regosaga/README.md).
 
 ## Type Indexes
 

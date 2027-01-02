@@ -23,6 +23,14 @@ How is a session evaluated and finished?
 
 Each evaluation MUST discard earlier rule outputs, iterate until outputs stop changing, and reconcile wanted tasks with existing instances. Incremental retraction is forbidden.
 
+The rules module answers one evaluation: wanted tasks are part of its result as `task.*` facts and are not read in its
+next round. The runtime MUST create and retire its task records from them and evaluate again, until the records stop
+changing. It MUST check conclusions only on the settled result.
+
+Data is given when the ruleset is created, not with the facts of an evaluation, which MUST refuse it. Rules and data MUST
+be loaded once and reused by later evaluations, which MUST NOT see each other's facts. The result holds every fact except
+data, the `sources` of rule outputs, what was added, updated and removed, and the number of rounds.
+
 #### 02-failed-evaluation-must-hold-new-work
 
 A rule error, a malformed output, a conflict between values or exceeding the pass limit MUST keep the previous rule outputs and tasks, and raise an `issue`. Incoming events MUST still be recorded. No new request MUST be sent until evaluation works again; status queries, cancels and compensations MUST continue. Evaluation MUST be retried on a schedule, because a passing fault brings no event. When a whole processing pass fails, the events MUST be kept, the session MUST show an `issue` and the pass MUST be retried. An event that cannot be recorded MUST be set aside with its content as an `issue`, and its id MUST NOT count as received. A fault elsewhere in the engine MUST NOT drop events.
@@ -48,12 +56,34 @@ A session MUST complete only when sealed, with no pending task, lifecycle or iss
 
 #### 07-a-session-must-stay-on-one-version
 
-The engine migrates nothing. A session MUST be served for its whole life by the build it started on: the same rules, catalog and library code. Only connector code may be replaced under it, per
+The engine migrates nothing. A session MUST be served for its whole life by the build it started on: the same rules, catalog, data models, data files of the application and library code. Data the application fetches
+may change under it and MUST only move to newer versions, per
+[agentme-ref-rulesaga-edr-policy-301](../../edrs/platform/301-runtime.md) rule `11`. Only connector code may be replaced under it, per
 [agentme-ref-rulesaga-edr-policy-302](../../edrs/platform/302-releases.md), which says how versions are deployed, fixed and retired.
 
 #### 08-timers-must-be-facts
 
 Rules MUST express a deadline as a `timer` output with a duration and a start key. The runtime MUST record when it fired, keep the start time while the start key is unchanged and fire at once when the duration already passed.
+
+#### 09-there-must-be-no-clock-in-rules
+
+No fact holds the current time. A date a rule compares with MUST come in as a business input, or as data. Only timers
+MAY make something happen because time passed; the time of an evaluation is used for them alone. While a session is
+paused, the runtime MUST evaluate with the time it was paused.
+
+#### 10-workers-must-check-rules-at-startup
+
+A versioned worker MUST run the static checks of lint on rules, catalog, data and connectors before it takes work, and MUST
+refuse to start on an error, also when its data cannot be loaded. Scenarios are not run there. Its image needs the `opa` binary.
+
+#### 11-one-configured-engine-must-run-the-rules
+
+The engine that runs the rules MUST be one of `regorus` (the default, package `acceldata-regorus`), `opa` or `regopy`,
+given as configuration to the ruleset that the `rules:eval` activity is built from, and to `build`, `lint` and
+`scenarios`. Another engine than the default SHOULD be used only to test or compare. An evaluation MUST NOT move to
+another engine, on any failure or size: what the configured engine cannot do is a failed evaluation of rule `02`.
+The engine is part of the build, so a worker configured with another one MUST refuse the manifest. The same time and
+memory limits apply to every engine. Lint MUST refuse rules that call a built-in the configured engine lacks.
 
 ## References
 

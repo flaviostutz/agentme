@@ -1,0 +1,51 @@
+{
+ "evals": [
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 90000,
+      "status": "open"
+     }
+    }
+   },
+   "expect": {
+    "goal": null,
+    "tasks": [
+     "approval.review:o1"
+    ]
+   }
+  },
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 90000,
+      "status": "open"
+     }
+    },
+    "reply": {
+     "approval": {
+      "review": {
+       "o1": {
+        "decision": "approved",
+        "approver": "boss"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "goal": null,
+    "tasks": [
+     "approval.review:o1",
+     "payment.charge:o1"
+    ]
+   }
+  }
+ ]
+}

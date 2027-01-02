@@ -6,7 +6,7 @@ package rules.order.deadline
 
 import rego.v1
 
-order := input.facts.input.order.details.value
+order := input.order.details
 
 # METADATA
 # title: order.start_payment_deadline

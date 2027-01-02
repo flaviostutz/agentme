@@ -1,0 +1,49 @@
+{
+ "evals": [
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 1000,
+      "status": "open"
+     }
+    }
+   },
+   "expect": {
+    "goal": null,
+    "tasks": [
+     "payment.charge:o1"
+    ]
+   }
+  },
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 1000,
+      "status": "open"
+     },
+     "delivery": {
+      "order_id": "o1"
+     }
+    },
+    "reply": {
+     "payment": {
+      "charge": {
+       "o1": {
+        "payment_id": "p1"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "goal": "goal.order.completed"
+   }
+  }
+ ]
+}

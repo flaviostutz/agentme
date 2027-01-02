@@ -4,8 +4,8 @@ description: >
   Derives the facts catalog, task contracts and goals of a business process for a stateful rules engine. Use when modelling a new process or adding facts and external tasks.
 metadata:
   author: agentme
-  version: "4.0.0"
-  updated: 2026-12-30
+  version: "4.2.0"
+  updated: 2027-01-01
 ---
 
 ## Overview
@@ -45,7 +45,7 @@ Turn a description of a business process into catalog code that lint and the eng
 
 ## Instructions
 
-The API is in `rulesaga.app.facts.catalog`; follow the
+The API is in `temposaga.app.facts.catalog`; follow the
 starter `order_payment/` folder shipped with
 [create-rulesaga-engine](../create-rulesaga-engine/SKILL.md) and assemble `MODELS` in `<app>/models.py` with
 `Catalog.from_aggregates`. Each `<aggregate>/facts.py` has `AGGREGATE = Aggregate(name, facts=..., goals=...)`. Task types and their params and reply models go in `<aggregate>/tasks.py` as `TASKS`, and `models.py`
@@ -53,6 +53,8 @@ attaches them with `replace(<aggregate>.AGGREGATE, tasks=<aggregate>_tasks.TASKS
 `attribute(description)`. Mark what other aggregates read with `published`.
 
 - `FactType(name, model, keyed)` for `input`, `derived`, `alarm` and `timer` facts
+- `Aggregate(name, data=<Root>)` for `data` facts: one root model per aggregate, one attribute with its own model per
+  fact, optional ones defaulting to `None`
 - `TaskType(name, effect, mode, key_facts, reply_model, compensation, on_change, supports_poll, supports_cancel,
   supports_compensate, idempotent, task_queue, operations, resend_after, resend_backoff,
   poll_every, poll_backoff, poll_max, visibility_delay, late_window, dispatch_delay, max_age, allows_upstream_undo_first, llm, gates, human, params_model)`
@@ -81,7 +83,8 @@ question ("can this be undone?") before writing its effect.
 First find the aggregates: the business entities that each keep their own facts consistent. Give each fact one
 owner, and connect aggregates through as few facts as possible, preferably one that states a conclusion.
 
-1. List what arrives unrequested (`input`), what is asked from outside (`task`, with its `reply`), what is
+1. List what configures the rules and is the same for every case (`data`: price tables, limits, roles), what arrives
+   unrequested for one case (`input`), what is asked from outside (`task`, with its `reply`), what is
    concluded (`derived`, `alarm`), deadlines (`timer`) and how a case ends (`goal`).
 2. For every task decide, asking when the description does not say:
    - effect: `read_only`, `mutating` or `irreversible`
@@ -95,9 +98,12 @@ owner, and connect aggregates through as few facts as possible, preferably one t
    wins when two hold at once and give each a distinct `priority`, lowest first; never choose the order yourself.
    Model variations of an ending, such as free postage, as attributes of one goal's `model`, not as more goals.
 4. Write pydantic models with stable business ids and integer money in minor units. Reference personal data by
-   id; never put names, documents or addresses in facts.
-5. Items that repeat are a map under `value.items`, never an array, keyed by business id (`A-Z a-z 0-9 _ -`, at most 64 characters).
-6. When rules exist, run `rulesaga build --catalog <app>.models:MODELS --rules <app>` and then `lint` with the
+   id; never put names, documents or addresses in facts, and never secrets or personal
+   data in `data`, which is recorded in plain text.
+5. Items that repeat are a map in an `items` attribute, never an array, keyed by business id (`A-Z a-z 0-9 _ -`, at most
+   64 characters). A date the rules compare with is a business `input` or `data`; there is no clock. For data that ships
+   with the rules, write `<aggregate>/data/<fact>.json` and ask for its values; do not invent them.
+6. When rules exist, run `temposaga build --catalog <app>.models:MODELS --rules <app>` and then `lint` with the
    same options. Rules written for another catalog, such as the starter's, fail until rewritten: report that; do not add their facts back.
 
 7. Write descriptions in the business's own language, and explain any business term in the name they describe. Each

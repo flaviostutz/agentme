@@ -19,7 +19,7 @@ import rego.v1
 #   policies: >-
 #     none
 emit contains {"name": "derived.payment.result", "item": id, "value": {"status": "pending"}, "rule": "payment.report_pending_payment"} if {
-	input.facts.task.payment.charge.value.items[id].status == "pending"
+	input.task.payment.charge[id].status == "pending"
 }
 
 # METADATA
@@ -35,5 +35,5 @@ emit contains {"name": "derived.payment.result", "item": id, "value": {"status":
 #   policies: >-
 #     none
 emit contains {"name": "derived.payment.result", "item": id, "value": {"status": "paid"}, "rule": "payment.report_paid_order"} if {
-	input.facts.reply.payment.charge.value.items[id]
+	input.reply.payment.charge[id]
 }

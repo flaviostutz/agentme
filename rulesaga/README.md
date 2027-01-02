@@ -12,9 +12,9 @@ world match: it sends requests, follows them up, and cancels or undoes work that
 ```mermaid
 flowchart LR
   API[HTTP API and webhooks] -->|signal| WF[Session workflow<br/>owns state]
-  WF -->|state + events| PROC[process activity<br/>rules, reconcile, saga]
+  WF -->|state + events| PROC[rules:eval activity<br/>rules, reconcile, saga]
   PROC -->|new state + commands| WF
-  PROC --- REGO[rules port / regopy]
+  PROC --- REGO[rules port / regorus]
   WF -->|command| EXEC[one activity per task operation]
   EXEC --> CONN[connector per task type] <--> PROV[external party]
   EXEC -->|outcome| WF
@@ -36,15 +36,56 @@ stateDiagram-v2
   Settled --> Unwinding: late success
 ```
 
+## Two packages
+
+| Package | What it is | Depends on |
+|---|---|---|
+| [regosaga](regosaga/README.md) | Stateless rules: fact catalog, `eval` until no fact changes, lint. No side effects | `acceldata-regorus`, `pydantic` |
+| [temposaga](temposaga/) | Stateful sessions on Temporal: external tasks, retries, undo, operations | `regosaga`, `temporalio`, `fastapi` |
+
+`temposaga` depends on `regosaga`, never the reverse, and imports only what `regosaga` publishes. Both carry
+one version and are released together. `regosaga` can be used alone.
+
+```mermaid
+flowchart LR
+  APP[your application] --> T[temposaga] --> R[regosaga] --> E[regorus engine]
+  APP -->|standalone| R
+  R -.lint.-> OPA[opa]
+```
+
+On every change of a session, `temposaga` asks the rules what holds and applies it to its task records:
+
+```mermaid
+sequenceDiagram
+  participant S as temposaga pass
+  participant R as regosaga
+  S->>S: record the event
+  loop until the tasks stop changing, at most 20 times
+    S->>R: eval(facts, now)
+    R-->>S: derived, goal, alarm, timer and wanted task.* facts, and their rules
+    S->>S: create and retire task records
+  end
+  S->>S: check the settled result, save, send, cancel or refund
+```
+
+Changing the amount of an order, for example: the first evaluation drops the clearance and the payment task and
+asks for an approval; the payment result disappears in the next one, after the runtime retired the task record.
+While a session is paused, `now` is the time it was paused, so timers stand still.
+
 ## Key decisions
 
 | Decision | Consequence |
 |---|---|
 | Rules state only what is needed now | Cancel and refund logic is written once, in the engine |
 | Facts are typed `type.aggregate.name` | Outside facts are kept; rule conclusions are rebuilt on every change |
+| `data` facts configure the rules and are read only | Price tables and limits are checked and loaded with the rules, see [Data](#data) |
 | Temporal holds the session state | No search across sessions beyond Temporal; add a projection if you need it |
 | Sessions are pinned to a Build ID computed from code and rules | Open sessions never meet changed rules; old workers run until they drain, see [Releases](#releases) |
-| The fact model imports no engine, workflow or web library | OPA/Rego and Temporal can be replaced |
+| Rules are a package of their own, without Temporal | The engine can change, and rules can run elsewhere |
+| One configured engine runs the rules, `regorus` by default; no fallback | `regorus` is far faster than `regopy` on large rule and fact sets ([measured](regosaga/README.md#why-regorus)); one engine behaves predictably, and the others can be chosen to compare |
+| Wanted tasks are output of `eval`, not input of its next round | Task records stay with the runtime, which owns their effects |
+| Rules have no clock; dates are business inputs | Results do not depend on when something else happened; only timers act on time |
+| Workers lint rules, catalog, data and connectors at startup | A worker with unsafe rules takes no work; its image needs `opa` |
 
 Policies behind these: [agentme-ref-rulesaga](../.xdrs/agentme-ref-rulesaga/index.md).
 
@@ -85,12 +126,12 @@ Every task type declares `mode="sync"` (`submit` answers with the result) or `mo
 | `mutating` | `submit`, `poll`, `compensate` | `submit`, `poll`, `compensate`; `cancel` optional |
 | `irreversible` | `submit`, `poll` | `submit`, `poll`; `cancel` optional |
 
-Each operation runs as the activity `<task type>:<operation>`, such as `task.payment.charge:submit`; checking an
+Each operation runs as the activity `task:<task type>:<operation>`, such as `task:payment.charge:submit`; checking an
 undo is `:poll_undo`. `TaskType` also takes, without making a new build:
 
 ```python
 operations={"submit": Operation(start_to_close=30, retry=Retry(maximum_attempts=3))}  # plus idempotent=True
-task_queue="payments"  # served by `activity_worker(client, activities, task_queue="payments")`
+task_queue=MEM_BOUND  # where submit and compensate run, see [Task queues](#task-queues)
 resend_after=30, resend_backoff=2  # waits before the engine submits again
 poll_every=60, poll_backoff=2, poll_max=600  # waits between polls
 ```
@@ -103,15 +144,81 @@ connector errors answered as `unknown` are not counted there as failed activitie
 Then start a worker and send inputs:
 
 ```python
-activities = Activities(Processor(MODELS, RegoEngine("order_payment")), connectors, secret=reply_secret)
-async with worker(client, activities):
-    await Sessions(client).send_input("order-1", "input.order.details", {...})
+# RegoEngine from temposaga.adapters.connectors.rules
+engine = RegoEngine("order_payment", data=load_data("order_payment"))  # load_data from regosaga
+activities = Activities(Processor(MODELS, engine), connectors, secret=reply_secret)
+TEMPO = TempoConfig(app="orders")  # in an adapters/ folder: see Task queues
+async with worker(client, activities, TEMPO):
+    await Sessions(client, TEMPO).send_input("order-1", "input.order.details", {...})
 ```
 
 Workers are versioned: nothing runs until a version of the deployment is set as current, see [Releases](#releases).
 On a development machine `STAGE=dev` with `worker(..., versioned=False)` skips that.
 
+### Task queues
+
+Work is split by workload, so that heavy calls cannot starve rule evaluation. Queues are `<app>:<name>`:
+
+| Activity | Default queue |
+|---|---|
+| workflow tasks, and `submit` and `compensate` of tasks | `general` |
+| `poll`, `poll_undo`, `cancel` | `general` |
+| `rules:eval`, `rules:record_data` | `cpu-bound` |
+
+```python
+TEMPO = TempoConfig(
+    app="orders",
+    rules_task_queue=CPU_BOUND_RULES,  # rules on nodes of their own
+    queues={MEM_BOUND: QueueConfig(max_concurrent=1, max_per_second=5)},
+    calls_per_session=500,
+    otlp_url="http://collector:4317",  # then: Client.connect(..., runtime=TEMPO.runtime())
+)
+
+worker(client, activities, TEMPO)  # every queue, as in development
+worker(client, activities, TEMPO, queues=[MEM_BOUND])  # memory nodes
+```
+
+A connector that needs much CPU or memory declares a `cpu-bound` or `mem-bound` queue and keeps that work off the
+event loop. Rules for topology, rerouting and alerts:
+[queue policy](../.xdrs/agentme-ref-rulesaga/edrs/platform/303-queues.md).
+
 Operators use the [operations API](#operations-api), in Python, over HTTP or from the command line.
+
+### Data
+
+[`data` facts](regosaga/README.md#data) are the same for every session. When all of it ships as files, give it to the
+engine as above: it is part of the build, and a changed file makes a new Build ID.
+
+Values the application fetches are given by a loader, which returns them with an integer version that grows with every
+change:
+
+```python
+def load():
+    prices, version = price_api.current()
+    return load_data("app", {"order": {"prices": prices}}), version
+
+
+activities = Activities(Processor(MODELS, RegoEngine("app"), data=load), connectors, secret=reply_secret)
+```
+
+```mermaid
+flowchart TD
+  P[pass of a session] --> Q{worker data older than the session's?}
+  Q -->|yes| R[call the loader again] --> S{still older?}
+  S -->|yes| F[fail the pass, retry later]
+  S -->|no| E
+  Q -->|no| E[evaluate; state keeps version and a digest per fact]
+  E --> C{a value changed for this session?}
+  C -->|yes| H[record it in history, in pieces]
+```
+
+- The loader runs when the worker starts, which fails if it raises or the data does not match its models, and again only
+  when a session has seen a newer version. A fleet therefore converges on the latest version, session by session.
+- A session never goes back. To roll values back, publish the old values under a new version.
+- A changed value can cancel or refund work of open sessions on their next event; `simulate --data` shows it first.
+- Audit: `await Operations(...).data_used(session_id)` returns each value the session was evaluated with and since when.
+  It lasts as long as the Temporal history does.
+- No secrets or personal data in data: history is plain text. Data is per worker, not per customer.
 
 ### How a call runs
 
@@ -131,7 +238,8 @@ operator acts. Rules of open sessions cannot be fixed in place, so keep a scenar
 
 ### How a project is organised
 
-One folder per aggregate holds its facts, rules, algorithms and connectors, and `tests/` mirrors it. The graph and
+One folder per aggregate holds its facts, rules, algorithms and connectors, and `tests/` mirrors it. Import `Catalog`, `TaskType` and friends from
+`temposaga.app.facts.catalog`. The graph and
 diagrams are not committed: `graph` writes them to `.tmp/rules-graph/<app>/`, beside the application folder.
 An aggregate reads another only through published facts. Every rule, fact and attribute carries its business
 meaning. See the [aggregates policy](../.xdrs/agentme-ref-rulesaga/adrs/data/203-aggregates.md), the
@@ -144,22 +252,27 @@ Every command takes `--catalog module:attribute`.
 
 | Command | Purpose |
 |---|---|
-| `rulesaga build --rules app [--connectors module:attr]` | Write `manifest.json` |
-| `rulesaga lint --rules app [--connectors module:attr]` | Static checks, up-to-date build and scenarios; writes nothing |
-| `rulesaga graph --rules app` | Write the graph and diagrams to `.tmp/rules-graph/app/` and print the folder |
-| `rulesaga build-id --rules app` | Print the Build IDs, to check that a hotfix image keeps them |
-| `rulesaga scenarios --rules app [--tests folder]` | Run the business scenarios of every aggregate |
-| `rulesaga simulate --rules app --events events.json` | Try a scenario without external calls |
-| `rulesaga reconcile [--connectors module:attr]` | Ask providers about every open task and compare their own lists with the sessions |
-| `rulesaga replay --events events.json` | Deliver input events again, one by one per session |
-| `rulesaga sessions`, `show`, `explain`, `stuck` | Inspect sessions |
-| `rulesaga search [--label x] [--goal g]`, `history <session>` | Find sessions; read what happened to one |
-| `rulesaga send`, `approve`, `settle`, `resolve`, `reopen`, `pause`, `resume`, `undo` | Act on a session |
-| `rulesaga stop <task> [--op submit]`, `lift <task> --rate 60`, `stops` | Hold the calls of a task and release them |
+| `temposaga build --rules app [--connectors module:attr]` | Write `manifest.json` |
+| `temposaga lint --rules app [--connectors module:attr]` | Static checks of rules, catalog and connectors, and up-to-date build; writes nothing |
+| `temposaga graph --rules app` | Write the graph and diagrams to `.tmp/rules-graph/app/` and print the folder |
+| `temposaga build-id --rules app` | Print the Build IDs, to check that a hotfix image keeps them |
+| `temposaga scenarios --rules app [--tests folder]` | Run the business scenarios: expected results, rule coverage, the engine against `opa` |
+| `temposaga simulate --rules app --events events.json` | Try a scenario without external calls |
+| `temposaga reconcile [--connectors module:attr]` | Ask providers about every open task and compare their own lists with the sessions |
+| `temposaga replay --events events.json` | Deliver input events again, one by one per session |
+| `temposaga sessions`, `show`, `explain`, `stuck` | Inspect sessions |
+| `temposaga search [--label x] [--goal g]`, `history <session>` | Find sessions; read what happened to one |
+| `temposaga send`, `approve`, `settle`, `resolve`, `reopen`, `pause`, `resume`, `undo` | Act on a session |
+| `temposaga stop <task> [--op submit]`, `lift <task> --rate 60`, `stops` | Hold the calls of a task and release them |
 
-`lint` and `graph` need the `opa` binary; evaluation uses `regopy`. `lint` also loads the rules in `regopy`,
-rejects rules that may give one fact two values, and runs the scenarios to find rules that never fire and places
-where `regopy` and `opa` disagree.
+`lint`, `build`, `scenarios` and `simulate` read the data files of the application, and take `--data module:attribute`
+for values it fetches.
+
+The commands that reach Temporal also take `--app`, the `TempoConfig.app` of the application.
+`temposaga lint` also runs everything `regosaga lint` checks, so one command is enough.
+`lint`, `scenarios`, `graph` and worker startup need the `opa` binary; evaluation uses the configured engine, `regorus` by default.
+`lint` also loads the rules in it and rejects rules that may give one fact two values. It reads no scenario: `temposaga scenarios` finds
+rules that never fire and places where the engine and `opa` disagree, so run both.
 
 ### Operations API
 
@@ -167,9 +280,9 @@ For finding the cases of an incident, seeing what happened, and holding or resum
 library; `create_router` puts the same over HTTP inside your application.
 
 ```python
-operations = Operations(client, MODELS, inputs=engine.inputs, build=engine.build)
+operations = Operations(client, MODELS, TEMPO, inputs=engine.inputs, build=engine.build)
 app.include_router(create_router(operations, actor), prefix="/ops")  # actor: your dependency that returns who asks
-app.include_router(create_webhook_router(Sessions(client), webhook_secret=..., reply_secret=...))
+app.include_router(create_webhook_router(Sessions(client, TEMPO), webhook_secret=..., reply_secret=...))
 ```
 
 ```mermaid
@@ -252,10 +365,10 @@ finish on the old workers.
 
 ```mermaid
 flowchart LR
-  A[App files: rules, models, helpers] --> B[build in manifest.json]
+  A[App files: rules, data files, models, helpers] --> B[build in manifest.json]
   C[Catalog declarations] --> B
   L[Library: workflow, state and rule evaluation code] --> B
-  X[adapters/] -. excluded .-> B
+  X[adapters/ and fetched data] -. excluded .-> B
   B --> W[Session worker Build ID, pinned]
   K[Library control code] --> Q[Control worker Build ID, auto-upgrade]
 ```
@@ -276,15 +389,17 @@ sequenceDiagram
 | You change | Build ID | What to do |
 |---|---|---|
 | `payment/rules/collection.rego`, facts, tasks, helpers, the library | new | deploy beside the old workers, then make it current |
+| `approval/data/limits.json` or a data model | new | deploy beside the old workers; open sessions keep the old value |
+| values the data loader returns | same | publish a newer version; open sessions use it on their next event |
 | `payment/adapters/connectors/stripe.py` | same | replace the workers of that version |
-| `regopy`, `pydantic`, `temporalio` versions | same | treat as a hotfix: it reaches open sessions |
+| `acceldata-regorus`, `regopy`, `opa`, `pydantic`, `temporalio` versions | same | treat as a hotfix: it reaches open sessions |
 
 ```bash
-rulesaga lint --catalog order_payment.models:MODELS --rules order_payment   # fails on a stale manifest
+temposaga lint --catalog order_payment.models:MODELS --rules order_payment   # fails on a stale manifest
 temporal worker deployment set-ramping-version --deployment-name rulesaga --build-id <build> --percentage 10
 temporal worker deployment set-current-version --deployment-name rulesaga --build-id <build>
 temporal worker deployment set-current-version --deployment-name rulesaga-control --build-id <control>
-rulesaga build-id --catalog order_payment.models:MODELS --rules order_payment   # in a hotfix image
+temposaga build-id --catalog order_payment.models:MODELS --rules order_payment   # in a hotfix image
 ```
 
 Key decisions:
@@ -308,13 +423,15 @@ Temporal 1.29.1 or newer is required. Details:
 
 ### Test what you plug in
 
-`rulesaga.testing` has `check_step_function(task_type)`, `check_connector(connector, context)` and
+`temposaga.testing` has `check_step_function(task_type)`, `check_connector(connector, context)` and
 `check_undo(connector, context, happen=...)` for cancel, compensation and `list_effects`.
 
 `make test` runs the fast tests. `make test-integration` runs those that need a real Temporal server.
 `make test-stress` runs
-[the stress tests](lib/tests_stress/README.md), which try to break the engine and check that no effect is repeated or
-lost and no session waits unreported. They must pass before a release.
+[the stress tests](temposaga/tests_stress/README.md), which try to break the engine and check that no effect is repeated or
+lost and no session waits unreported, and [those of the engine](regosaga/tests_stress/) on its own limits. They must
+pass before a release. `make test-stress-engines` and `make test-stress-huge` take longer: the rules alone in
+`regosaga`, and the large applications also as sessions in `temposaga`.
 
 A connector may also implement `list_effects(since)`, as the example's `PaymentProvider` does.
 
@@ -336,7 +453,7 @@ idempotency key, the provider's reference, the last answers with time and messag
 
 An answer that is wrong but never contradicted cannot be seen from inside: "refunded" without a refund closes the
 session. Only the comparison with the provider's own list finds it: run
-`rulesaga reconcile --connectors <module>:<connectors> --since 48` daily.
+`temposaga reconcile --connectors <module>:<connectors> --since 48` daily.
 
 ## Limits
 
@@ -357,16 +474,16 @@ session. Only the comparison with the provider's own list finds it: run
 
 1. Restore Temporal and start all workers with `Activities(..., frozen=True)`. They send nothing and ask providers
    for the status of every open task.
-2. Run `rulesaga reconcile --connectors <module>:<connectors> --since <hours since the backup, with margin>`.
+2. Run `temposaga reconcile --connectors <module>:<connectors> --since <hours since the backup, with margin>`.
    What the providers list and the sessions lost is taken up again, to be undone.
 3. Deliver the input events since the backup again, with their original ids:
-   `rulesaga replay --events events.json`, a list of `{"session", "name", "value", "event_id"}` in order.
+   `temposaga replay --events events.json`, a list of `{"session", "name", "value", "event_id"}` in order.
 4. Run `reconcile` until `unchecked` is empty, check `types_without_list` by hand, then start workers without
    `frozen`.
 
 ## Load
 
-`make -C lib benchmark` takes about a minute. On one laptop with 8 cores, one worker and the Temporal development
+`make benchmark` takes about a minute. On one laptop with 8 cores, one worker and the Temporal development
 server:
 
 | Rules | Per package | Items | First pass ms | Later pass ms | State KB |
@@ -381,15 +498,16 @@ server:
 | 100 | 10 | 300 | 3754 | 1919 | 140 |
 
 - Keep packages at 25 rules or fewer; lint checks it. The second line shows the cost of one large package.
-- `regopy` needs time that grows with the square of the items: above about 300 items in one session a pass takes
-  more than a second. Split larger cases into several sessions.
+- A rule that joins or groups items without a key needs time that grows with the square of the items: 1,000 items
+  take over a second. Split larger cases into several sessions.
 - 300 sessions started at once reached 28 to 34 payment requests per second. Reading 1,000 open sessions for `stuck`
   or metrics takes 15 to 20 seconds.
 
 ## Release
 
-Set the version in `lib/pyproject.toml` and push the tag `rulesaga/lib/<version>`. The workflow runs
+Set the same version in `regosaga/pyproject.toml` and `temposaga/pyproject.toml`, also in the
+`regosaga==<version>` dependency of the latter, and push the tag `rulesaga/<version>`. The workflow runs
 `make test-integration` and `make test-stress` and stops if either fails, then publishes to PyPI with trusted publishing, which must be configured
-once on PyPI for this repository, workflow `publish-rulesaga.yml` and environment `pypi`. A version with
+once on PyPI for each of the two packages, with this repository, workflow `publish-rulesaga.yml` and environment `pypi`. A version with
 `rc` or `dev`, such as `0.2.0rc1`, goes to TestPyPI instead; that needs the same setup there with environment
 `testpypi`.

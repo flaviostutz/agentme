@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from rulesaga.app.facts.catalog import Aggregate, FactType, attribute
+from temposaga.app.facts.catalog import Aggregate, FactType, attribute
 
 
 class PaymentClearance(BaseModel):
@@ -13,6 +13,20 @@ class PaymentClearance(BaseModel):
     amount_minor: int = attribute(
         "Exact amount cleared, in minor units: the business collects, and the customer pays, nothing above it."
     )
+
+
+class ApprovalLimits(BaseModel):
+    """What the business may charge without asking a person."""
+
+    limit_minor: int = attribute(
+        "Largest amount charged without a person, in minor units: it trades fraud loss against waiting customers."
+    )
+
+
+class ApprovalData(BaseModel):
+    """Values of the approval aggregate that are loaded with its rules."""
+
+    limits: ApprovalLimits = attribute("Limits above which an order waits for the decision of a person.")
 
 
 class ApprovalDecision(BaseModel):
@@ -25,6 +39,7 @@ class ApprovalDecision(BaseModel):
 
 AGGREGATE = Aggregate(
     "approval",
+    data=ApprovalData,
     facts=(
         FactType(
             "derived.approval.payment_clearance",

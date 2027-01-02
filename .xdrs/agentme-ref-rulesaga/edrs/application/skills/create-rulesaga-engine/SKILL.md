@@ -1,11 +1,11 @@
 ---
 name: create-rulesaga-engine
 description: >
-  Scaffolds a stateful rules engine hello world (facts, Rego rules, connectors, Temporal test run) with the rulesaga library. Use when starting a new rules application.
+  Scaffolds a stateful rules engine hello world (facts, Rego rules, connectors, Temporal test run) with the rulesaga libraries (temposaga and regosaga). Use when starting a new rules application.
 metadata:
   author: agentme
-  version: "2.6.0"
-  updated: 2026-12-30
+  version: "3.1.0"
+  updated: 2027-01-01
 ---
 
 ## Overview
@@ -59,15 +59,16 @@ asked, rename `order_payment/` and `tests/order_payment/`, and replace the name 
 
 ### Phase 3: get the library
 
-The starter has no default library on purpose: never install `rulesaga` from PyPI by name alone,
-because someone else could own that name. Use the first source that works and report which one:
+The library is two packages released together: `temposaga` (the Temporal runtime) and `regosaga` (the rules),
+which it depends on at the same version. The starter has no default on purpose: never install either from PyPI
+by name alone, because someone else could own that name. Use the first source that works and report which one:
 
-1. PyPI, only when `https://pypi.org/pypi/rulesaga/json` exists and its `info.project_urls`
-   point to `github.com/flaviostutz/agentme`: `LIBRARY="rulesaga==<version>"`.
-2. A release tag of the repository:
-   `LIBRARY="git+https://github.com/flaviostutz/agentme.git@rulesaga/lib/<version>#subdirectory=rulesaga/lib"`
-3. A local checkout (ask for one only if none was given): the wheel in `rulesaga/lib/dist/`, building
-   it with `make -C rulesaga build` only when the folder has none.
+1. PyPI, only when `https://pypi.org/pypi/regosaga/json` and `https://pypi.org/pypi/temposaga/json` exist and their
+   `info.project_urls` point to `github.com/flaviostutz/agentme`: `LIBRARY="temposaga==<version>"`.
+2. A release tag of the repository, both packages in one line:
+   `LIBRARY='"git+https://github.com/flaviostutz/agentme.git@rulesaga/<version>#subdirectory=rulesaga/regosaga" "git+https://github.com/flaviostutz/agentme.git@rulesaga/<version>#subdirectory=rulesaga/temposaga"'`
+3. A local checkout (ask for one only if none was given): both wheels in `rulesaga/dist/`, building
+   them with `make -C rulesaga build` only when the folder has none.
 
 Write the chosen value into the `LIBRARY ?=` line of the project's `Makefile`, then run `make setup`.
 
@@ -79,15 +80,17 @@ Run `make lint`, `make test` and `make run`. The run is correct when it prints t
 ### Phase 5: hand over
 
 Tell the user, in under 180 words: how to run it, that the library is 0.x and not proven in production, that the
-connectors are in-memory stand-ins, that facts (`facts.py`), tasks (`tasks.py`), rules and connectors of one aggregate share a folder, with mirrored tests, that the business
+connectors are in-memory stand-ins, that facts (`facts.py`), tasks (`tasks.py`), data files (`data/`, such as the
+approval limit), rules and connectors of one aggregate share a folder, with mirrored tests, that the business
 texts in the rules are examples to replace, and that the next steps are the skills
 [model-facts-catalog](../model-facts-catalog/SKILL.md) and [check-rules-graph](../check-rules-graph/SKILL.md).
 A production application also follows
 [agentme-edr-103](../../../../../agentme/edrs/application/103-python-project-tooling.md) for its layout, and
 [agentme-ref-rulesaga-edr-policy-501](../../../governance/501-testing.md) for its tests: `make test` stays fast, with `make test-integration` and `make test-stress`
 with tests that try to break it, run successfully before each release. The starter does not include them.
-Its workers run unversioned with `STAGE=dev`; before production they follow
-[agentme-ref-rulesaga-edr-policy-302](../../../platform/302-releases.md).
+Its workers run unversioned with `STAGE=dev` and one process serves every queue of its `TempoConfig`; before
+production they follow [agentme-ref-rulesaga-edr-policy-302](../../../platform/302-releases.md) and
+[agentme-ref-rulesaga-edr-policy-303](../../../platform/303-queues.md).
 
 ## Examples
 

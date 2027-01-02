@@ -15,7 +15,7 @@ How are rules written so they can be checked before running?
 
 ## Decision Outcome
 
-**Every rule package produces two literal-named sets, `emit` and `task`, over `input.facts`, inside a verified Rego subset.**
+**Every rule package produces two literal-named sets, `emit` and `task`, over `input` and `data`, inside a verified Rego subset.**
 
 ### Details
 
@@ -44,7 +44,7 @@ task contains {
 	"params": {"amount_minor": clearance.amount_minor},
 	"rule": "payment.charge_cleared_order",
 } if {
-	clearance := input.facts.derived.approval.payment_clearance.value.items[id]
+	clearance := input.derived.approval.payment_clearance[id]
 }
 ```
 
@@ -56,7 +56,9 @@ more than 25 `emit` and `task` rules, because evaluation time grows with the squ
 
 #### 02-names-must-be-literal
 
-Every output MUST state a literal `name` and a unique literal `rule` id, and facts MUST be read with literal paths `input.facts.<type>.<aggregate>.<name>`. Item ids MAY be dynamic. Item outputs add `"item"`. Helpers MAY be used; the whole fact is passed to them (`lib.facts.has(input.facts.reply.payment.charge, id)`) so the read stays visible.
+Every output MUST state a literal `name` and a unique literal `rule` id, and facts MUST be read with literal paths: `input.<aggregate>.<name>`, `data.<aggregate>.<name>` and
+`input.<type>.<aggregate>.<name>` for the other types. Rules MUST NOT import or alias `input` or `data` as a whole.
+Item ids MAY be dynamic. Item outputs add `"item"`. Helpers MAY be used; the whole fact is passed to them (`answered(input.reply.payment.charge, id)`) so the read stays visible.
 
 #### 03-task-rules-must-state-need-only
 
@@ -64,16 +66,23 @@ A task rule MUST NOT depend, directly or through other facts, on its own `reply`
 
 #### 04-negation-must-be-guarded
 
-A rule negating a fact that depends on a `reply` MUST also positively read that reply, so a missing answer is not read as "no".
+A rule negating a fact that depends on a `reply` MUST also positively read that reply, so a missing answer is not read as "no". Negating optional data that is absent is allowed, because the data of a
+ruleset does not arrive later in a session.
 
 #### 05-rules-must-be-deterministic
 
-Rules MUST NOT use `time.now_ns`, `http.send`, `rand.intn`, `uuid.rfc4122` or `opa.runtime`. Time enters as facts.
+Rules MUST NOT use `time.now_ns`, `http.send`, `rand.intn`, `uuid.rfc4122` or `opa.runtime`. There is no clock:
+[agentme-ref-rulesaga-adr-policy-102](../../adrs/application/102-evaluation.md) rule `09`.
 
 #### 06-rules-must-stay-in-the-verified-subset
 
+Rules MUST NOT call a built-in that the configured engine lacks. The `acceldata-regorus` wheel has none of `time.*`,
+`semver.*`, `net.*`, `crypto.*`, `io.jwt.*`, `uuid.*`, `urlquery.*`, `uri.*`, `yaml.*`, `graph.*` and `walk`, among
+others, and lint refuses them: a date MUST come in as a number or as text that rules compare as it is.
+
 Rules MUST NOT use `every`: `regopy` answers it wrongly inside functions, without an error. Rules MUST NOT use
-`some k, v in` inside comprehensions, which `regopy` cannot load. The adapter MUST enable strict built-in errors and treat any non-ok result as a failed evaluation. It MUST evaluate outside the worker process: `regopy` never frees memory when loaded after the Temporal SDK. One evaluation MUST have a time limit.
+`some k, v in` inside comprehensions, which `regopy` cannot load. The adapter MUST enable strict built-in errors and treat any non-ok result as a failed evaluation. It MUST evaluate outside the worker process: `regopy` never frees memory when loaded after the Temporal SDK. One evaluation MUST have a time limit. Which engine runs
+is set by [agentme-ref-rulesaga-adr-policy-102](../../adrs/application/102-evaluation.md) rule `11`.
 
 #### 07-llm-results-must-be-gated
 
@@ -111,27 +120,29 @@ they connect to each other and how they connect to other groups.
 
 #### 11-lint-must-pass
 
-Lint MUST fail on any of these:
+Lint checks the rules, the catalog and the connectors, and MUST NOT read or run scenarios. It MUST fail on any of these:
 
 | Area | Problem |
 |---|---|
 | Graph | undeclared facts, duplicate rule ids, breaches of rules 02 to 05 and 07, dependency cycles, facts nothing can produce, unreachable goals |
-| Write isolation by type | a task rule writing anything but `task.*`; an `emit` rule writing anything but `derived`, `goal`, `alarm` or `timer`; any rule writing `input`, `reply`, `task`, `lifecycle` or `issue` from `emit` |
+| Write isolation by type | a task rule writing anything but `task.*`; an `emit` rule writing anything but `derived`, `goal`, `alarm` or `timer`; any rule writing `input`, `data`, `reply`, `task`, `lifecycle` or `issue` from `emit` |
 | Write isolation by aggregate | a fact written from outside its owner, except from `shared` |
 | Read isolation | an unpublished fact of another aggregate read by a rule or a task key fact |
+| Data | required data missing, data not matching its model or with unknown attributes, data no rule reads, an old `input.facts` path or `input.system` |
 | Output shape | a key other than `name`, `rule`, `item`, `value`, `params`; a missing `item` on a task or keyed fact; an `item` on a fact without items |
 | Schemas | unknown attributes, wrong types and values not allowed, also inside functions; `params` or `value` not matching their pydantic model, including the type and allowed values of what they copy; a key fact path that does not exist |
 | Adapters | a task without a connector, a connector without a task, a connector missing an operation its contract promises, a connector outside its aggregate, an adapter module no task uses |
 | Orphans | a fact no rule produces or reads, a task no rule asks for, a published fact no other aggregate reads, a helper rule nothing uses |
-| Modelling | breaches of rules 08 to 10 and of [agentme-ref-rulesaga-adr-policy-203](../../adrs/data/203-aggregates.md): descriptions, attribute meanings, rule ids, folders, file size, missing sample replies and scenarios |
+| Modelling | breaches of rules 08 to 10 and of [agentme-ref-rulesaga-adr-policy-203](../../adrs/data/203-aggregates.md): descriptions, attribute meanings, rule ids, folders, file size, missing sample replies |
 | Conflicts | two rules that may give one fact, goal, timer or task different values at once (rule 12) |
-| Engine | `every`, a file `regopy` cannot load, a scenario in which the rules fail to evaluate |
+| Engine | `every`, a file the configured engine cannot load, a built-in it lacks |
 | Goals | a goal without a `priority`, two goals with the same one, or goal attributes not matching their model |
-| Coverage | a rule that fires in no scenario (rule 13) |
-| Engines | `regopy` and `opa` producing different outputs for any evaluation of a scenario |
 | Build | `manifest.json` not matching the rules and catalog (rule 14) |
 
-Lint MUST be run with `--connectors` when any rule asks for a task.
+Lint of a session application is `temposaga lint`, which also runs everything `regosaga lint` checks, and MUST be run
+with `--connectors` when any rule asks for a task. Rules used without sessions are checked with `regosaga lint`,
+which has no connector checks. Lint and `build` need all required data: the files of the application are read, and
+`--data <module>:<attribute>` adds or replaces what the application fetches.
 
 `opa check --schema` alone MUST NOT be relied on: it does not type-check entries of keyed maps.
 
@@ -151,16 +162,19 @@ between two different items found through one rule is still only caught at run t
 #### 13-every-rule-must-fire-in-a-scenario
 
 Every `emit` and `task` rule MUST produce an output in at least one scenario of the application. A rule no scenario
-can make fire MUST be removed. Lint runs the scenarios with `regopy` after the other checks pass; `build` does not
-need them, so a new rule can be built and tried with `simulate` before its scenario exists.
+can make fire MUST be removed. `temposaga scenarios`, or `regosaga scenarios` for fact sets (`evals`) of rules used
+without sessions, checks this and MUST pass as well as lint. It MUST fail on an aggregate without a scenario, a rule
+that fires in none, a scenario that does not get what it expects or in which the rules fail to evaluate, and any
+evaluation where the configured engine and `opa` produce different outputs. `build` and lint do not need scenarios, so a new rule
+can be built and tried with `simulate` before its scenario exists.
 
 #### 14-build-must-produce-what-lint-only-checks
 
-`rulesaga build` MUST be the only command that writes `manifest.json`. It writes nothing
+`temposaga build`, or `regosaga build` for rules used without sessions, MUST be the only command that writes `manifest.json`. It writes nothing
 while the rules or the catalog have errors. `lint` MUST NOT write; it fails on anything out of date.
 The manifest MUST be committed. A pipeline that runs `build` before `lint` MUST also fail when the build changes a committed file.
 
-`manifest.json` holds what the engine needs: a `build` fingerprint of the rules files and catalog declarations, the
+`manifest.json` holds what the engine needs: a `build` fingerprint of the rules and data files and catalog declarations, the
 `inputs` that rules read and the task `depends_on`. At startup the engine MUST refuse to run when `manifest.json` is
 missing or incomplete, or when its `build` differs from what is loaded. A changed body of a `step` function, and the
 rules shipped inside the library, are not part of `build`.

@@ -1,0 +1,46 @@
+# uv workspace of the two packages: one lockfile, one environment, one version
+[tool.uv.workspace]
+members = ["regosaga", "temposaga"]
+
+[tool.uv]
+cache-dir = ".cache/uv"
+
+[tool.ruff]
+cache-dir = ".cache/ruff"
+output-format = "grouped"
+line-length = 120
+target-version = "py311"
+src = ["regosaga/src", "regosaga/tests", "regosaga/tests_stress", "temposaga/src", "temposaga/tests", "temposaga/tests_integration", "temposaga/tests_stress"]
+# the engine attack and scale harnesses are scripts for people, not library code
+extend-exclude = ["regosaga/tests_stress_engines", "regosaga/tests_stress_huge", "temposaga/tests_stress_huge", "examples"]
+
+[tool.ruff.format]
+docstring-code-format = true
+line-ending = "lf"
+
+[tool.ruff.lint]
+task-tags = ["TODO"]
+select = ["ERA", "FAST", "ANN", "ASYNC", "S", "BLE", "FBT", "B", "A", "COM",
+  "C4", "DTZ", "T10", "DJ", "EM", "EXE", "FIX", "INT", "ISC", "ICN", "LOG", "G",
+  "INP", "PIE", "T20", "PYI", "PT", "Q", "RSE", "RET", "SLF", "SIM", "SLOT", "TID",
+  "TC", "ARG", "PTH", "FLY", "I", "C90", "NPY", "PD", "N", "PERF", "E", "W",
+  "D", "F", "PGH", "PL", "UP", "FURB", "RUF", "TRY"]
+ignore = ["ANN002", "ANN003", "ANN401", "D100", "D101", "D102", "D103", "D104",
+  "D105", "D106", "D107", "COM812", "D203", "D213", "D400", "D401", "D404", "D415", "FIX002"]
+
+[tool.ruff.lint.pycodestyle]
+ignore-overlong-task-comments = true
+
+[tool.ruff.lint.isort]
+known-first-party = ["regosaga", "temposaga"]
+
+[tool.ruff.lint.per-file-ignores]
+# the command lines report to the terminal
+"**/adapters/cli/__main__.py" = ["T201"]
+# read by pytest from the package folder
+"temposaga/conftest.py" = ["INP001"]
+# tests mirror the source tree; packages there would shadow the real one
+"**/tests/**" = ["INP001", "S101", "S105", "S106", "S603", "PLR2004", "ANN001", "ANN201", "ANN202", "ANN204", "ARG002", "ARG005", "FBT003"]
+"**/tests_integration/**" = ["INP001", "S101", "S105", "S106", "S603", "PLR2004", "ANN001", "ANN201", "ANN202", "ANN204", "ARG002", "ARG005", "FBT003"]
+"**/tests_stress/**" = ["INP001", "S101", "S105", "S106", "S603", "PLR2004", "ANN001", "ANN201", "ANN202", "ANN204", "ARG002", "ARG005", "FBT003"]
+"**/tests_benchmark/**" = ["ANN001", "ANN201", "ASYNC110", "E402", "INP001", "S105", "S106", "T201", "PLR2004"]

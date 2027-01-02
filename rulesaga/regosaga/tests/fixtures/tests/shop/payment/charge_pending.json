@@ -1,0 +1,31 @@
+{
+ "evals": [
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 1000,
+      "status": "open"
+     }
+    },
+    "task": {
+     "payment": {
+      "charge": {
+       "o1": {
+        "status": "pending"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "goal": null,
+    "tasks": [
+     "payment.charge:o1"
+    ]
+   }
+  }
+ ]
+}

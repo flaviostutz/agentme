@@ -1,0 +1,20 @@
+{
+ "evals": [
+  {
+   "now": 0,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 1000,
+      "status": "cancelled"
+     }
+    }
+   },
+   "expect": {
+    "goal": "goal.order.cancelled",
+    "tasks": []
+   }
+  }
+ ]
+}

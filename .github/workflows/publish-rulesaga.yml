@@ -1,13 +1,13 @@
-# Publishes the Python library to PyPI using trusted publishing (no stored token).
-# Release: set the version in rulesaga/lib/pyproject.toml, then push the tag
-# rulesaga/lib/<version>.
+# Publishes regosaga and temposaga to PyPI using trusted publishing (no stored token).
+# Release: set the same version in rulesaga/{regosaga,temposaga}/pyproject.toml and in the
+# regosaga==<version> dependency of temposaga, then push the tag rulesaga/<version>.
 # A pre-release version (such as 0.2.0rc1) goes to TestPyPI only: try a release there first.
 name: publish-rulesaga
 
 on:
   push:
     tags:
-      - 'rulesaga/lib/*'
+      - 'rulesaga/*'
 
 permissions:
   contents: read
@@ -22,8 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
-      - name: Check that the tag matches the package version
-        run: grep -qx "version = \"${GITHUB_REF_NAME##*/}\"" rulesaga/lib/pyproject.toml
+      - name: Check that the tag matches the version of both packages
+        run: |
+          version="${GITHUB_REF_NAME##*/}"
+          grep -qx "version = \"$version\"" rulesaga/regosaga/pyproject.toml
+          grep -qx "version = \"$version\"" rulesaga/temposaga/pyproject.toml
+          grep -q "\"regosaga==$version\"" rulesaga/temposaga/pyproject.toml
       - run: make -C rulesaga build lint test
       - run: make -C rulesaga test-integration test-stress
       - if: ${{ !contains(github.ref_name, 'rc') && !contains(github.ref_name, 'dev') }}

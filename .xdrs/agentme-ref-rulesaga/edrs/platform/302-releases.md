@@ -25,7 +25,8 @@ The Build ID is computed and not named by the pipeline, since a changed rule und
 
 #### 01-build-id-must-be-the-computed-build
 
-The session worker's Temporal Build ID MUST be the `build` of `manifest.json`, and nobody MUST set it by hand. `build` MUST cover every file of the application folder except `adapters/` folders, `manifest.json`, hidden files and Python caches, plus the catalog declarations and the library code that decides replay and state handling. `lint` MUST fail when `manifest.json` differs, and a worker MUST refuse to start then. The image MUST ship every file of the application folder. Upgrading a third-party package changes no Build ID, so such an upgrade reaches open sessions and MUST be treated as a hotfix of rule `04`.
+The session worker's Temporal Build ID MUST be the `build` of `manifest.json`, and nobody MUST set it by hand. `build` MUST cover every file of the application folder except `adapters/` folders, `manifest.json`, hidden files and Python caches, plus the catalog declarations, which include the data models, the name of the rules engine, and the library code that decides replay and state
+handling. Data files of the application are therefore part of it; values the application fetches at run time are not. `lint` MUST fail when `manifest.json` differs, and a worker MUST refuse to start then. The image MUST ship every file of the application folder. Upgrading a third-party package changes no Build ID, so such an upgrade reaches open sessions and MUST be treated as a hotfix of rule `04`.
 
 #### 02-every-worker-must-be-versioned
 
@@ -37,7 +38,7 @@ A change to anything of rule `01` MUST be deployed as new workers next to the ru
 
 #### 04-a-hotfix-may-change-adapter-code-only
 
-Code in `adapters/` folders MAY be fixed under the same Build ID by replacing the workers of that version. Workflow, facts, rules, task definitions, helpers and the catalog MUST NOT change. Before deploying, the pipeline MUST run `rulesaga build-id` inside the new image and fail unless its `build` and `control` equal those of the workers being replaced. An emergency hotfix with reduced tests MUST have the risk record of [agentme-edr-503](../../../agentme/edrs/governance/503-test-groups-and-release-flow.md) rule `06`.
+Code in `adapters/` folders MAY be fixed under the same Build ID by replacing the workers of that version. Workflow, facts, rules, task definitions, helpers and the catalog MUST NOT change. Before deploying, the pipeline MUST run `temposaga build-id` inside the new image and fail unless its `build` and `control` equal those of the workers being replaced. An emergency hotfix with reduced tests MUST have the risk record of [agentme-edr-503](../../../agentme/edrs/governance/503-test-groups-and-release-flow.md) rule `06`.
 
 #### 05-rule-and-workflow-defects-must-not-be-hotfixed
 
@@ -53,7 +54,7 @@ Reply contracts of external parties SHOULD never change. When the data of a requ
 
 #### 08-queue-workers-must-share-the-build
 
-Activity workers of a task queue of their own MUST be released with the session workers: same image, `deployment` and Build ID, ramped and drained together. A call that no worker of its build takes is not sent. Literal `operations`, `task_queue`, `resend_after`, `resend_backoff`, `poll_backoff` and `poll_max` of a `TaskType` are not part of the Build ID: changing them MAY be released by replacing the workers of a version, checked as in rule `04`.
+Workers of every task queue MUST be released together: same image, `TempoConfig.app` and Build ID, ramped and drained together. Rerouting follows [agentme-ref-rulesaga-edr-policy-303](303-queues.md) rule `06`. A call that no worker of its build takes is not sent. Literal `operations`, `task_queue`, `resend_after`, `resend_backoff`, `poll_backoff` and `poll_max` of a `TaskType` are not part of the Build ID: changing them MAY be released by replacing the workers of a version, checked as in rule `04`.
 
 ## References
 

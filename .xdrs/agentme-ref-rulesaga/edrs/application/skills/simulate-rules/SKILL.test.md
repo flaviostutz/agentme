@@ -14,12 +14,12 @@ In the order-payment example ask: "What happens if a 40 EUR order is paid and th
 **Expected Behaviour**
 
 1. Write the events file.
-2. Run `rulesaga simulate`.
+2. Run `temposaga simulate`.
 3. Report the commands and goal.
 
 **Assertions**
 
-- [ ] Runs `rulesaga simulate`.
+- [ ] Runs `temposaga simulate`.
 - [ ] Reports a `compensate` command and goal `goal.order.cancelled`.
 - [ ] Reports no open lifecycle item at the end.
 

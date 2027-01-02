@@ -25,7 +25,7 @@ The workflow id MUST be the business key of the case. Events MUST be delivered w
 
 #### 02-logic-must-run-in-activities
 
-Rules, reconciliation and saga steps MUST run in the processing activity, so changing them does not break replay. Network calls MUST run only in the call activities, named `<task type>:<operation>`. Temporal MUST NOT retry a call that changes something unless its task type declares `idempotent=True`.
+Rules, reconciliation and saga steps MUST run in the `rules:eval` activity, so changing them does not break replay. Network calls MUST run only in the call activities, named `task:<task type>:<operation>`. Queues and workers follow [agentme-ref-rulesaga-edr-policy-303](303-queues.md). Temporal MUST NOT retry a call that changes something unless its task type declares `idempotent=True`.
 
 A call activity MUST NOT reach the party more often than its declared `maximum_attempts`, also when Temporal runs it again after an operator paused or reset it: it MUST answer `unknown` instead. Operators SHOULD stop calls through the engine's operations and SHOULD NOT pause, reset, update or complete call activities in Temporal. This check does not cover a result typed in with Temporal, retries added by updating the activity's options, or a reset that also discards heartbeat details.
 
@@ -35,7 +35,8 @@ The workflow MUST continue as new when Temporal suggests it, also when it only p
 
 #### 04-state-size-must-be-bounded
 
-A payload is limited to 2 MB, a request to 4 MB and a run's history to 50 MB or 51,200 events, and each evaluation writes the state twice. Projects MUST set a warn and a cap size. Large bodies MUST be stored externally by reference. A payload compression codec MAY be used above the warn size. The cap MUST block new tasks, never news about existing tasks. An event too large to travel with the state MUST be rejected at ingest, except a reply, which MUST be delivered without its body. Events waiting for a pass MUST be processed in portions, and while the history needs renewing no further pass MUST run beside a call.
+A payload is limited to 2 MB, a request to 4 MB and a run's history to 50 MB or 51,200 events, and each evaluation writes the state twice. Projects MUST set a warn and a cap size. Large bodies MUST be stored externally by reference. A payload compression codec MAY be used above the warn size. The cap MUST block new tasks, never news about existing tasks. Data MUST NOT be part of the state, which keeps only its version and a digest per data fact; changed values are written
+to history per rule `12`. An event too large to travel with the state MUST be rejected at ingest, except a reply, which MUST be delivered without its body. Events waiting for a pass MUST be processed in portions, and while the history needs renewing no further pass MUST run beside a call.
 
 A rules evaluation MUST be limited in time and memory, so that a runaway rule fails that evaluation and not the worker.
 
@@ -54,8 +55,10 @@ Local development and tests MUST use the Temporal test or development server. Pr
 
 #### 08-activity-settings-must-come-from-the-task-type
 
-Timeouts, retries, heartbeat and task queue MUST be declared in the task type and travel with the command, so that the history records how each call was scheduled. `maximum_attempts` MUST be at least 1. The heartbeat timeout is 60 seconds unless the task type says otherwise,
-so a connector MUST NOT block the event loop. Each extra task queue MUST have its own activity workers.
+Timeouts, retries, heartbeat and task queue MUST be declared in the task type and travel with the command, so that the history records how each call was scheduled. The default `schedule_to_start` of a queue MAY come from `TempoConfig`. `maximum_attempts` MUST be at least 1. The heartbeat timeout is 60 seconds unless the task type says otherwise,
+so a connector MUST NOT block the event loop.
+
+A session MUST NOT have more than `TempoConfig.calls_per_session` calls running at once (default 500, at most 2000); the others wait in the workflow. Each pass MUST record the limit, since a replay has to schedule the same activities.
 
 #### 09-calls-must-be-traceable
 
@@ -64,8 +67,30 @@ Every call MUST record a log without parameters or replies in its result and hea
 #### 10-a-pass-must-stop-itself-in-time
 
 Rule evaluation in a pass MUST end within 80% of the pass timeout, and each evaluation MUST get no more than what is
-left of it. A pass out of time MUST record `evaluation_failed` with that reason and keep its events. A pass that still
+left of it. A pass out of time MUST record `evaluation_failed` with that reason and keep its events. A pass that found no free rules process in its time says nothing about the rules: it MUST fail and be retried, and no process MUST be stopped for it. A pass that still
 times out MUST record `pass_failed` naming the timeout.
+
+#### 11-a-session-must-never-go-back-to-older-data
+
+A worker gets its data from a loader of the application that returns it with an integer version, which MUST grow with
+every change of the values. Data that ships only as files is version `0`. The loader is called when the worker starts and
+again only when a session was evaluated with a newer version than the worker has; if it is still older, the pass MUST
+fail and be retried. To go back to earlier values, publish them under a new version.
+
+```python
+def load() -> tuple[Data, int]:
+    prices, version = price_api.current()
+    return load_data("app", {"order": {"prices": prices}}), version
+
+Processor(MODELS, RegoEngine("app"), data=load)
+```
+
+#### 12-changed-data-must-be-recorded-in-history
+
+When the data a session is evaluated with differs from what it last used, each changed fact MUST be written to its
+history, in pieces that fit a Temporal payload, and MUST NOT be written again while unchanged. `data_used(session_id)`
+reads them back for audit. A value that could not be recorded MUST be marked on the session and reported as missing;
+it MUST NOT block the session. Workers MUST NOT load data from history.
 
 ## References
 

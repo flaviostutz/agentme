@@ -20,11 +20,15 @@ How should a stateful rules engine be divided so that each part can be exchanged
 ### Details
 
 ```text
-app/facts        fact types, naming, catalog, validation      (pure)
-app/saga         task contract, step function, connector port (pure)
-app/evaluation   convergence, reconciliation, rules port      (pure)
-adapters/connectors/rego   rules engine adapter
-adapters/temporal    workflow runtime adapter
+regosaga    stateless rules, no side effects
+  app/facts        fact types, naming, catalog, validation      (pure)
+  app/evaluation   rounds until facts stop changing, rules port (pure)
+  app/graph        lint, schemas, diagrams                      (pure)
+  adapters/connectors/rego   rules engine adapter
+temposaga   stateful sessions, depends on regosaga
+  app/saga         task contract, step function, connector port (pure)
+  app/evaluation   events, task reconciliation, goals           (pure)
+  adapters/temporal   workflow runtime adapter
 <app>/<aggregate>/adapters/connectors    providers of one aggregate of the application
 ```
 
@@ -38,7 +42,8 @@ Session state exchanged between layers MUST be JSON-serializable data. It MUST N
 
 #### 03-rules-must-not-depend-on-the-runtime
 
-Rules MUST read only facts. They MUST NOT read workflow ids, clocks, environment or network.
+Rules MUST read only facts. They MUST NOT read workflow ids, clocks, environment or network. Time reaches them only as
+timers and business inputs, per [agentme-ref-rulesaga-adr-policy-102](../application/102-evaluation.md) rule `09`.
 
 #### 04-runtime-must-not-contain-business-logic
 
@@ -47,6 +52,13 @@ Workflow code MUST only wait for events, call the processing step, execute the r
 #### 05-external-parties-must-be-connectors
 
 Every call to an external party MUST go through a connector behind the task contract of [agentme-ref-rulesaga-adr-policy-101](../application/101-task-saga.md).
+
+#### 06-rules-must-be-usable-without-the-runtime
+
+Rule evaluation MUST be one call with facts in and facts out, keeping no state between calls beyond the loaded rules
+and data, and causing no side effect. Its
+module (`regosaga`) MUST NOT import the runtime module (`temposaga`), a workflow SDK or a web library, and the runtime
+MUST import only what the rules module publishes. An automated test MUST enforce both.
 
 ## References
 

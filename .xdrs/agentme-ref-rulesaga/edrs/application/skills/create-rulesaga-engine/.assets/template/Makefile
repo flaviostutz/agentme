@@ -1,9 +1,9 @@
 SHELL := /bin/bash
-# set to a trusted source of the library: a pinned version, a release tag or a wheel file
+# set to a trusted source of the libraries: a pinned version, release tags or wheel files
 LIBRARY ?=
 export VIRTUAL_ENV := $(CURDIR)/.venv
 UV := mise exec -- uv
-CLI := mise exec -- $(VIRTUAL_ENV)/bin/rulesaga
+CLI := mise exec -- $(VIRTUAL_ENV)/bin/temposaga
 CATALOG := --catalog order_payment.models:MODELS --rules order_payment
 CHECKS := --connectors order_payment.shared.adapters.cli.main:connectors
 
@@ -15,7 +15,7 @@ setup:
 	mise install
 	$(UV) venv --quiet --allow-existing $(VIRTUAL_ENV)
 	@test -n "$(LIBRARY)" || { echo "set LIBRARY in the Makefile" >&2; exit 1; }
-	$(UV) pip install --quiet "$(LIBRARY)"
+	$(UV) pip install --quiet $(LIBRARY)
 
 build: setup
 	$(CLI) build $(CATALOG) $(CHECKS)

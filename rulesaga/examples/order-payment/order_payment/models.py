@@ -7,7 +7,7 @@ from order_payment.approval import tasks as approval_tasks
 from order_payment.order import facts as order
 from order_payment.payment import facts as payment
 from order_payment.payment import tasks as payment_tasks
-from rulesaga.app.facts.catalog import Catalog
+from temposaga.app.facts.catalog import Catalog
 
 MODELS = Catalog.from_aggregates(
     order.AGGREGATE,

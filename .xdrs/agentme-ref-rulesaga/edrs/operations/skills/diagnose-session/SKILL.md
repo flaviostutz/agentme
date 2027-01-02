@@ -4,8 +4,8 @@ description: >
   Explains why a session of a stateful rules engine is stuck or behaved as it did, and proposes operator actions. Use for stuck cases, unexpected charges, refunds or missing tasks.
 metadata:
   author: agentme
-  version: "3.0.0"
-  updated: 2026-12-30
+  version: "3.2.0"
+  updated: 2027-01-01
 ---
 
 ## Overview
@@ -45,13 +45,14 @@ Read a session's facts and task evidence and explain it. Follows
 ## Instructions
 
 With a saved report, explain from it and skip steps 1 and 2; say what is missing. Add `--address`, `--namespace`
-and `--task-queue` to every command when the service is not the local default. To find sessions, run
-`rulesaga stuck --catalog <app>.models:MODELS`, or `rulesaga search --label <label>` with labels such as
+when the service is not the local default, and
+`--app` with the `TempoConfig.app` of the application to every command. To find sessions, run
+`temposaga stuck --catalog <app>.models:MODELS`, or `temposaga search --label <label>` with labels such as
 `tag.customer_id:c-42`, `issue:call_failed`, `status:paused` or `held:task.payment.charge:submit`.
-`rulesaga history <session>` shows each fact change with its cause, and the calls made.
+`temposaga history <session>` shows each fact change with its cause, and the calls made.
 
-1. Run `rulesaga show <session> --catalog <app>.models:MODELS`. Start from `summary.stuck`.
-2. For each task involved run `rulesaga explain <session> <instance> --catalog <app>.models:MODELS`.
+1. Run `temposaga show <session> --catalog <app>.models:MODELS`. Start from `summary.stuck`.
+2. For each task involved run `temposaga explain <session> <instance> --catalog <app>.models:MODELS`.
    Issue and lifecycle keys are `task.<aggregate>.<name>:<instance>`; pass only `<instance>`.
 3. Explain from the evidence. An issue item holds what the provider needs to find the case: `key`, `external_id` and the
    latest answers with `at` and `detail`. Name them in the proposed action:
@@ -83,7 +84,7 @@ and `--task-queue` to every command when the service is not the local default. T
 | `input_after_seal` | an input changed after the case ended | `reopen`, or `resolve` to ignore |
 | dead end | the rules do not cover this state | handle by hand (`settle`, stops); `reopen` alone changes nothing |
 | goal value lists `overrode` | several goals held at once and the lowest priority number won | nothing, unless the business wants another order |
-| `frozen: true` | workers run frozen after a restore; `unchecked` lists tasks whose provider has not answered yet | run `rulesaga reconcile` until `unchecked` is empty, then start workers without the freeze |
+| `frozen: true` | workers run frozen after a restore; `unchecked` lists tasks whose provider has not answered yet | run `temposaga reconcile` until `unchecked` is empty, then start workers without the freeze |
 | `reference_cut` | the party's reference was over 400 characters; `full_external_id` has the original, the connector gets a short one | check poll, cancel and refund by idempotency key at the party, fix the party or connector, then `resolve` |
 | `more_rejected` | over 100 messages were rejected; only the count of the rest is kept | fix the source, then `resolve --instance more` |
 | `invalid_input`, `unknown_instance`, `<action>_rejected` | a message or command was not accepted | read it, then `resolve --instance <event id>` |
@@ -95,8 +96,13 @@ connector fix can, as a hotfix under the same Build ID
 When the goal was reached and one effect is wrong (a duplicate), `undo --instance <instance>` compensates it; undo
 what depends on it first. Before a goal, correct the facts instead.
 
-For one broken provider, `rulesaga stop task.<aggregate>.<name>` holds its calls and `lift task.<aggregate>.<name> --rate <n>`
+For one broken provider, `temposaga stop task.<aggregate>.<name>` holds its calls and `lift task.<aggregate>.<name> --rate <n>`
 releases them; a paused or held session is not reported as stuck.
+
+Rules read the data of the application too. `show` lists under `sources` which rules gave each conclusion. To see which
+data values a session was evaluated with and since when, call `Operations.data_used(<session>)` from the library; there
+is no command for it. A `pass_failed` naming an older data version means a worker could not load data at least as new as
+the session already used: fix what the application loads it from, or publish older values under a new version.
 
 4. Before `settle`, get proof from the provider (refund reference, statement); `settle` records that no cleanup remains.
 5. Do not print personal data beyond what the question needs.

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from rulesaga.app.saga.contract import Context, ExecutionResult, Status
+from temposaga.app.saga.contract import Context, ExecutionResult, Status
 
 
 class ApprovalDesk:

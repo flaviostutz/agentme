@@ -9,12 +9,16 @@ from temporalio.testing import WorkflowEnvironment
 from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
 from order_payment.models import MODELS
 from order_payment.payment.adapters.connectors.stripe import PaymentProvider
-from rulesaga.adapters.connectors.rego.engine import RegoEngine
-from rulesaga.adapters.temporal.activities import Activities
-from rulesaga.adapters.temporal.runtime import Sessions, worker
-from rulesaga.app.evaluation.processor import Processor
+from regosaga import load_data
+from temposaga.adapters.connectors.rules import RegoEngine
+from temposaga.adapters.temporal.activities import Activities
+from temposaga.adapters.temporal.config import TempoConfig
+from temposaga.adapters.temporal.runtime import Sessions, worker
+from temposaga.app.evaluation.processor import Processor
 
 RULES = Path(__file__).parents[3]  # the application folder holds the rules of every aggregate
+# here in an adapters folder it is not part of the build: a change reaches open sessions with the next deploy
+TEMPO = TempoConfig(app="orders")
 
 
 def connectors() -> dict[str, Any]:
@@ -30,14 +34,14 @@ async def main() -> None:
     found = connectors()
     provider, desk = found["task.payment.charge"], found["task.approval.review"]
     activities = Activities(
-        Processor(MODELS, RegoEngine(RULES)), found, secret="example-only-secret-replace-in-real-use"
+        Processor(MODELS, RegoEngine(RULES, data=load_data(RULES))), found, secret="example-only-secret-replace-in-real-use"
     )
     # the test server has no Worker Versioning, so this runs unversioned: STAGE must be sbx, dev or tst
     async with (
         await WorkflowEnvironment.start_time_skipping() as env,
-        worker(env.client, activities, search_attributes=False, versioned=False),
+        worker(env.client, activities, TEMPO, search_attributes=False, versioned=False),
     ):
-        sessions = Sessions(env.client, search_attributes=False)
+        sessions = Sessions(env.client, TEMPO, search_attributes=False)
 
         # a small order is paid and delivered
         await sessions.send_input("order-1", "input.order.details", order("order-1", 4_000))

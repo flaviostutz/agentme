@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from rulesaga.app.facts.catalog import TaskType, attribute
+from temposaga.app.facts.catalog import TaskType, attribute
 
 
 class ApprovalParams(BaseModel):

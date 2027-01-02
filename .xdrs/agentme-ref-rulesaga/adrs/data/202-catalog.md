@@ -1,6 +1,6 @@
 ---
 name: agentme-ref-rulesaga-adr-policy-202-catalog
-description: Mandatory fact catalog, schemas, task type contracts, contracts for a stateful rules engine. Use when adding a fact or task type, or changing a schema.
+description: Mandatory fact catalog, schemas, data models, task type contracts, contracts for a stateful rules engine. Use when adding a fact or task type, or changing a schema.
 apply-to: Stateful rules engine fact models
 valid-from: 2026-12-29
 ---
@@ -23,14 +23,29 @@ How are facts declared, validated and changed?
 
 Every fact a rule reads or writes MUST be declared with its name and schema. Lint MUST fail on an undeclared fact.
 
-`FactType(description, aggregate, keyed)`, `TaskType(description, aggregate, params_model)` and
+`FactType(description, aggregate, keyed)`, `TaskContract(description, aggregate, params_model)` (extended by `TaskType`
+with how a session runs it) and
 `Goal(description, aggregate, keeps, priority, model)`, listed per aggregate (facts and goals in `facts.py`, task types in `tasks.py`) and assembled in
 `<app>/models.py` with `Catalog.from_aggregates`, carry what [agentme-ref-rulesaga-adr-policy-203](203-aggregates.md)
 requires. `keyed` marks an output fact with one value per item.
 
+Data is declared as one root pydantic model per aggregate, `Aggregate(data=OrderData)`. Each of its attributes is the
+fact `data.<aggregate>.<attribute>`, MUST have a model of its own, and is required or optional as the root model says;
+an optional one MUST default to `None`.
+
+```python
+class OrderData(BaseModel):
+    prices: PriceTable = attribute("...")
+    promotions: Promotions | None = attribute("...", default=None)
+```
+
 #### 02-inputs-and-replies-must-be-validated
 
 An `input` or `reply` that fails its schema MUST NOT become a fact. It MUST raise an `issue`.
+
+Data, inputs, rule outputs and task params MUST be checked strictly: no unknown attribute and no conversion of types.
+Data that fails MUST stop the ruleset or worker from being created. A reply MAY carry attributes its model does not know,
+because providers add them.
 
 #### 03-schemas-must-serve-outside-readers
 

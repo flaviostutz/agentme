@@ -4,8 +4,8 @@ description: >
   Simulates a business scenario against a stateful rules ruleset without calling external parties and shows tasks, facts and stuck reasons. Use to try or debug rules.
 metadata:
   author: agentme
-  version: "1.3.0"
-  updated: 2026-12-30
+  version: "1.5.0"
+  updated: 2027-01-01
 ---
 
 ## Overview
@@ -44,7 +44,7 @@ Turn a scenario into events and run them through the real engine. Follows
 
 1. Read each aggregate's `facts.py`, `tasks.py` and `rules/*.rego` for fact and task names, value shapes, money units and the item id (the
    business id the rules put in `item`). Ask for values that change what the rules decide (amounts, statuses,
-   decisions); invent ids and say which values were assumed.
+   decisions), and the data files in `<aggregate>/data/`; invent ids and say which values were assumed.
 2. Write the scenario as a JSON list in `scenarios/<name>.json`. Each entry is one event, applied in order:
 
 ```json
@@ -60,8 +60,9 @@ Turn a scenario into events and run them through the real engine. Follows
    `approve`, `settle`, `resolve` or `reopen`; the first three take `task` and `item`, plus optional `actor`
    and `evidence`. A reply carries its fields in `output`.
 
-3. Run `rulesaga simulate --catalog <app>.models:MODELS --rules <app> --events <file>`. When it asks for a build,
-   run `rulesaga build` with the same `--catalog` and `--rules` first and say that it rewrote `manifest.json`.
+3. Run `temposaga simulate --catalog <app>.models:MODELS --rules <app> --events <file>`. Data files of the
+   application are read; add `--data <module:attribute>` for data it fetches or to try other values, and say which were used. When it asks for a build,
+   run `temposaga build` with the same `--catalog` and `--rules` first and say that it rewrote `manifest.json`.
 4. Report, in under 200 words, the commands of each step, the goal, open `lifecycle` and `issue` items and
    `stuck` reasons. The output has `steps`, `facts` (with `facts.lifecycle` and `facts.issue`), `completed` and
    `stuck`. A case with a goal stays `completed: false` until late event windows close: add `{"at": <later>}` to

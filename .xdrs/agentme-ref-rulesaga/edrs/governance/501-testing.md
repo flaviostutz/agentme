@@ -36,7 +36,8 @@ rule fire, as [agentme-ref-rulesaga-edr-policy-101](../application/101-rego-rule
 
 #### 03-rules-must-run-on-two-engines
 
-Rule tests MUST run on `regopy` and on the `opa` binary and agree.
+Rule tests MUST run on the configured engine and on the `opa` binary and agree, including on the data of the
+ruleset. Tests of the library MUST do so for every engine it offers.
 
 #### 04-runtime-must-be-tested-with-time-skipping
 
@@ -46,7 +47,7 @@ Restore drills MUST also run against Temporal with its production kind of databa
 
 #### 05-deploy-gates
 
-A deployment MUST be blocked when graph lint fails, or when a hotfix image would change the Build ID of the workers it
+A deployment MUST be blocked when graph lint or the scenarios fail, or when a hotfix image would change the Build ID of the workers it
 replaces, per [agentme-ref-rulesaga-edr-policy-302](../platform/302-releases.md) rule `04`.
 
 #### 06-stress-tests-are-required

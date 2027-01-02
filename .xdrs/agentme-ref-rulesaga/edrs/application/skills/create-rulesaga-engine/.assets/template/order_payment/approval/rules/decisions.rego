@@ -19,7 +19,7 @@ import rego.v1
 #   policies: >-
 #     none
 emit contains {"name": "derived.approval.decision", "item": id, "value": {"decision": "pending"}, "rule": "approval.report_pending_decision"} if {
-	input.facts.task.approval.review.value.items[id].status == "pending"
+	input.task.approval.review[id].status == "pending"
 }
 
 # METADATA
@@ -35,5 +35,5 @@ emit contains {"name": "derived.approval.decision", "item": id, "value": {"decis
 #   policies: >-
 #     none
 emit contains {"name": "derived.approval.decision", "item": id, "value": {"decision": reply.decision}, "rule": "approval.report_decision"} if {
-	reply := input.facts.reply.approval.review.value.items[id]
+	reply := input.reply.approval.review[id]
 }

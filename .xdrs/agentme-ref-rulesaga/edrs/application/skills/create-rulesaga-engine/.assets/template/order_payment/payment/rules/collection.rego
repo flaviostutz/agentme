@@ -26,5 +26,5 @@ task contains {
 	"params": {"amount_minor": clearance.amount_minor},
 	"rule": "payment.charge_cleared_order",
 } if {
-	clearance := input.facts.derived.approval.payment_clearance.value.items[id]
+	clearance := input.derived.approval.payment_clearance[id]
 }

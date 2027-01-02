@@ -1,0 +1,50 @@
+[project]
+name = "regosaga"
+version = "0.1.0"
+description = "Forward rules over typed facts with OPA/Rego: stateless evaluation, fact catalog and lint. Not production-proven."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "acceldata-regorus==0.13.0",
+  "pydantic>=2.12",
+  "regopy>=1.5.2,<1.6",
+]
+
+[project.scripts]
+regosaga = "regosaga.adapters.cli.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/flaviostutz/agentme/tree/main/rulesaga/regosaga"
+
+[dependency-groups]
+dev = ["pip-audit", "pytest", "pytest-cov", "pytest-xdist", "ruff", "ty"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/regosaga"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+cache_dir = ".cache/pytest"
+python_files = "*_test.py"
+testpaths = ["tests", "tests_stress"]
+pythonpath = ["tests", "tests/fixtures"]
+
+[tool.coverage.run]
+data_file = ".cache/.coverage"
+
+[tool.coverage.html]
+directory = ".cache/coverage-html"
+
+[tool.ty.environment]
+extra-paths = ["tests", "tests/fixtures"]
+
+# the stress harnesses are scripts for people, with engines of their own
+[tool.ty.src]
+include = ["src", "tests", "tests_stress"]

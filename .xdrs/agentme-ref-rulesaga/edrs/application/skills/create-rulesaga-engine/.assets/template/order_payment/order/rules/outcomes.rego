@@ -7,7 +7,7 @@ package rules.order.outcomes
 
 import rego.v1
 
-order := input.facts.input.order.details.value
+order := input.order.details
 
 free_postage_minor := 20000
 
@@ -28,8 +28,8 @@ emit contains {
 	"value": {"free_postage": order.amount_minor >= free_postage_minor},
 	"rule": "order.complete_delivered_order",
 } if {
-	input.facts.input.order.delivery.value.order_id == order.order_id
-	input.facts.derived.payment.result.value.items[order.order_id].status == "paid"
+	input.order.delivery.order_id == order.order_id
+	input.derived.payment.result[order.order_id].status == "paid"
 }
 
 # METADATA
@@ -60,7 +60,7 @@ emit contains {"name": "goal.order.cancelled", "rule": "order.cancel_on_request"
 #   policies: >-
 #     none
 emit contains {"name": "goal.order.rejected", "rule": "order.reject_on_refusal"} if {
-	input.facts.derived.approval.decision.value.items[order.order_id].decision == "rejected"
+	input.derived.approval.decision[order.order_id].decision == "rejected"
 }
 
 # METADATA
@@ -76,8 +76,8 @@ emit contains {"name": "goal.order.rejected", "rule": "order.reject_on_refusal"}
 #   policies: >-
 #     none
 emit contains {"name": "goal.order.expired", "rule": "order.expire_unpaid_order"} if {
-	input.facts.timer.order.payment_deadline.value.items[id].fired_at
-	input.facts.derived.payment.result.value.items[id].status == "pending"
+	input.timer.order.payment_deadline[id].fired_at
+	input.derived.payment.result[id].status == "pending"
 }
 
 # METADATA
@@ -93,6 +93,6 @@ emit contains {"name": "goal.order.expired", "rule": "order.expire_unpaid_order"
 #   policies: >-
 #     none
 emit contains {"name": "goal.order.expired", "rule": "order.expire_unapproved_order"} if {
-	input.facts.timer.order.payment_deadline.value.items[id].fired_at
-	input.facts.derived.approval.decision.value.items[id].decision == "pending"
+	input.timer.order.payment_deadline[id].fired_at
+	input.derived.approval.decision[id].decision == "pending"
 }

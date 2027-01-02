@@ -3,7 +3,7 @@
 import time
 from typing import Any
 
-from rulesaga.app.saga.contract import Context, Effect, ExecutionResult, Status
+from temposaga.app.saga.contract import Context, Effect, ExecutionResult, Status
 
 
 class PaymentProvider:
@@ -54,7 +54,7 @@ class PaymentProvider:
         return ExecutionResult(Status.COMPLETED, external_id=external_id)
 
     async def list_effects(self, since: int) -> list[Effect]:
-        """The provider's own books, for `rulesaga reconcile --connectors`."""
+        """The provider's own books, for `temposaga reconcile --connectors`."""
         found = []
         for key, charge in self.charges.items():
             if charge["at"] < since:

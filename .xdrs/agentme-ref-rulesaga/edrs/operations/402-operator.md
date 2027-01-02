@@ -25,7 +25,9 @@ The workflow MUST write labels (status, issues, waited tasks and inputs, held ca
 
 #### 02-history-must-come-from-the-runtime
 
-History MUST be rebuilt from what the workflow runtime recorded, with each fact change and its cause, and MUST say when older runs are gone. State MUST show the latest values only, with what it waits for and which actions make sense.
+History MUST be rebuilt from what the workflow runtime recorded, with each fact change and its cause, and MUST say when
+older runs are gone. The data a session was evaluated with MUST be readable the same way, per
+[agentme-ref-rulesaga-edr-policy-301](../platform/301-runtime.md) rule `12`. State MUST show the latest values only, with what it waits for and which actions make sense.
 
 #### 03-pause-must-send-nothing-and-keep-time
 

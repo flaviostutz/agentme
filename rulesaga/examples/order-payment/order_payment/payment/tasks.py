@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel
 
-from rulesaga.app.facts.catalog import TaskType, attribute
+from temposaga.app.facts.catalog import TaskType, attribute
 
 
 class PaymentParams(BaseModel):
@@ -27,7 +27,7 @@ TASKS = (
         description="The payment provider charges the customer for a cleared order.",
         effect="mutating",
         mode="async",
-        key_facts=("derived.approval.payment_clearance.items.{item}.amount_minor",),
+        key_facts=("derived.approval.payment_clearance.{item}.amount_minor",),
         params_model=PaymentParams,
         reply_model=PaymentReply,
         poll_every=60,

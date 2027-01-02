@@ -7,14 +7,14 @@ package rules.approval.clearance
 
 import rego.v1
 
-order := input.facts.input.order.details.value
+order := input.order.details
 
-limit_minor := 50000
+limit_minor := data.approval.limits.limit_minor
 
 # METADATA
 # title: approval.request_large_order
 # description: >-
-#   A person is asked to approve an open order above 500.00, and nothing is charged until someone
+#   A person is asked to approve an open order above the approval limit, and nothing is charged until someone
 #   decides. A changed amount asks again.
 # custom:
 #   relevance: >-
@@ -36,7 +36,7 @@ task contains {
 # METADATA
 # title: approval.clear_small_order
 # description: >-
-#   An open order of at most 500.00 is cleared for payment at once, for its current amount.
+#   An open order within the approval limit is cleared for payment at once, for its current amount.
 #   Clearance is the single fact payment needs from approval.
 # custom:
 #   relevance: >-
@@ -58,7 +58,7 @@ emit contains {
 # METADATA
 # title: approval.clear_approved_order
 # description: >-
-#   An open order above 500.00 is cleared once a person approved it. A changed amount retires the
+#   An open order above the approval limit is cleared once a person approved it. A changed amount retires the
 #   approval, so the clearance disappears until approved again.
 # custom:
 #   relevance: >-
@@ -75,5 +75,5 @@ emit contains {
 } if {
 	order.status == "open"
 	order.amount_minor > limit_minor
-	input.facts.reply.approval.review.value.items[order.order_id].decision == "approved"
+	input.reply.approval.review[order.order_id].decision == "approved"
 }

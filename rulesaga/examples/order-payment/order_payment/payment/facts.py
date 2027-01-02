@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from rulesaga.app.facts.catalog import Aggregate, FactType, attribute
+from temposaga.app.facts.catalog import Aggregate, FactType, attribute
 
 
 class PaymentResult(BaseModel):

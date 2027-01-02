@@ -1,0 +1,39 @@
+{
+ "evals": [
+  {
+   "now": 3600,
+   "facts": {
+    "order": {
+     "details": {
+      "order_id": "o1",
+      "amount_minor": 1000,
+      "status": "open"
+     }
+    },
+    "task": {
+     "payment": {
+      "charge": {
+       "o1": {
+        "status": "pending"
+       }
+      }
+     }
+    },
+    "timer": {
+     "order": {
+      "payment_deadline": {
+       "o1": {
+        "seconds": 3600,
+        "start_key": "o1",
+        "started_at": 0
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "goal": "goal.order.expired"
+   }
+  }
+ ]
+}
