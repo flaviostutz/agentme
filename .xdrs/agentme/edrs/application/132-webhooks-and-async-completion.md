@@ -35,7 +35,7 @@ Processing MUST be idempotent per event id, kept for 7 days or the provider's re
 
 #### 04-order-must-not-be-assumed
 
-A late event MUST NOT move an operation back from a final state. When order matters or the payload is partial, the current state MUST be fetched from the provider before acting. When a status query contradicts a webhook, the query wins.
+A late, repeated or out-of-order event MUST NOT move an operation back from a final state. A real later change follows rule `10`. When order matters or the payload is partial, the current state MUST be fetched from the provider before acting. When a status query contradicts a webhook, the query wins.
 
 The fetched state can be slightly stale and hides intermediate states. When every transition matters, events MUST also be stored and ordered by the provider's sequence or version.
 
@@ -67,6 +67,17 @@ Webhooks our systems send MUST:
 
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) SHOULD be followed for headers and signing.
 
+#### 10-later-changes-must-be-recorded
+
+A final state can stop being true: a returned transfer, a chargeback, a refund made at the provider, a corrected result, or a success after a reported failure. Such a change MUST NOT be dropped or overwrite the earlier record. It MUST be:
+
+- stored as a new record linked to the operation, with the provider's reference and time
+- confirmed with a status query when the provider offers one
+- applied to the current state and passed to the business logic that used the earlier result
+- raised to an operator when no declared handling exists for it
+
+Processing and reconciliation ([agentme-edr-133](133-integration-resilience-and-operations.md) rule `05`) MUST NOT skip an operation because it is final.
+
 ### Examples
 
 Bank transfer awaiting completion:
@@ -78,9 +89,11 @@ Bank transfer awaiting completion:
 72h     declared maximum age: still pending -> operator
 ```
 
+The bank returns a completed transfer 3 days later: the completion stays, a linked return is stored and the order is no longer paid.
+
 ### Testing
 
-Ingest and processing MUST have tests for a bad signature, an old timestamp, a duplicate, out-of-order events, an event for an unknown operation and a webhook that never arrives.
+Ingest and processing MUST have tests for a bad signature, an old timestamp, a duplicate, out-of-order events, an event for an unknown operation, a reversal after a final state and a webhook that never arrives.
 
 ## References
 

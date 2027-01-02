@@ -87,6 +87,8 @@ given as configuration to the ruleset that the `rules:eval` activity is built fr
 another engine, on any failure or size: what the configured engine cannot do is a failed evaluation of rule `02`.
 The engine is part of the build, so a worker configured with another one MUST refuse the manifest. The same time and
 memory limits apply to every engine. Lint MUST refuse rules that call a built-in the configured engine lacks.
+Functions of the library, per [agentme-ref-rulesaga-edr-policy-101](../../edrs/application/101-rego-rules.md) rule
+`15`, run on `regorus` only: other engines MUST refuse rules that call them.
 
 ## References
 

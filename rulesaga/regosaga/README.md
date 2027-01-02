@@ -119,6 +119,58 @@ Policies: [facts](../../.xdrs/agentme-ref-rulesaga/adrs/data/201-facts.md),
 [aggregates](../../.xdrs/agentme-ref-rulesaga/adrs/data/203-aggregates.md),
 [evaluation](../../.xdrs/agentme-ref-rulesaga/adrs/application/102-evaluation.md).
 
+## Functions
+
+rulesaga provides a few functions to rules; applications cannot add their own. They run on `regorus` only.
+
+```rego
+package rules.payment.matching
+
+import data.system
+import rego.v1
+
+emit contains {"name": "derived.payment.payer_matches", "rule": "payment.match_payer"} if {
+	system.name_similarity(input.order.buyer.name, input.payment.payer.name)
+}
+```
+
+| Function | True when |
+|---|---|
+| `system.name_similarity(a, b)` | the similarity of the names is 0.95 or more |
+| `system.name_similarity_at(a, b, min)` | it reaches `min`, from 0 to 1 |
+
+```text
+evaluation -> regorus child process -> system.* (functions.py, Python)
+lint       -> opa check with a stand-in (names, argument counts) -> load in regorus
+scenarios  -> rules call a function? regorus only : regorus compared with opa
+```
+
+### Name similarity
+
+Jaro-Winkler, after dropping case, surrounding spaces and the accents of Latin, Greek and Cyrillic letters. Words
+are compared in the order given.
+
+| Names | At 0.95 |
+|---|---|
+| `José Pereira` / `jose pereira` | true |
+| `Jonathan Smith` / `Jonathon Smith` | true |
+| `Daniel` / `Daniela` (different people) | true |
+| `John Smith Jr` / `John Smith Sr` (different people) | true |
+| `John Smith` / `Jon Smyth` (0.92) | false |
+| `Søren Berg` / `Soren Berg` (`ø` is a letter, not an accent) | false |
+| `John Smith` / `Jane Smith` (0.88) | false |
+| `Smith John` / `John Smith` | false |
+
+- **True means similar, not the same person.** No threshold finds every match and refuses every other name.
+- Two blank names are similar. A name that is not text, or a `min` outside 0 to 1, gives false.
+- A call on a missing fact is undefined, so `not system.name_similarity(...)` is then true.
+- No length limit. Measured on one Linux machine: 0.1 ms for 50 characters, 1.5 ms for 300; the 2 ms benchmark is
+  passed between 350 and 400. The evaluation limits of the engine stop a far too long name.
+- Lint checks the function name and argument count, not the argument types.
+- One function in the rules of an application turns off the `opa` comparison of all its scenarios.
+
+Policy: [rule 15 of the Rego rules](../../.xdrs/agentme-ref-rulesaga/edrs/application/101-rego-rules.md).
+
 ## Engines
 
 One engine runs the rules, set by configuration. Nothing switches engines while running: what the chosen engine
@@ -194,7 +246,8 @@ the engine. It reads no scenario. It needs the `opa` binary, as `scenarios` does
 `regosaga.lint(rules_dir, catalog)` and `regosaga.scenarios(rules_dir, catalog)`.
 
 A scenario is a JSON file in `tests/<rules folder>/<aggregate>/`, beside the rules folder. `scenarios` needs one
-for every aggregate, every rule to fire in one, and the engine and `opa` to agree:
+for every aggregate, every rule to fire in one, and the engine and `opa` to agree (not compared when rules call a
+[function](#functions)):
 
 ```json
 {"evals": [{"now": 0,

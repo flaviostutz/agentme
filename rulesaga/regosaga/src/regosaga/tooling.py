@@ -118,7 +118,10 @@ def scenario_errors(  # noqa: PLR0913 - everything a scenario run depends on
     data: Data | None = None,
     engine_name: str = DEFAULT_ENGINE,
 ) -> list[str]:
-    """Scenarios that fail or show the engine and `opa` apart, or else the rules that never fire."""
+    """Scenarios that fail or show the engine and `opa` apart, or else the rules that never fire.
+
+    Rules that call functions of the library run on the engine alone, without the comparison with `opa`.
+    """
     ids = {rule.rule_id: rule.where for rule in rules if rule.writes and rule.rule_id and rule.kind != "helper"}
 
     def run(folder: str) -> engine.RegoEngine:
@@ -127,7 +130,9 @@ def scenario_errors(  # noqa: PLR0913 - everything a scenario run depends on
     def reference(folder: str) -> OpaReference:
         return OpaReference(folder, run(folder).packages, data)
 
-    return check_scenarios(catalog, (load or run, reference), str(rules_dir), scenarios, ids, replay)
+    # opa has no functions of the library, so rules that call them are not compared
+    second = None if engine.uses_functions(rules_dir) else reference
+    return check_scenarios(catalog, (load or run, second), str(rules_dir), scenarios, ids, replay)
 
 
 def lint(

@@ -37,7 +37,9 @@ rule fire, as [agentme-ref-rulesaga-edr-policy-101](../application/101-rego-rule
 #### 03-rules-must-run-on-two-engines
 
 Rule tests MUST run on the configured engine and on the `opa` binary and agree, including on the data of the
-ruleset. Tests of the library MUST do so for every engine it offers.
+ruleset. Tests of the library MUST do so for every engine it offers. Rules that call a function of
+[agentme-ref-rulesaga-edr-policy-101](../application/101-rego-rules.md) rule `15` run on `regorus` only, so their
+scenarios MUST cover each call with a true and a false case.
 
 #### 04-runtime-must-be-tested-with-time-skipping
 

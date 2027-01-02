@@ -16,6 +16,7 @@ LIBRARY = Path(__file__).parent
 EVALUATION_FILES = (
     "adapters/connectors/rego/child.py",
     "adapters/connectors/rego/engine.py",
+    "adapters/connectors/rego/functions.py",
     "adapters/connectors/rego/opa.py",
     "app/evaluation/evaluate.py",
     "app/evaluation/ports.py",

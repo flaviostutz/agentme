@@ -57,7 +57,8 @@ more than 25 `emit` and `task` rules, because evaluation time grows with the squ
 #### 02-names-must-be-literal
 
 Every output MUST state a literal `name` and a unique literal `rule` id, and facts MUST be read with literal paths: `input.<aggregate>.<name>`, `data.<aggregate>.<name>` and
-`input.<type>.<aggregate>.<name>` for the other types. Rules MUST NOT import or alias `input` or `data` as a whole.
+`input.<type>.<aggregate>.<name>` for the other types. Rules MUST NOT import or alias `input` or `data` as a whole. The functions of rule `15` are no facts:
+`import data.system` is the one import of `data` allowed.
 Item ids MAY be dynamic. Item outputs add `"item"`. Helpers MAY be used; the whole fact is passed to them (`answered(input.reply.payment.charge, id)`) so the read stays visible.
 
 #### 03-task-rules-must-state-need-only
@@ -82,6 +83,7 @@ Rules MUST NOT use `time.now_ns`, `http.send`, `rand.intn`, `uuid.rfc4122` or `o
 Rules MUST NOT call a built-in that the configured engine lacks. The `acceldata-regorus` wheel has none of `time.*`,
 `semver.*`, `net.*`, `crypto.*`, `io.jwt.*`, `uuid.*`, `urlquery.*`, `uri.*`, `yaml.*`, `graph.*` and `walk`, among
 others, and lint refuses them: a date MUST come in as a number or as text that rules compare as it is.
+Only `regorus` has the functions of rule `15`.
 
 Rules MUST NOT use `every`: `regopy` answers it wrongly inside functions, without an error. Rules MUST NOT use
 `some k, v in` inside comprehensions, which `regopy` cannot load. The adapter MUST enable strict built-in errors and treat any non-ok result as a failed evaluation. It MUST evaluate outside the worker process: `regopy` never frees memory when loaded after the Temporal SDK. One evaluation MUST have a time limit. Which engine runs
@@ -138,7 +140,7 @@ Lint checks the rules, the catalog and the connectors, and MUST NOT read or run 
 | Orphans | a fact no rule produces or reads, a task no rule asks for, a published fact no other aggregate reads, a helper rule nothing uses |
 | Modelling | breaches of rules 08 to 10 and of [agentme-ref-rulesaga-adr-policy-203](../../adrs/data/203-aggregates.md): descriptions, attribute meanings, rule ids, folders, file size, missing sample replies |
 | Conflicts | two rules that may give one fact, goal, timer or task different values at once (rule 12) |
-| Engine | `every`, a file the configured engine cannot load, a built-in it lacks |
+| Engine | `every`, a file the configured engine cannot load, a built-in it lacks, a function of rule `15` on another engine than `regorus` |
 | Goals | a goal without a `priority`, two goals with the same one, or goal attributes not matching their model |
 | Build | `manifest.json` not matching the rules and catalog (rule 14) |
 
@@ -168,7 +170,8 @@ Every `emit` and `task` rule MUST produce an output in at least one scenario of 
 can make fire MUST be removed. `temposaga scenarios`, or `regosaga scenarios` for fact sets (`evals`) of rules used
 without sessions, checks this and MUST pass as well as lint. It MUST fail on an aggregate without a scenario, a rule
 that fires in none, a scenario that does not get what it expects or in which the rules fail to evaluate, and any
-evaluation where the configured engine and `opa` produce different outputs. `build` and lint do not need scenarios, so a new rule
+evaluation where the configured engine and `opa` produce different outputs. Rules that call a function of rule
+`15` are not compared with `opa`, which has none, so scenarios run on `regorus` alone for the whole application. `build` and lint do not need scenarios, so a new rule
 can be built and tried with `simulate` before its scenario exists.
 
 #### 14-build-must-produce-what-lint-only-checks
@@ -181,6 +184,21 @@ The manifest MUST be committed. A pipeline that runs `build` before `lint` MUST 
 `inputs` that rules read and the task `depends_on`. At startup the engine MUST refuse to run when `manifest.json` is
 missing or incomplete, or when its `build` differs from what is loaded. A changed body of a `step` function, and the
 rules shipped inside the library, are not part of `build`.
+
+#### 15-functions-come-only-from-the-library
+
+Rules MAY call the functions that rulesaga provides, after `import data.system`. Applications MUST NOT add their
+own. A function of the library MUST be pure: no side effects, no external calls, standard library only. One call
+SHOULD take less than 2 ms, and its documentation MUST state the input size measured to stay within that.
+
+| Function | True when | Within 2 ms |
+|---|---|---|
+| `system.name_similarity(a, b)` | the names are similar, at 0.95 or more | names of up to 350 characters |
+| `system.name_similarity_at(a, b, min)` | the similarity reaches `min`, from 0 to 1 | names of up to 350 characters |
+
+Similarity is Jaro-Winkler, ignoring case, surrounding spaces and the accents of Latin, Greek and Cyrillic
+letters. Two blank names are similar. A name that is not text, or a `min` outside 0 to 1, gives false. Similar does
+not mean the same person. A call on a missing fact is undefined, so `not` of it is true: rule `04` applies.
 
 ## References
 

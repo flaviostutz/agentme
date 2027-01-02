@@ -11,6 +11,7 @@ from typing import Any
 
 from regosaga.adapters.connectors.rego.access import Package, written
 from regosaga.adapters.connectors.rego.engine import rule_files
+from regosaga.adapters.connectors.rego.functions import NAMESPACE, stand_in
 from regosaga.app.facts.naming import DOCUMENT_TYPES, name_of
 from regosaga.app.graph.model import Read, Rule, SourceFile
 
@@ -71,6 +72,8 @@ def _fact_read(ref: list[dict[str, Any]]) -> tuple[str | None, str]:
         return None, ""
     parts = tuple(part["value"] if part["type"] == "string" else None for part in ref[1:])
     first = parts[0] if parts else None
+    if root == "data" and first == NAMESPACE:
+        return None, f"import data.{NAMESPACE} and call {NAMESPACE}.<name>"
     if root == "input" and first in _OLD_PATHS:
         return None, _OLD_PATHS[str(first)]
     if root == "data" and first in ("rules", "lib"):
@@ -82,11 +85,19 @@ def _fact_read(ref: list[dict[str, Any]]) -> tuple[str | None, str]:
 
 
 def _import_errors(tree: dict[str, Any]) -> list[str]:
-    """An imported fact would be read under a name the lint does not follow."""
-    found = [_dotted(entry["path"]["value"]) for entry in tree.get("imports", [])]
-    return [
-        f"import {path}: read facts by their full path" for path in found if path.split(".")[0] in ("input", "data")
-    ]
+    """An imported fact would be read under a name the lint does not follow.
+
+    `import data.system` is the one exception: it names the functions of the library, and no fact.
+    """
+    errors = []
+    for entry in tree.get("imports", []):
+        path, alias = _dotted(entry["path"]["value"]), entry.get("alias")
+        if path == f"data.{NAMESPACE}":
+            if alias:
+                errors.append(f"import {path} as {alias}: import it without an alias")
+        elif path.split(".")[0] in ("input", "data"):
+            errors.append(f"import {path}: read facts by their full path")
+    return errors
 
 
 def _object(term: dict[str, Any] | None) -> dict[str, Any]:
@@ -209,8 +220,10 @@ def type_errors(rules_dir: Path, schema: str) -> list[str]:
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "facts.schema.json"
         file.write_text(schema)
+        declared = Path(folder) / "system.rego"
+        declared.write_text(stand_in())
         done = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-            [opa_binary(), "check", "--schema", str(file), *map(str, rule_files(rules_dir))],
+            [opa_binary(), "check", "--schema", str(file), *map(str, rule_files(rules_dir)), str(declared)],
             capture_output=True,
             text=True,
             check=False,

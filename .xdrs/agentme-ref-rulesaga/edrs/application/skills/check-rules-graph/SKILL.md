@@ -4,8 +4,8 @@ description: >
   Lints a stateful rules engine ruleset for cycles, dead ends, unreachable goals and unsafe task rules, and exports the facts and rules graph. Use after writing or changing rules.
 metadata:
   author: agentme
-  version: "3.2.0"
-  updated: 2027-01-01
+  version: "3.3.0"
+  updated: 2027-01-02
 ---
 
 ## Overview
@@ -73,6 +73,7 @@ when the application fetches data that has no file in `<app>/<aggregate>/data/`.
 | rule id must be | the id does not say the intent | rename to `<aggregate>.<verb>_<object>` |
 | different values at once | two rules may both fire and disagree | ask which wins, then write that as a condition in the rule bodies |
 | forbidden builtin every | `regopy`, which can be configured, answers it wrongly in functions | negate a helper that finds one item breaking the condition |
+| system functions, which only the regorus engine runs | `opa` or `regopy` is configured | use `regorus`, or remove the call |
 | regorus does not have the built-in | the default engine is built without it, such as `time.*` | compare numbers or text given as inputs or data |
 | needs a priority, has the priority of | a tie between goals cannot be settled | ask the business which wins; number them distinctly |
 | declare a model for the attributes of | a rule gives a goal aspects nobody described | add a `model` to the goal |

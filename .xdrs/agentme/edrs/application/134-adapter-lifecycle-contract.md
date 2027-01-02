@@ -79,6 +79,7 @@ A framework MAY add fields.
 - When more of a partial effect may still happen, the status MUST be `pending`.
 - A duplicate-key answer (such as HTTP 409) MUST NOT become `refused`; report the state of the original request.
 - A timeout after sending MUST be `unknown`, never `no_effect`.
+- A state is the latest known answer. A later reversal or correction follows [agentme-edr-132](132-webhooks-and-async-completion.md) rule `10`.
 
 #### 06-cancel-and-compensate-must-report-effects
 

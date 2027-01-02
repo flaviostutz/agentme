@@ -50,7 +50,9 @@ class _References:
 class _Recording:
     """A rules engine that notes what fired, to be compared with a second engine afterwards."""
 
-    def __init__(self, engine: RulesEngine, reference: Evaluator, references: _References, fired: set[str]) -> None:
+    def __init__(
+        self, engine: RulesEngine, reference: Evaluator | None, references: _References, fired: set[str]
+    ) -> None:
         self.engine, self.reference, self.references = engine, reference, references
         self.fired = fired
         self.depends_on = engine.depends_on
@@ -62,7 +64,8 @@ class _Recording:
     def evaluate(self, facts: dict[str, Any]) -> Evaluation:
         result = self.engine.evaluate(facts)
         self.fired.update(output["rule"] for output in [*result.emits, *result.tasks])
-        self.asked.append((_outputs(result), self.references.ask(self.reference, facts)))
+        if self.reference is not None:
+            self.asked.append((_outputs(result), self.references.ask(self.reference, facts)))
         return result
 
     def differences(self) -> list[str]:
@@ -105,7 +108,7 @@ def replay_evals(catalog: Catalog, engine: RulesEngine, scenario: dict[str, Any]
 
 def check_scenarios(  # noqa: PLR0913, PLR0917 - everything a scenario run depends on
     catalog: Catalog,
-    engines: tuple[Load, Callable[[str], Evaluator]],
+    engines: tuple[Load, Callable[[str], Evaluator] | None],
     rules_dir: str,
     scenarios: dict[str, dict[str, Any]],
     rule_ids: Mapping[str, str],
@@ -113,7 +116,7 @@ def check_scenarios(  # noqa: PLR0913, PLR0917 - everything a scenario run depen
 ) -> list[str]:
     """Scenarios that break the rules or show the engines apart, or else the rules that never fire.
 
-    engines: loaders of a ruleset folder, the run-time engine first and the reference second.
+    engines: loaders of a ruleset folder, the run-time engine first and the reference second; None compares nothing.
     replay: runs one scenario with the engine and returns what went wrong; `replay_evals` by default.
     Scenarios are independent and run in parallel; findings keep the order of the scenarios.
     """
@@ -126,7 +129,8 @@ def check_scenarios(  # noqa: PLR0913, PLR0917 - everything a scenario run depen
         def check(item: tuple[str, dict[str, Any]]) -> list[str]:
             name, scenario = item
             try:
-                recording = _Recording(run(rules_dir), reference(rules_dir), references, fired)
+                second = reference(rules_dir) if reference else None
+                recording = _Recording(run(rules_dir), second, references, fired)
                 failed = [f"{name}: {problem}" for problem in (replay or replay_evals)(catalog, recording, scenario)]
             except Exception as error:  # noqa: BLE001 - a broken scenario is one more finding
                 return [f"{name}: cannot run: {error}"]

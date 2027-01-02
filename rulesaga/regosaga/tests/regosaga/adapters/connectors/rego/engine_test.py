@@ -7,8 +7,26 @@ import time
 
 import pytest
 
-from regosaga import DEADLINE, ENGINES, EngineBusyError, EvaluationError, RegoEngine, build, load_errors, rule_files
+from regosaga import (
+    DEADLINE,
+    ENGINES,
+    Aggregate,
+    Catalog,
+    EngineBusyError,
+    EvaluationError,
+    FactType,
+    InvalidFactError,
+    OpaReference,
+    RegoEngine,
+    analyze,
+    build,
+    compat,
+    load_errors,
+    rule_files,
+    scenario_errors,
+)
 from regosaga.adapters.connectors.rego import engine
+from regosaga.adapters.connectors.rego.analyze import type_errors
 from support import CATALOG, RULES, RULESET, order, record, reply, with_input
 
 
@@ -190,3 +208,106 @@ def test_a_pass_that_waited_too_long_for_a_process_keeps_it(tmp_path):
     assert child.process.poll() is None
     rules._idle.put(child)  # noqa: SLF001
     assert rules.evaluate({}).emits == []
+
+
+def calling(folder, body, imports="import data.system\n"):
+    """A rules folder with one rule that holds when `body` does."""
+    head = f"package rules.a.b\n\n{imports}import rego.v1\n\n"
+    rule = f'emit contains {{"name": "derived.a.same", "rule": "a.same"}} if {{\n\t{body}\n}}\n'
+    (folder / "a.rego").write_text(head + rule)
+    return folder
+
+
+@pytest.mark.parametrize(
+    ("body", "fires"),
+    [
+        ('system.name_similarity(input.a.one, "jose pereira")', True),
+        ('system.name_similarity(input.a.one, "Jane Smith")', False),
+        ('system.name_similarity_at("John Smith", "Jon Smyth", 0.9)', True),
+        ("system.name_similarity(null, null)", False),
+        ('not system.name_similarity(input.a.missing, "Ana")', True),  # the call is undefined
+    ],
+)
+def test_rules_call_the_functions_of_the_library(tmp_path, body, fires):
+    rules = RegoEngine(calling(tmp_path, body), processes=1, verify=False)
+
+    assert bool(rules.evaluate({"a": {"one": "José Pereira"}}).emits) is fires
+    assert load_errors(tmp_path) == []
+    assert type_errors(tmp_path, "{}") == []
+
+
+def test_a_name_too_long_to_compare_is_stopped_by_the_limits(tmp_path):
+    body = "system.name_similarity(input.a.one, input.a.other)"
+    rules = RegoEngine(calling(tmp_path, body), processes=1, verify=False, timeout=1)
+
+    with pytest.raises(EvaluationError, match="needed more than"):
+        rules.evaluate({"a": {"one": "a" * 1_000_000, "other": "b" * 1_000_000}})
+
+
+@pytest.mark.parametrize("name", ["opa", "regopy"])
+def test_an_engine_without_the_functions_refuses_the_rules(tmp_path, name):
+    calling(tmp_path, 'system.name_similarity("a", "a")')
+
+    with pytest.raises(EvaluationError, match="only the regorus engine"):
+        RegoEngine(tmp_path, verify=False, engine=name)
+    assert load_errors(tmp_path, name) == ["rules use system functions, which only the regorus engine runs"]
+
+
+def test_a_mention_in_a_comment_or_text_is_no_use(tmp_path):
+    calling(tmp_path, '"data.system" != "x" # data.system', imports="")
+
+    assert not engine.uses_functions(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("imports", "body", "error"),
+    [
+        ("import data.system\n", 'system.name_similarty("a", "a")', "undefined function"),
+        ("import data.system\n", 'system.name_similarity("a")', "arity"),
+        ("", 'system.name_similarity("a", "a")', "undefined function"),
+    ],
+)
+def test_type_check_refuses_a_wrong_call(tmp_path, imports, body, error):
+    calling(tmp_path, body, imports)
+
+    assert error in type_errors(tmp_path, "{}")[0]
+
+
+@pytest.mark.parametrize(
+    ("imports", "body", "errors"),
+    [
+        ("import data.system\n", 'system.name_similarity("a", "a")', []),
+        (
+            "import data.system as r\n",
+            'r.name_similarity("a", "a")',
+            ["import data.system as r: import it without an alias"],
+        ),
+        ("", 'data.system.name_similarity("a", "a")', ["import data.system and call system.<name>"]),
+    ],
+)
+def test_lint_allows_only_the_plain_import_of_the_functions(tmp_path, imports, body, errors):
+    assert analyze(calling(tmp_path, body, imports))[0].bad_paths == errors
+
+
+@pytest.mark.parametrize(
+    ("body", "compared"),
+    [('system.name_similarity("a", "a")', False), ('input.a.one == "x"', True)],
+)
+def test_scenarios_are_compared_with_opa_only_without_library_functions(tmp_path, monkeypatch, body, compared):
+    def fail(_self, _facts):
+        msg = "asked"
+        raise EvaluationError(msg)
+
+    monkeypatch.setattr(OpaReference, "evaluate", fail)
+    monkeypatch.setattr("regosaga.app.evaluation.coverage.evaluate", lambda rules, *_: rules.evaluate({}))
+    calling(tmp_path, body, imports="" if compared else "import data.system\n")
+
+    found = scenario_errors(tmp_path, CATALOG, [], {"s": {}}, replay=lambda _c, rules, _s: rules.evaluate({}) and [])
+
+    assert bool(found) is compared
+
+
+def test_the_functions_are_part_of_the_build_and_their_name_is_reserved():
+    assert "adapters/connectors/rego/functions.py" in compat.EVALUATION_FILES
+    with pytest.raises(InvalidFactError, match="reserved"):
+        Catalog.from_aggregates(Aggregate("system", facts=(FactType("derived.system.x", None, "x"),)))

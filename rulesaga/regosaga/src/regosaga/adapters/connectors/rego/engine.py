@@ -1,7 +1,8 @@
 """Rules engine adapter for OPA Rego, run by one engine chosen when the ruleset is loaded.
 
 `regorus` (the default) and `regopy` run in child processes, `opa` is one `opa eval` per evaluation. Nothing moves
-from one engine to another: what the chosen one cannot do is a failed evaluation.
+from one engine to another: what the chosen one cannot do is a failed evaluation. The functions of `functions.py`
+run on `regorus` only.
 """
 
 import contextlib
@@ -17,6 +18,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from regosaga.adapters.connectors.rego.functions import NAMESPACE
 from regosaga.adapters.connectors.rego.opa import megabytes, opa_tree
 from regosaga.app.evaluation.ports import EngineBusyError, Evaluation, EvaluationError, time_left
 from regosaga.compat import app_digest, build_of, library_digest
@@ -51,6 +53,8 @@ NOT_IN_REGORUS = frozenset(
 )
 _TEXT_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\\n])*"|`[^`]*`|#[^\n]*')
 _PACKAGE = re.compile(r"^package\s+([\w.]+)", re.MULTILINE)
+_LIBRARY_FUNCTIONS = re.compile(rf"(?<![\w.])data\.{NAMESPACE}(?!\w)")
+_ONLY_REGORUS = f"rules use {NAMESPACE} functions, which only the regorus engine runs"
 
 
 def rule_files(rules_dir: Path) -> list[Path]:
@@ -70,6 +74,8 @@ def write_manifest(rules_dir: Path, records: dict[str, Any]) -> None:
 
 def load_errors(rules_dir: Path, engine: str = DEFAULT_ENGINE) -> list[str]:
     """Rules files that the engine used at run time does not accept."""
+    if engine != "regorus" and uses_functions(rules_dir):
+        return [_ONLY_REGORUS]
     whole = RegoEngine(rules_dir, processes=1, verify=False, engine=engine)
     if engine == "regorus" and (lacking := _unsupported(rules_dir, whole.modules)):
         return lacking  # it would only say so when an evaluation reaches the call
@@ -83,6 +89,13 @@ def load_errors(rules_dir: Path, engine: str = DEFAULT_ENGINE) -> list[str]:
         if problem := alone.load_error():
             errors.append(f"{path.relative_to(rules_dir)}: {engine} cannot run it: {problem}")
     return errors or [f"{engine} cannot run the rules: {found}"]
+
+
+def uses_functions(rules_dir: Path | str) -> bool:
+    """Whether the rules call functions of the library, which `opa` and `regopy` do not have."""
+    return any(
+        _LIBRARY_FUNCTIONS.search(_TEXT_OR_COMMENT.sub('""', path.read_text())) for path in rule_files(Path(rules_dir))
+    )
 
 
 def _unsupported(rules_dir: Path, modules: dict[str, str]) -> list[str]:
@@ -178,6 +191,8 @@ class RegoEngine:
             raise EvaluationError(msg)
         self.engine_name = engine
         self.rules_dir = Path(rules_dir)
+        if engine != "regorus" and uses_functions(self.rules_dir):
+            raise EvaluationError(_ONLY_REGORUS)
         recorded = (self.rules_dir / "manifest.json").exists()
         if verify and not recorded:
             msg = f"no manifest.json: run `{self.command} build` ({self.rules_dir})"
