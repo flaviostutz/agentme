@@ -19,13 +19,15 @@ What must be observable and recoverable?
 
 ### Details
 
-#### 01-metrics-must-cover-flow-and-failures
+#### 01-flow-and-failures-must-be-observable
 
-The system MUST export sessions by goal, stuck sessions, evaluation failures, issue items, lifecycle items and pending tasks by type. It SHOULD also export ages, connector errors and latency per provider, and state size.
+Production MUST collect the Temporal SDK metrics and MUST count sessions by their search labels ([agentme-ref-rulesaga-edr-policy-402](402-operator.md) rule 01): `status:issue`, each `issue:<kind>`, `failing:<task type>` and `status:overdue`. It MUST watch the workers and backlog of every queue. Connector attempts, including those that answer `unknown` or `refused`, are in the `rulesaga.calls` log.
+
+Production MUST also collect the engine metrics of [agentme-ref-rulesaga-edr-policy-403](403-metrics.md). The engine MUST NOT read every session to make a metric.
 
 #### 02-stuck-sessions-must-be-detected
 
-A session MUST alert when it has no progress beyond its task types' declared age, an issue, a lifecycle item older than its limit, or no pending work and no goal (dead end).
+A session MUST alert when it has an issue (`status:issue`) or is older than its task types' declared age (`status:overdue`). A session with no pending work and no goal shows why when it is opened; it is not searchable, since a session that only waits for an input looks the same.
 
 #### 03-lost-replies-must-be-recovered
 
@@ -43,10 +45,11 @@ A late effect or failure (such as a bounced payment) MUST be processed or kept p
 
 #### 06-runbooks-must-exist
 
-Runbooks MUST cover: stuck compensation, duplicate charge, provider outage (stop its calls, then release at a rate the provider can take, per [agentme-ref-rulesaga-edr-policy-402](402-operator.md)), failed evaluation after a deployment, restore and erasure request.
+Runbooks MUST cover: stuck compensation, duplicate charge, provider outage (stop its calls, then release at a rate the provider can take, per [agentme-ref-rulesaga-edr-policy-402](402-operator.md)), failed evaluation after a deployment (`issue:rule_eval_failed`), rules that cannot run (`issue:rule_activity_failed`), restore and erasure request.
 
 ## References
 
 - [agentme-ref-rulesaga-adr-policy-102](../../adrs/application/102-evaluation.md) - Completion
 - [agentme-ref-rulesaga-edr-policy-402](402-operator.md) - Operator actions and operations API
+- [agentme-ref-rulesaga-edr-policy-403](403-metrics.md) - Engine metrics
 - [agentme-edr-401](../../../agentme/edrs/operations/401-service-health-check-endpoint.md) - Health checks

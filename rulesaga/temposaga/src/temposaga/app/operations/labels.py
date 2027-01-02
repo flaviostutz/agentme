@@ -17,6 +17,7 @@ from temposaga.app.saga.step import FAILED, HAPPENED, kinds
 MAX_BYTES = 1900
 MAX_TAGS = 10
 TRUNCATED = "status:labels_truncated"
+ANY_ISSUE = "status:issue"  # one search for every session that needs attention
 _KEY = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _VALUE = re.compile(r"[A-Za-z0-9._:@/+\-]{1,64}")
 # no quotes, spaces or backslashes: a label is put into a search query as it is
@@ -126,6 +127,7 @@ def labels(
     problems, failing = problem_kinds(state, catalog)
     found = _status(state, catalog, now)
     found += [f"build:{build}"] if build else []
+    found += [ANY_ISSUE] if problems else []
     found += [f"issue:{kind}" for kind in problems]
     found += sorted({f"held:{b['type']}:{b['op']}" for b in state.get("blocked", {}).values()})
     found += [f"failing:{name}" for name in failing]
@@ -134,7 +136,8 @@ def labels(
     found += [f"tag.{key}:{value}" for key, value in sorted(tags_of(state, catalog).items())]
     found += [f"waiting:{name}" for name in waiting_tasks(state, catalog)]
     found += [f"waiting:{name}" for name in missing_inputs(state, inputs)]
-    return fit([label for label in found if _LABEL.fullmatch(label)])
+    found += state.get("rule_tags", [])  # last: cut first
+    return fit(list(dict.fromkeys(label for label in found if _LABEL.fullmatch(label))))
 
 
 def fit(found: list[str]) -> list[str]:

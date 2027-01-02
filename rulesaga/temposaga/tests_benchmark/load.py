@@ -5,12 +5,12 @@ versions and find limits of the engine; they say nothing about a production Temp
 """
 
 import asyncio
-import json
 import os
 import statistics
 import sys
 import tempfile
 import time
+from collections import defaultdict
 from pathlib import Path
 
 sys.path[:0] = [
@@ -19,12 +19,14 @@ sys.path[:0] = [
 ]
 
 from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
+from temporalio.runtime import MetricBuffer, Runtime, TelemetryConfig
 from temporalio.testing import WorkflowEnvironment
 
 from regosaga import RegoEngine
 from support import CATALOG, CONFIG, ENGINE, order
 from temposaga.adapters.temporal.activities import Activities
 from temposaga.adapters.temporal.runtime import Sessions, worker
+from temposaga.app.evaluation.monitor import summary
 from temposaga.app.evaluation.processor import Processor, new_state
 from temposaga.app.facts.catalog import Catalog, FactType, Goal, TaskType
 from temposaga.app.saga.contract import ExecutionResult, Status
@@ -64,8 +66,12 @@ def ruleset(folder: Path, count: int, per_package: int) -> RegoEngine:
 
 
 def evaluation() -> None:
-    """Time of one pass that creates all tasks and of one later pass, by rules and items."""
-    print("| Rules | Per package | Items | First pass ms | Later pass ms | State KB |\n|---|---|---|---|---|---|")
+    """Time of one pass that creates all tasks and of one later pass, by rules and items.
+
+    The evaluation time, rounds, tasks and state size are read from the metric records of the passes.
+    """
+    print("| Rules | Per package | Items | First pass ms | Later pass ms | Later eval ms | Rounds | Tasks | State KB |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for rules, per, items in CASES:
         facts = [FactType("input.app.rows"), *(FactType(f"derived.app.d{n}") for n in range(rules))]
         catalog = Catalog(facts, [TaskType("task.app.work", mode="async")], [Goal("goal.app.none")])
@@ -74,16 +80,21 @@ def evaluation() -> None:
         value = {"items": {f"i{n}": {"qty": n % 10} for n in range(items)}}
         event = {"id": "e", "kind": "input", "name": "input.app.rows", "value": value}
         start = time.perf_counter()
-        state = processor.process(new_state("s"), [event], 0)["state"]
+        result = processor.process(new_state("s"), [event], 0)
         first = time.perf_counter() - start
-        times = []
+        state, created = result["state"], result["metrics"]
+        times, evaluations = [], []
         for _ in range(3):
             start = time.perf_counter()
-            processor.process(state, [], 1)
+            later = processor.process(state, [], 1)["metrics"]
             times.append(time.perf_counter() - start)
-        size = len(json.dumps(state)) / 1000
+            evaluations += [r[1] for r in later if r[0] == "rule_eval_duration"]
+        figures = {r[0]: r[1] for r in created}
+        tasks = sum(r[1] for r in created if r[0] == "task_total" and r[2]["outcome"] == "created")
+        size = figures["workflow_state_size"] / 1000
         print(
-            f"| {rules} | {per} | {items} | {first * 1000:.0f} | {statistics.median(times) * 1000:.0f} | {size:.0f} |"
+            f"| {rules} | {per} | {items} | {first * 1000:.0f} | {statistics.median(times) * 1000:.0f} "
+            f"| {statistics.median(evaluations):.0f} | {figures['rule_eval_rounds_total']} | {tasks} | {size:.0f} |"
         )
 
 
@@ -103,7 +114,9 @@ async def server() -> None:
     """Short sessions from first event to payment, then the cost of reading many open ones."""
     desk = Instant()
     activities = Activities(Processor(CATALOG, ENGINE), dict.fromkeys(CATALOG.tasks, desk), "s" * 32)
-    local = WorkflowEnvironment.start_local(dev_server_log_level="never")
+    buffer = MetricBuffer(1_000_000)
+    runtime = Runtime(telemetry=TelemetryConfig(metrics=buffer))
+    local = WorkflowEnvironment.start_local(dev_server_log_level="never", runtime=runtime)
     async with await local as env, worker(env.client, activities, CONFIG, search_attributes=False, versioned=False):
         sessions = Sessions(env.client, CONFIG, search_attributes=False)
         start = time.perf_counter()
@@ -113,6 +126,7 @@ async def server() -> None:
         times = sorted(paid - start for paid in desk.paid.values())
         print(f"\n{SESSIONS} sessions at once, one worker: {SESSIONS / times[-1]:.0f} payments requested per second,")
         print(f"median {statistics.median(times):.1f} s, slowest {times[-1]:.1f} s")
+        report(buffer)
 
         slots = asyncio.Semaphore(100)
 
@@ -125,8 +139,19 @@ async def server() -> None:
             await asyncio.sleep(0.5)
         await asyncio.sleep(5)
         start = time.perf_counter()
-        found = await sessions.summaries(CATALOG, 0)
-        print(f"reading {len(found)} open sessions (stuck, metrics, preview): {time.perf_counter() - start:.1f} s")
+        found = await sessions.read(lambda state: summary(state, CATALOG, 0))
+        print(f"reading {len(found)} open sessions (reconcile, preview): {time.perf_counter() - start:.1f} s")
+
+
+def report(buffer: MetricBuffer) -> None:
+    """What the metrics of the workers say about the sessions so far."""
+    updates: dict[str, list[float]] = defaultdict(list)
+    for update in buffer.retrieve_updates():
+        updates[update.metric.name].append(update.value)
+    durations = sorted(updates["rule_eval_duration"])
+    print(f"metrics: {sum(updates['workflow_start_total'])} sessions started,")
+    print(f"{sum(updates['signals_received_total'])} events, {sum(updates['task_total'])} task transitions,")
+    print(f"rule evaluation median {statistics.median(durations):.0f} ms, slowest {durations[-1]} ms")
 
 
 if __name__ == "__main__":

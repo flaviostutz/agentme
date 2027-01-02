@@ -39,7 +39,7 @@ def test_invalid_param_holds_the_session_with_evaluation_failed(amount):
 
     assert case.input(order()) == []
 
-    (issue,) = case.state["issues"]["issue.engine.rules"]["evaluation_failed"]
+    (issue,) = case.state["issues"]["issue.engine.rules"]["rule_eval_failed"]
     assert issue["detail"].startswith("task.payment.charge item o1: ")
     assert "amount_minor" in issue["detail"]
     assert str(amount) not in issue["detail"]

@@ -25,7 +25,7 @@ print("|---|---|---|---|---|---|---|---|---|")
 for name in sorted({p.stem for p in folder.glob("app*.static")}):
     s, h, x, f, j = (read(folder / f"{name}.{k}") for k in ("static", "happy", "relaxed", "faults", "reject"))
     run = h if h.get("completed") else x
-    stalls = "**stalls**" if "evaluation_failed" in h.get("issues", {}) else "?"
+    stalls = "**stalls**" if "rule_eval_failed" in h.get("issues", {}) else "?"
     ok = "completed" if h.get("completed") else mark(h) or stalls
 
     def mode(m: dict) -> str:

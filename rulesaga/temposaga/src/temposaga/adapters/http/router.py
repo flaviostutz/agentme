@@ -1,38 +1,32 @@
 """HTTP bridge to the operations API, to mount inside your own application.
 
 `create_router` does no authentication: protect it with your own and give `actor`, a FastAPI dependency
-that returns who is asking. It runs for every route, so it can also refuse reads. `create_webhook_router`
-takes replies of external parties and verifies their signature itself.
+that returns who is asking. It runs for every route, so it can also refuse reads.
+
+Webhooks are routes of the connectors themselves. `webhook_router` and `read_body` give them the same
+limits and answers as the rest of the library.
 """
 
-import hashlib
-import hmac
-import json
 import logging
-import time
 from collections.abc import Callable, Coroutine
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 from regosaga import InvalidFactError
-from temposaga.adapters.temporal.activities import reply_token
+from temposaga.adapters.temporal.inbound import InvalidReferenceError
 from temposaga.adapters.temporal.operations import OPS, ActorRequiredError, Operations, RefusedError
 from temposaga.adapters.temporal.runtime import (
     SessionBusyError,
     SessionClosedError,
     SessionNotFoundError,
-    Sessions,
 )
 
 LOG = logging.getLogger(__name__)
 MAX_BODY_BYTES = 1_000_000
-SIGNATURE_WINDOW_SECONDS = 300
-MIN_SECRET_LENGTH = 32
-_STATUS = ((ActorRequiredError, 403), (RefusedError, 409), (InvalidFactError, 422))
+_STATUS = ((ActorRequiredError, 403), (InvalidReferenceError, 401), (RefusedError, 409), (InvalidFactError, 422))
 
 
 class _Route(APIRoute):
@@ -119,19 +113,6 @@ class ReindexBody(BaseModel):
     rate: int
 
 
-class ReplyBody(BaseModel):
-    """Asynchronous answer of an external party."""
-
-    session_id: str
-    instance: str
-    token: str
-    status: Literal["pending", "completed", "partial", "no_effect", "refused"]
-    external_id: str | None = None
-    output: dict[str, Any] | None = None
-    final: bool = False
-    detail: str | None = None
-
-
 Labels = Annotated[list[str], Query(alias="label")]
 
 
@@ -175,29 +156,9 @@ def _reports(router: APIRouter, operations: Operations) -> None:
     async def stops() -> dict[str, Any]:
         return await operations.stops()
 
-    @router.get("/health/providers")
-    async def providers() -> dict[str, Any]:
-        return await operations.providers()
-
     @router.get("/health/system")
     async def system() -> dict[str, Any]:
         return await operations.system()
-
-    @router.get("/impact")
-    async def impact(labels: Labels = [], goal: str | None = None) -> dict[str, Any]:  # noqa: B006
-        return await operations.impact(labels, goal)
-
-    @router.get("/rejected")
-    async def rejected(limit: int = 100) -> list[dict[str, Any]]:
-        return await operations.rejected(limit=limit)
-
-    @router.get("/stuck")
-    async def stuck() -> list[dict[str, Any]]:
-        return await operations.stuck()
-
-    @router.get("/metrics", response_class=PlainTextResponse)
-    async def metrics() -> str:
-        return await operations.metrics()
 
 
 def _changes(router: APIRouter, operations: Operations, actor: Callable[..., Any]) -> None:
@@ -258,55 +219,20 @@ def create_router(operations: Operations, actor: Callable[..., Any]) -> APIRoute
     return router
 
 
-def sign(secret: str, timestamp: int, body: bytes) -> str:
-    """Webhook signature: HMAC-SHA256 of `timestamp.body`."""
-    return hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+def webhook_router() -> APIRouter:
+    """A router for the webhook routes of a connector, answering the errors of the library as HTTP.
+
+    401 for an invalid reference, 409 for a closed session, 429 for a busy one and 503 for anything else, so
+    that the party sends the message again.
+    """
+    return APIRouter(route_class=_Route)
 
 
-async def _body(request: Request) -> bytes:
-    """The request body, read no further than the limit: nothing is checked yet."""
+async def read_body(request: Request, limit: int = MAX_BODY_BYTES) -> bytes:
+    """The request body, read no further than the limit (413): nothing is checked yet."""
     raw = bytearray()
     async for chunk in request.stream():
         raw += chunk
-        if len(raw) > MAX_BODY_BYTES:
+        if len(raw) > limit:
             raise HTTPException(413, "body too large")
     return bytes(raw)
-
-
-def create_webhook_router(
-    sessions: Sessions, *, webhook_secret: str, reply_secret: str, clock: Callable[[], float] = time.time
-) -> APIRouter:
-    """`POST /webhooks/replies` for external parties. `reply_secret` must equal the one of the activities."""
-    if min(len(webhook_secret), len(reply_secret)) < MIN_SECRET_LENGTH:
-        msg = f"secrets need at least {MIN_SECRET_LENGTH} characters"
-        raise ValueError(msg)
-    router = APIRouter(route_class=_Route)
-
-    def verify(raw: bytes, timestamp: int, signature: str) -> ReplyBody:
-        expected = sign(webhook_secret, timestamp, raw)
-        expired = abs(int(clock()) - timestamp) > SIGNATURE_WINDOW_SECONDS  # whole numbers: any size
-        if expired or not hmac.compare_digest(expected.encode(), signature.encode()):
-            raise HTTPException(401, "invalid or expired signature")
-        try:
-            body = ReplyBody.model_validate(json.loads(raw))
-        except (ValueError, ValidationError) as error:
-            raise HTTPException(422, "invalid body") from error
-        instance = body.instance.removesuffix(".undo")
-        owns = instance.startswith(f"{body.session_id}.")
-        token = reply_token(reply_secret, instance)
-        if not owns or not hmac.compare_digest(token.encode(), body.token.encode()):
-            raise HTTPException(401, "invalid reply token")
-        return body
-
-    @router.post("/webhooks/replies")
-    async def replies(
-        request: Request, x_timestamp: Annotated[int, Header()], x_signature: Annotated[str, Header()]
-    ) -> dict[str, str]:
-        raw = await _body(request)
-        body = verify(raw, x_timestamp, x_signature)
-        event = body.model_dump(exclude={"session_id", "token"})
-        # the same body delivered twice has the same id and is processed once
-        event |= {"id": hashlib.sha256(raw).hexdigest()[:32], "kind": "outcome", "op": "reply"}
-        return {"event_id": await sessions.send(body.session_id, event)}
-
-    return router

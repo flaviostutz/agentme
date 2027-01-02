@@ -19,12 +19,16 @@ with workflow.unsafe.imports_passed_through():
     # timeouts read from it may change under open sessions: replay compares only activity types and ids
     from temposaga.adapters.temporal import config as tempo
 
+from regosaga import ENGINE_ISSUES
+from temposaga.adapters.temporal.metrics import emit
 from temposaga.adapters.temporal.search import GOAL_ATTRIBUTE, LABELS_ATTRIBUTE
 from temposaga.app.evaluation.loop import SessionLoop
 from temposaga.app.evaluation.processor import new_state
+from temposaga.app.operations.labels import ANY_ISSUE
 
 WORKFLOW_NAME = "StatefulSession"
-PASS_ATTEMPTS = 5
+RECORD_ATTEMPTS = 5
+PASS_RETRY_INTERVAL = 60  # the longest wait between two tries of a pass
 
 
 def activity_of(task_type: str, op: str) -> str:
@@ -48,9 +52,11 @@ def lost_outcome(error: ActivityError, settings: dict[str, Any]) -> dict[str, An
     return {"status": "unknown", "detail": "no answer in time, or the worker stopped", "raised": True}
 
 
-def pass_failure(error: ActivityError, seconds: int) -> str:
+def pass_failure(error: ActivityError, seconds: int, window: int) -> str:
     """Why a pass failed, in words that may be kept: other messages may quote fact values."""
     cause = error.cause
+    if isinstance(cause, ActivityTimeoutError) and cause.type == TimeoutType.SCHEDULE_TO_START:
+        return f"timeout: no rules worker took the pass within {window} seconds"
     if isinstance(cause, ActivityTimeoutError):
         return f"timeout: the pass gave no result within {seconds} seconds"
     kind = getattr(cause, "type", None) or type(cause).__name__
@@ -99,6 +105,8 @@ class SessionWorkflow:
                 await self._pass()
             elif loop.finished():
                 goal = (loop.state or {}).get("goal")
+                if "started_at" in (loop.state or {}):
+                    self._emit([["workflow_completed_total", 1, {}]])
                 return {"session_id": start["session_id"], "goal": goal, "carried": loop.carried()}
             else:
                 await self._wait()
@@ -128,19 +136,27 @@ class SessionWorkflow:
     async def _pass(self) -> None:
         loop, session_id = self._loop, self._start["session_id"]
         events = loop.take()
-        seconds = self._config().pass_timeout
+        seconds, window = self._config().pass_timeout, self._config().pass_retry
         try:
             result = await workflow.execute_activity(
                 "rules:eval",
                 args=[session_id, loop.state, events, self._now(), sorted(loop.running)],
                 task_queue=self._rules_queue(),
                 start_to_close_timeout=timedelta(seconds=seconds),
-                retry_policy=RetryPolicy(maximum_attempts=PASS_ATTEMPTS),
+                schedule_to_close_timeout=timedelta(seconds=window),
+                # a second shorter, so that a pass nobody took says so and not only that time ran out
+                schedule_to_start_timeout=timedelta(seconds=max(1, window - 1)),
+                retry_policy=RetryPolicy(maximum_interval=timedelta(seconds=PASS_RETRY_INTERVAL)),
             )
         except ActivityError as error:
-            loop.failed(events, new_state(session_id), pass_failure(error, seconds), self._now())
+            known = ((loop.state or {}).get("issues") or {}).get(ENGINE_ISSUES, {})
+            if "rule_activity_failed" not in known:  # not seen by the pass that succeeds, which drops it
+                self._emit([["issue_raised_total", 1, {"kind": "rule_activity_failed"}]])
+            loop.failed(events, new_state(session_id), pass_failure(error, seconds, window), self._now())
             self._label_failure()
             return
+        loop.metric_labels = result.get("metric_labels", loop.metric_labels)
+        self._emit(result.get("metrics", []))
         # the state is saved in the history before any of its commands runs
         self._spawn(loop.absorb(result, self._now()))
         await self._record_data(result.get("record", []))
@@ -158,19 +174,25 @@ class SessionWorkflow:
                         args=[fact["name"], fact["digest"], piece, fact["version"]],
                         task_queue=self._rules_queue(),
                         start_to_close_timeout=timedelta(seconds=60),
-                        retry_policy=RetryPolicy(maximum_attempts=PASS_ATTEMPTS),
+                        retry_policy=RetryPolicy(maximum_attempts=RECORD_ATTEMPTS),
                         summary=fact["name"],
                     )
                 except ActivityError:
                     self._loop.unrecorded(fact["name"])
                     break
 
+    def _emit(self, records: list[Any]) -> None:
+        """Record metrics; the meter of the workflow records nothing while replaying."""
+        labels = self._loop.metric_labels or {"app": self._config().app, "build_id": "unversioned"}
+        emit(workflow.metric_meter, records, labels)
+
     def _label_failure(self) -> None:
         """A failed pass returns no labels: keep the old ones and add why it failed."""
         if self._start.get("search_attributes"):
             old = list(workflow.info().typed_search_attributes.get(LABELS_ATTRIBUTE) or [])
-            if "issue:pass_failed" not in old:
-                workflow.upsert_search_attributes([LABELS_ATTRIBUTE.value_set(["issue:pass_failed", *old][:20])])
+            failed = [ANY_ISSUE, "issue:rule_activity_failed"]
+            if added := [label for label in failed if label not in old]:
+                workflow.upsert_search_attributes([LABELS_ATTRIBUTE.value_set([*added, *old][:20])])
 
     def _spawn(self, calls: list[dict[str, Any]]) -> None:
         for call in calls:

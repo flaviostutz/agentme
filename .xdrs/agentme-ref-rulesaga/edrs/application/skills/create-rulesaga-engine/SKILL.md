@@ -80,7 +80,7 @@ Run `make lint`, `make test` and `make run`. The run is correct when it prints t
 ### Phase 5: hand over
 
 Tell the user, in under 180 words: how to run it, that the library is 0.x and not proven in production, that the
-connectors are in-memory stand-ins, that facts (`facts.py`), tasks (`tasks.py`), data files (`data/`, such as the
+connectors are in-memory stand-ins whose `router` takes the party's webhooks (they take none until given secrets), mounted by `shared/adapters/http/`, that facts (`facts.py`), tasks (`tasks.py`), data files (`data/`, such as the
 approval limit), rules and connectors of one aggregate share a folder, with mirrored tests, that the business
 texts in the rules are examples to replace, and that the next steps are the skills
 [model-facts-catalog](../model-facts-catalog/SKILL.md) and [check-rules-graph](../check-rules-graph/SKILL.md).

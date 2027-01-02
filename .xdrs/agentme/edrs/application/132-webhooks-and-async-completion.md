@@ -41,7 +41,7 @@ The fetched state can be slightly stale and hides intermediate states. When ever
 
 #### 05-events-must-be-translated-at-the-boundary
 
-Provider payloads MUST be translated into internal events in the inbound adapter, per [agentme-edr-126](126-pragmatic-hexagonal-architecture.md). Unknown fields MUST be ignored; unknown event types MUST be stored and logged.
+Provider payloads MUST be translated into internal events in an adapter, the inbound one or the connector that made the request, per [agentme-edr-126](126-pragmatic-hexagonal-architecture.md). Unknown fields MUST be ignored; unknown event types MUST be stored and logged.
 
 #### 06-every-event-must-be-correlated
 

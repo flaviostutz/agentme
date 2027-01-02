@@ -4,6 +4,7 @@ Pure and deterministic: the only inputs are the state, the events and `now`.
 """
 
 import json
+import logging
 from collections.abc import Collection, Mapping
 from typing import Any
 
@@ -13,6 +14,7 @@ from regosaga import (
     RulesEngine,
     check_item_id,
 )
+from temposaga.app.evaluation import metrics
 from temposaga.app.evaluation.calls import fill_call
 from temposaga.app.evaluation.control import TIMER_WAKE, thaw, wait_for
 from temposaga.app.evaluation.data import DataStore, Loader, data_changes
@@ -26,6 +28,7 @@ from temposaga.app.evaluation.rules import Rules
 from temposaga.app.evaluation.sagas import Given, Sagas, Turn
 from temposaga.app.evaluation.views import State, is_open, issues_of
 from temposaga.app.facts.catalog import Catalog
+from temposaga.app.facts.metrics import Record
 from temposaga.app.saga.step import kinds
 
 Status = dict[str, Any]
@@ -38,6 +41,7 @@ MAX_SEEN = 5_000  # ids of events kept to recognise a second delivery
 RETRY_EVERY = 300  # seconds between attempts to evaluate again
 # what an operator does that may change what a party would answer, or asks to look now
 _ACTIONS = ("retry", "resume", "approve", "settle", "resolve", "undo", "reopen", "release_stop")
+LOG = logging.getLogger(__name__)
 
 
 def new_state(session_id: str) -> State:
@@ -64,6 +68,8 @@ def new_state(session_id: str) -> State:
         "claim": None,
         "notes": [],
         "tags": {},  # given by callers and operators; the catalog's own are read from facts
+        "rule_tags": [],  # what rules want the session to be found by, while they want it
+        "rule_metrics": [],  # what rules want counted at the first goal, while they want it
     }
 
 
@@ -99,7 +105,7 @@ class Processor(Intake, Rules, Sagas):
         frozen: bool = False,
         stops: Mapping[str, int] | None = None,
     ) -> Status:
-        """Return the new state, commands to run now, polls to schedule and the next wake time.
+        """Return the new state, commands to run now, polls to schedule, the next wake time and metric records.
 
         busy: instances with a call in progress; nothing new is decided about them until it ends.
         frozen: send nothing and ask the parties what they know, as needed after restoring a backup.
@@ -118,8 +124,8 @@ class Processor(Intake, Rules, Sagas):
         if lacking:
             msg = f"this worker does not know the task types {sorted(lacking)} of the session"
             raise EvaluationError(msg)
-        state = copy_state(state)
-        state["issues"].setdefault(ENGINE_ISSUES, {}).pop("pass_failed", None)
+        before, state = state, copy_state(state)
+        state["issues"].setdefault(ENGINE_ISSUES, {}).pop("rule_activity_failed", None)
         state["completed"] = False  # an event delivered while completing may reopen work
         new = {e.get("kind") for e in events if isinstance(e, dict) and e.get("id") not in state["seen"]}
         retry, acted = "retry" in new, bool(new & set(_ACTIONS))
@@ -134,13 +140,16 @@ class Processor(Intake, Rules, Sagas):
         elif not state["blocked"]:
             thaw(state, now)
         held, record = False, []
+        figures: dict[str, int] = {}
         if not state["sealed"]:
             loaded = self.data.at_least((state.get("data") or {}).get("version", 0))
             # without a loader the engine is the only one there is
-            state, held = self._evaluate(state, now, loaded.engine if self.data.loader else self.engine)
+            engine = loaded.engine if self.data.loader else self.engine
+            state, held = self._evaluate(state, now, engine, figures)
             if not held and self.data.current.digests:
                 record = data_changes(state.get("data"), loaded)
                 state["data"] = {"version": loaded.version, "facts": loaded.digests}
+        records = self._milestones(before, state, now)
         over_cap = self._check_size(state)
         turn = Turn(state, given, hold_requests=held or over_cap, retry=retry, acted=acted)
         self._advance(turn)
@@ -163,9 +172,45 @@ class Processor(Intake, Rules, Sagas):
         wakes += self._ages(state)
         self._complete(state, now, wakes)
         future = [wake for wake in wakes if wake > now]
-        found = {"state": state, "commands": commands, "polls": polls, "settings": turn.settings}
+        records += self._measures(before, state, events, now, figures)
+        found = {"state": state, "commands": commands, "polls": polls, "settings": turn.settings, "metrics": records}
         found |= {"record": record} if record else {}
         return {**found, "wake_at": min(future, default=None)}
+
+    def _milestones(self, before: State, state: State, now: int) -> list[Record]:
+        """Start and first goal of a session, each noted in the state so that it counts once.
+
+        Sessions that only hold late or unmatched events start sealed and count neither.
+        """
+        records: list[Record] = []
+        if not before["first_event"] and not before["sealed"] and state["first_event"]:
+            state["started_at"] = now
+            records.append(["workflow_start_total", 1, {}])
+        if state["goal"] and "started_at" in state and not state.get("goal_counted"):
+            state["goal_counted"] = True
+            labels = {"goal": state["goal"]}
+            records.append(["workflow_goal_total", 1, labels])
+            records.append(["workflow_goal_duration", max(0, now - state["started_at"]), labels])
+            records += [[name, value, labels_, text] for name, text, value, labels_ in state.get("rule_metrics", [])]
+            state["rule_metrics"] = []
+        return records
+
+    def _measures(
+        self, before: State, state: State, events: list[Event], now: int, figures: dict[str, int]
+    ) -> list[Record]:
+        """What the pass did, for monitoring; a fault here is logged and never fails the pass."""
+        try:
+            records = metrics.derive(self.catalog, before, state, events, now)
+            if figures:
+                records.append(["rule_eval_duration", figures["ms"], {}])
+                records.append(["rule_eval_rounds_total", figures["rounds"], {}])
+            records.append(["ruleset_facts_size", len(self.catalog.facts), {}])
+            if (count := getattr(self.engine, "rule_count", None)) is not None:
+                records.append(["ruleset_rules_size", count, {}])
+        except Exception as error:  # noqa: BLE001 - metrics must not stop the session
+            LOG.warning("no metrics for %s: %s", state["session_id"], type(error).__name__)
+            return []
+        return records
 
     def _check_size(self, state: State) -> bool:
         """Over the size cap no new task is requested; events are always accepted."""

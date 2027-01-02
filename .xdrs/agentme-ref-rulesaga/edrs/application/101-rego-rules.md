@@ -64,6 +64,9 @@ Item ids MAY be dynamic. Item outputs add `"item"`. Helpers MAY be used; the who
 
 A task rule MUST NOT depend, directly or through other facts, on its own `reply`, `task`, `lifecycle` or `issue`. A timer rule MUST NOT depend on its own firing. A deadline rule MUST test that the task is still `pending`.
 
+A rule MAY tag its session or count a business event by wanting a system task, which runs nothing, per
+[agentme-ref-rulesaga-edr-policy-103](103-system-tasks.md).
+
 #### 04-negation-must-be-guarded
 
 A rule negating a fact that depends on a `reply` MUST also positively read that reply, so a missing answer is not read as "no". Negating optional data that is absent is allowed, because the data of a

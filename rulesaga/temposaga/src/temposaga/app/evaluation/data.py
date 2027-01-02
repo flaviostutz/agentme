@@ -7,6 +7,8 @@ and never goes back: a worker with an older version loads again, and fails the p
 import hashlib
 import json
 import threading
+import time
+from collections import deque
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -38,6 +40,7 @@ class DataStore:
         """loader: None when the engine already has all its data."""
         self.catalog, self.engine, self.loader = catalog, engine, loader
         self._lock = threading.Lock()
+        self._loads: deque[int] = deque(maxlen=1000)  # milliseconds each load of the data took
         try:
             if loader is None and not hasattr(engine, "given"):  # an engine that holds no data
                 self.current = Loaded(0, engine, {}, {})
@@ -61,9 +64,19 @@ class DataStore:
         return Loaded(version, engine, texts, {name: _digest(text) for name, text in texts.items()})
 
     def _load(self) -> Loaded:
+        started = time.perf_counter()
         data, version = self.loader()  # ty: ignore[not-callable] - only with a loader
         engine: Any = self.engine
-        return self._snapshot(data, version, engine.with_data(data))
+        loaded = self._snapshot(data, version, engine.with_data(data))
+        self._loads.append(int((time.perf_counter() - started) * 1000))
+        return loaded
+
+    def drain_loads(self) -> list[int]:
+        """Milliseconds of the loads since the last call."""
+        with self._lock:
+            found = list(self._loads)
+            self._loads.clear()
+        return found
 
     def _reload(self) -> None:
         try:

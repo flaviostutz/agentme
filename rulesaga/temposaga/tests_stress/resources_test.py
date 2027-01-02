@@ -134,7 +134,7 @@ def test_rules_that_ask_for_too_much_change_nothing():
         return emits, tasks
 
     world = World(rules(flood)).order(0).run(100).order(100, amount=13).run(1000)
-    (event,) = world.issues["issue.engine.rules"]["evaluation_failed"]["events"]
+    (event,) = world.issues["issue.engine.rules"]["rule_eval_failed"]["events"]
     assert "need more than" in event["detail"]
     assert len(world.effects) == 2
     delivered(world.order(1000, amount=14)).check()
@@ -293,11 +293,11 @@ def test_pass_that_always_fails_becomes_an_issue_and_keeps_its_events():
             await sessions.send_input("s", "input.order.details", order(), event_id="open")
             await env.sleep(5)
             await sessions.send_input("s", "input.order.details", order(status="cancelled"), event_id="stop")
-            await env.sleep(200)
+            await env.sleep(CONFIG.pass_retry + 100)  # the issue is raised only once retrying is given up
             state = await sessions.state("s")
             (reason,) = stuck(state, CATALOG, 0)
-            assert reason == "issue issue.engine.rules pass_failed"
-            assert state["issues"]["issue.engine.rules"]["pass_failed"][0]["detail"] == "ZeroDivisionError"
+            assert reason == "issue issue.engine.rules rule_activity_failed"
+            assert state["issues"]["issue.engine.rules"]["rule_activity_failed"][0]["detail"] == "ZeroDivisionError"
             processor.doomed = False  # the fixed release
             await env.sleep(900)
             state = await sessions.state("s")

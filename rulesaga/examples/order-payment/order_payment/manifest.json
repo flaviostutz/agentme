@@ -1,1 +1,1 @@
-{"build": "a7ba09ce4bc6ce12", "engine": "regorus", "inputs": ["input.order.delivery", "input.order.details"], "depends_on": {"task.payment.charge": ["task.approval.review"]}}
+{"build": "d00d25ea4f34dc8e", "engine": "regorus", "inputs": ["input.order.delivery", "input.order.details"], "depends_on": {"task.payment.charge": ["task.approval.review"]}, "rules": 16}

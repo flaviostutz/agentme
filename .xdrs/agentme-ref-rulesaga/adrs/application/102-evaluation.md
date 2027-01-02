@@ -43,6 +43,9 @@ State MUST be saved before any command is dispatched. Lifecycle listeners MUST b
 
 A task no rule wants, or whose key values changed, MUST be retired at once, even while an upstream reply is being refreshed. Rules therefore MUST guard negations per [agentme-ref-rulesaga-edr-policy-101](../../edrs/application/101-rego-rules.md).
 
+A wanted `task.system.*` task is not a task instance and does not retire: see
+[agentme-ref-rulesaga-edr-policy-103](../../edrs/application/103-system-tasks.md).
+
 #### 05-goals-must-seal-the-session
 
 Each goal MUST declare the task types it keeps. When a goal is reached, the engine MUST retire every other live task, so it is cancelled or compensated, and seal the session. A sealed session MUST NOT create tasks from later inputs or rules; late external events are still processed, and a changed input raises an `issue` until an explicit reopen. Rules are not evaluated in a sealed session: `derived`, `alarm`, `timer` and `goal` facts stay as they were when the goal was reached, so they explain the outcome and MUST NOT be read as the current situation; `derived`, `alarm` and `timer` facts carry `source.as_of` with the goal reached. What happens afterwards is in `lifecycle` and `issue`. A session MUST end with exactly one goal. Every goal MUST declare a distinct integer `priority`; when several hold in

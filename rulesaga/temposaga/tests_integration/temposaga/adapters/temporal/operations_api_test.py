@@ -14,7 +14,7 @@ from temporalio.client import WorkflowExecutionStatus
 from temporalio.testing import WorkflowEnvironment
 
 from operations_support import operating, pending, placed, searched, until
-from support import CATALOG, CONFIG, ENGINE, SECRET
+from support import CATALOG, CONFIG, ENGINE, SECRET, real_server
 from temposaga.adapters.cli.__main__ import parser, run_session
 from temposaga.adapters.http.router import create_router
 from temposaga.adapters.temporal.activities import Activities
@@ -116,8 +116,6 @@ def test_pause_bulk_and_resume():
             )
             assert len(marked["done"]) == 5
             await searched(operations, ["tag.incident:i-1"], 5)
-            impact = await operations.impact(["tag.incident:i-1"])
-            assert impact["tasks"]["task.payment.charge"]["params"]["amount_minor"] >= 5000
             await operations.bulk("resume", actor="ana", confirm_count=5, labels=["tag.incident:i-1"])
             await searched(operations, ["status:paused"], 0)
 
@@ -140,8 +138,6 @@ def test_stopped_requests_are_held_and_lifting_releases_them_at_the_given_rate()
                 await operations.send_input(f"o{number}", "input.order.details", placed(f"o{number}"))
             await searched(operations, ["held:task.payment.charge:submit"], 6)
             assert provider.charges == {}
-            health = await operations.providers()
-            assert health["tasks"]["task.payment.charge"]["held"] == 6
             system = await operations.system()
             assert system["queues"]["general"]["workflow"]["workers"]
             started = asyncio.get_event_loop().time()
@@ -158,6 +154,33 @@ def test_stopped_requests_are_held_and_lifting_releases_them_at_the_given_rate()
                 return (await operations.stops())["stops"] == {}
 
             await until(dropped)
+
+    asyncio.run(scenario())
+
+
+def test_issues_are_found_and_counted_with_every_worker_down():
+    async def scenario():
+        activities = Activities(
+            Processor(CATALOG, ENGINE),
+            {"task.payment.charge": PaymentProvider(), "task.approval.review": ApprovalDesk()},
+            SECRET,
+        )
+        async with real_server() as client:
+            operations = Operations(client, CATALOG, CONFIG, inputs=ENGINE.inputs)
+            async with worker(client, activities, CONFIG, versioned=False):
+                await operations.send_input("o1", "input.order.details", placed("o1"))
+                await operations.send_input("o2", "input.order.details", placed("o2"))
+                await pending(operations, "o2")
+                broken = {"id": "broken", "kind": "input", "name": "input.order.details", "value": {"order_id": "o1"}}
+                await operations.sessions.send("o1", broken)
+                await searched(operations, ["status:issue"], 1)
+            # nothing below needs a worker
+            assert await operations.count(["status:issue"]) == 1
+            assert await operations.count(["issue:ingest"]) == 1
+            found = await operations.search(["status:issue"])
+            assert [item["session_id"] for item in found["items"]] == ["o1"]
+            system = await operations.system()
+            assert "general" in system["queues"]
 
     asyncio.run(scenario())
 
@@ -242,9 +265,10 @@ def test_following_the_router_example_lists_a_session():
                 assert {"action", "allowed", "why"} <= shown["actions"][0].keys()
                 counted = (await api.get("/counts")).json()
                 assert counted == {"count": 1}
-                for path in ("/stops", "/health/providers", "/health/system", "/impact", "/rejected", "/stuck"):
+                for path in ("/stops", "/health/system"):
                     assert (await api.get(path)).status_code == 200, path
-                assert "sr_sessions" in (await api.get("/metrics")).text
+                for path in ("/health/providers", "/impact", "/rejected", "/stuck", "/metrics"):
+                    assert (await api.get(path)).status_code == 404, path
                 history = (await api.get("/sessions/o1/history")).json()
                 assert {e["type"] for e in history["entries"]} >= {"event", "fact", "call"}
                 assert (await api.post("/bulk/preview", json={})).json()["count"] == 1

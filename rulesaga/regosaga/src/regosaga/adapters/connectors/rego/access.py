@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from regosaga.app.graph.model import Access, Condition
@@ -228,10 +228,27 @@ class Package:
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def _joined(call: list[dict[str, Any]], origin: Callable[[dict[str, Any]], Any]) -> tuple[str, Any] | None:
+    """`concat(":", [a, b])` as far as it can be told; other calls cannot."""
+    function, arguments = call[0], call[1:]
+    named = [part.get("value") for part in function.get("value", [])]
+    if named != ["concat"] or len(arguments) != _SIDES or arguments[0].get("value") != ":":
+        return None
+    parts = arguments[1]["value"] if arguments[1]["type"] == "array" else []
+    found = [origin(part) for part in parts]
+    if len(found) != _SIDES or not found[0] or found[0][0] != "string":
+        return None
+    if found[1] and found[1][0] == "string":
+        return "string", f"{found[0][1]}:{found[1][1]}"
+    return "prefix", found[0][1]
+
+
 def written(output: dict[str, Any], source: Package, env: dict[str, Path_]) -> dict[str, Any]:
     """Keys of the `params` and `value` objects a rule produces, and where each value comes from.
 
-    A value is `(literal type, value)`, `("path", fact path)` or None when it cannot be told.
+    A value is `(literal type, value)`, `("path", fact path)`, `("prefix", text)` for `concat(":", [text, x])`
+    with a literal `text`, `("object", {key: value})` for a nested object, whose keys that are no literal text
+    are gathered under "", or None when it cannot be told.
     """
 
     def origin(term: dict[str, Any]) -> tuple[str, Any] | None:
@@ -239,6 +256,11 @@ def written(output: dict[str, Any], source: Package, env: dict[str, Path_]) -> d
             return term["type"], term.get("value")
         if term["type"] == "var" and term["value"] in source.constants:
             return source.constants[term["value"]]
+        if term["type"] == "call":
+            return _joined(term["value"], origin)
+        if term["type"] == "object":
+            pairs = term["value"]
+            return "object", {key["value"] if key["type"] == "string" else "": origin(value) for key, value in pairs}
         path = _resolve(term, env)
         return ("path", path) if path else None
 

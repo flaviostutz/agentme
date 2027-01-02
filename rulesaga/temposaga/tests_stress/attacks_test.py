@@ -2,12 +2,12 @@
 
 import asyncio
 import json
-import time
+import uuid
 from contextlib import asynccontextmanager
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
 from order_payment.payment.adapters.connectors.stripe import PaymentProvider
 from temporalio.client import WorkflowExecutionStatus
@@ -15,15 +15,16 @@ from temporalio.client import WorkflowExecutionStatus
 from operations_support import operating, pending, placed, until
 from scenarios import patiently
 from support import CATALOG, CONFIG, ENGINE, SECRET, real_server
-from temposaga.adapters.http.router import create_router, create_webhook_router, sign
-from temposaga.adapters.temporal.activities import Activities, reply_token
+from temposaga.adapters.http.router import create_router, read_body, webhook_router
+from temposaga.adapters.temporal.activities import Activities
+from temposaga.adapters.temporal.inbound import Replies
 from temposaga.adapters.temporal.operations import Operations
 from temposaga.adapters.temporal.runtime import Sessions, worker
 from temposaga.app.evaluation.processor import Processor
+from temposaga.app.saga.contract import ExecutionResult, Status, make_reference
 
 pytestmark = pytest.mark.real_server
 
-HOOK = "w" * 40
 BIG = 390_000
 LONE = "\ud800"  # half a character: it cannot be written as UTF-8
 JSON = {"content-type": "application/json"}
@@ -31,6 +32,19 @@ JSON = {"content-type": "application/json"}
 
 def large(session_id: str, amount: int, status: str = "open") -> dict:
     return {**placed(session_id, amount, status), "note": "n" * BIG}
+
+
+def relay(replies: Replies) -> APIRouter:
+    """A route that takes whatever its party says: the limits of the session are what is attacked."""
+    router = webhook_router()
+
+    @router.post("/webhooks/relay")
+    async def take(request: Request) -> None:
+        told = json.loads(await read_body(request))
+        result = ExecutionResult(Status.PENDING, told.get("external_id"), told.get("output"), detail=told.get("detail"))
+        await replies.signal("task.payment.charge", told["reference"], str(uuid.uuid4()), result)
+
+    return router
 
 
 async def alive(client, sessions: Sessions, session_id: str) -> dict:
@@ -139,19 +153,15 @@ def test_hostile_replies_and_operator_fields_leave_the_session_readable_and_work
 
             app = FastAPI()
             app.include_router(create_router(Operations(operations.client, CATALOG, CONFIG, inputs=()), actor))
-            hooks = create_webhook_router(operations.sessions, webhook_secret=HOOK, reply_secret=SECRET)
-            app.include_router(hooks)
+            app.include_router(relay(Replies(operations.sessions, SECRET)))
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://a") as api:
                 await operations.send_input("a1", "input.order.details", placed("a1"))
                 await pending(operations, "a1")
                 (key,) = provider.charges
 
                 async def report(**extra) -> int:
-                    told = {"session_id": "a1", "instance": key, "token": reply_token(SECRET, key)}
-                    raw = json.dumps({**told, "status": "pending", **extra}).encode()
-                    now = int(time.time())
-                    headers = {"x-timestamp": str(now), "x-signature": sign(HOOK, now, raw)}
-                    return (await api.post("/webhooks/replies", content=raw, headers=headers)).status_code
+                    raw = json.dumps({"reference": make_reference(SECRET, key), **extra}).encode()
+                    return (await api.post("/webhooks/relay", content=raw)).status_code
 
                 for number in range(12):
                     assert await report(external_id=f"{number}{'r' * BIG}") == 200
@@ -185,7 +195,7 @@ def test_hostile_replies_and_operator_fields_leave_the_session_readable_and_work
 
                 await until(noted)
                 await alive(operations.client, operations.sessions, "a1")
-                for path in ("/sessions/a1", "/sessions/a1/history", "/rejected", "/stuck", "/metrics"):
+                for path in ("/sessions/a1", "/sessions/a1/history"):
                     assert (await api.get(path)).status_code == 200, path
                 assert len(provider.charges) == 1
 

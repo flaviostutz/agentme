@@ -17,7 +17,7 @@ from temposaga.adapters.temporal.runtime import worker
 from temposaga.app.evaluation.processor import Processor
 
 pytestmark = pytest.mark.real_server
-CONTROL = control_id("rulesaga")
+CONTROL = control_id(CONFIG.sessions_queue)
 
 
 class Counting(PaymentProvider):

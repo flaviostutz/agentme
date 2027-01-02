@@ -99,20 +99,8 @@ def test_bulk_does_only_safe_actions_and_refuses_a_grown_match():
     assert asyncio.run(ops.bulk_preview())["count"] == 3
 
 
-def test_provider_report_counts_waiting_failing_and_held():
-    ops = operations(
-        listed("o1", "waiting:task.payment.charge", "failing:task.payment.charge"),
-        listed("o2", "waiting:task.payment.charge", "held:task.payment.charge:submit"),
-    )
-    found = asyncio.run(ops.providers())["tasks"]["task.payment.charge"]
-    assert (found["waiting"], found["failing"], found["held"]) == (2, 1, 1)
-    assert found["oldest"]
-
-
-def test_impact_rejected_and_actions():
+def test_operator_actions_are_checked():
     ops = operations(listed("o1"))
-    assert asyncio.run(ops.impact())["tasks"]["task.payment.charge"]["params"] == {"amount_minor": 1000}
-    assert asyncio.run(ops.rejected()) == []
     with pytest.raises(RefusedError):
         asyncio.run(ops.act("o1", "tag", actor="ana", tags={"order_id": "x"}))
     asyncio.run(ops.act("o1", "pause", actor="ana"))

@@ -1,12 +1,17 @@
+import asyncio
+import hashlib
+import hmac
 import json
+import time
 from typing import cast
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from order_payment.approval.adapters.connectors.approval_desk import ApprovalDesk
 
 from support import CATALOG, CONFIG, Case, key, order
-from temposaga.adapters.http.router import create_router, create_webhook_router, sign
-from temposaga.adapters.temporal.activities import reply_token
+from temposaga.adapters.http.router import create_router
+from temposaga.adapters.temporal.inbound import Replies
 from temposaga.adapters.temporal.operations import GrewError, Operations, RefusedError
 from temposaga.adapters.temporal.runtime import (
     SessionBusyError,
@@ -14,8 +19,10 @@ from temposaga.adapters.temporal.runtime import (
     SessionNotFoundError,
     Sessions,
 )
+from temposaga.app.saga.contract import ExecutionResult, Status, make_reference
 
 HOOK, REPLY = "h" * 32, "r" * 32
+DESK = "task.approval.review"
 NOW = 1_000_000
 
 
@@ -36,7 +43,13 @@ class FakeSessions:
         self.sent.append((session_id, name, value))
         return event_id or "generated"
 
+    async def hold(self, task_type, message_id, _result):
+        self.sent.append((task_type, message_id))
+        return "held"
+
     async def send(self, session_id, event):
+        if session_id == "closed":
+            raise SessionClosedError(session_id)
         self.sent.append((session_id, event))
         return event.get("id", "generated")
 
@@ -60,39 +73,76 @@ def mounted(actor: str = "ops"):
 
     app = FastAPI()
     app.include_router(create_router(operations, who), prefix="/ops")
-    hooks = create_webhook_router(
-        cast("Sessions", sessions), webhook_secret=HOOK, reply_secret=REPLY, clock=lambda: NOW
-    )
-    app.include_router(hooks)
+    app.include_router(ApprovalDesk((HOOK,)).router(Replies(cast("Sessions", sessions), REPLY)))
     return TestClient(app), sessions, operations
 
 
-def webhook(api, body, *, secret=HOOK, at=NOW):
+def webhook(api, body, *, secret=HOOK, age=0, path="approval"):
     raw = json.dumps(body).encode()
-    headers = {"X-Timestamp": str(at), "X-Signature": sign(secret, at, raw)}
-    return api.post("/webhooks/replies", content=raw, headers=headers)
+    at = int(time.time()) - age
+    signature = hmac.new(secret.encode(), f"{at}.".encode() + raw, hashlib.sha256).hexdigest()
+    headers = {"X-Timestamp": str(at), "X-Signature": signature}
+    return api.post(f"/webhooks/{path}", content=raw, headers=headers)
 
 
 KEY = key("ord-1", "e1")
+REVIEW = key("ord-1", "e1", domain="approval.review")
 
 
-def reply(instance=KEY, token=None):
-    token = token or reply_token(REPLY, instance)
-    return {"session_id": "ord-1", "instance": instance, "token": token, "status": "completed", "external_id": "p1"}
+def reply(instance=REVIEW, reference=None, event="d1"):
+    reference = make_reference(REPLY, instance) if reference is None else reference
+    return {"event_id": event, "reference": reference, "decision": "approved", "approver": "boss"}
 
 
-def test_unsigned_or_replayed_webhook_is_rejected():
+def test_a_decision_reaches_the_session_of_its_reference_once():
     api, sessions, _ = mounted()
-    assert api.post("/webhooks/replies", json=reply()).status_code == 422
-    assert webhook(api, reply(), secret="x" * 32).status_code == 401
-    assert webhook(api, reply(), at=NOW - 301).status_code == 401
-    assert webhook(api, reply(token="0" * 64)).status_code == 401
-    assert webhook(api, reply(instance="other.e1.payment.o1.1")).status_code == 401
-    assert webhook(api, {"nope": 1}).status_code == 422
-    assert sessions.sent == []
     first, again = webhook(api, reply()), webhook(api, reply())
-    assert first.status_code == 200
-    assert first.json() == again.json()  # same event id, processed once
+    assert (first.status_code, again.status_code) == (200, 200)
+    (session_id, event), (_, repeated) = sessions.sent
+    assert (session_id, event["instance"], event["status"]) == ("ord-1", REVIEW, "completed")
+    assert event["id"] == repeated["id"]  # processed once
+
+
+def test_unsigned_replayed_or_forged_messages_are_rejected():
+    api, sessions, _ = mounted()
+    assert api.post("/webhooks/approval", json=reply()).status_code == 401
+    assert webhook(api, reply(), secret="x" * 32).status_code == 401
+    assert webhook(api, reply(), age=301).status_code == 401
+    assert webhook(api, reply(reference=make_reference("x" * 32, REVIEW))).status_code == 401
+    other = make_reference(REPLY, REVIEW).replace("ord-1.", "ord-2.")
+    assert webhook(api, reply(reference=other)).status_code == 401
+    assert webhook(api, reply(), path="nobody").status_code == 404
+    assert sessions.sent == []
+
+
+def test_a_reference_of_another_task_type_is_ignored():
+    api, sessions, _ = mounted()
+    assert webhook(api, reply(instance=KEY)).status_code == 200
+    assert sessions.sent == []
+
+
+def test_replies_work_without_any_web_framework():
+    sessions = FakeSessions()
+    replies = Replies(cast("Sessions", sessions), REPLY)
+    result = ExecutionResult(Status.COMPLETED, external_id="a1")
+    asyncio.run(replies.signal(DESK, make_reference(REPLY, REVIEW), "d1", result))
+    asyncio.run(replies.signal(DESK, None, "d2", result))
+    (session_id, event), held = sessions.sent
+    assert (session_id, event["instance"], held) == ("ord-1", REVIEW, (DESK, "d2"))
+
+
+def test_a_message_without_reference_is_held():
+    api, sessions, _ = mounted()
+    assert webhook(api, reply(reference="")).status_code == 200
+    assert sessions.sent == [(DESK, "d1")]
+
+
+def test_a_closed_session_and_an_unreadable_message_are_not_acknowledged():
+    api, sessions, _ = mounted()
+    closed = make_reference(REPLY, key("closed", "e1", domain="approval.review"))
+    assert webhook(api, reply(reference=closed)).status_code == 409
+    assert webhook(api, {"nope": 1}).status_code == 503
+    assert sessions.sent == []
 
 
 def test_action_without_an_actor_is_refused():
@@ -135,9 +185,9 @@ def test_bulk_approve_and_a_grown_match_are_refused():
     assert issubclass(GrewError, RefusedError)
 
 
-def test_short_webhook_secrets_are_refused():
+def test_short_reply_secrets_are_refused():
     try:
-        create_webhook_router(cast("Sessions", None), webhook_secret="x", reply_secret=REPLY)
+        Replies(cast("Sessions", None), "x")
     except ValueError:
         return
     msg = "accepted a short secret"
@@ -146,10 +196,9 @@ def test_short_webhook_secrets_are_refused():
 
 def test_webhook_stops_reading_at_the_limit_and_takes_any_timestamp_as_a_number():
     api, sessions, _ = mounted()
-    headers = {"X-Timestamp": str(NOW), "X-Signature": "0"}
-    assert api.post("/webhooks/replies", content=b"x" * 1_000_001, headers=headers).status_code == 413
+    assert api.post("/webhooks/approval", content=b"x" * 1_000_001).status_code == 413
     huge = {"X-Timestamp": "9" * 400, "X-Signature": "0"}
-    assert api.post("/webhooks/replies", content=b"{}", headers=huge).status_code == 401
+    assert api.post("/webhooks/approval", content=b"{}", headers=huge).status_code == 401
     assert sessions.sent == []
 
 

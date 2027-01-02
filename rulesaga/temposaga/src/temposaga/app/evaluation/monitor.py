@@ -1,6 +1,5 @@
-"""Read-only views for operators: stuck sessions, task explanation and metrics."""
+"""Read-only views for operators: why a session is stuck and what its tasks did."""
 
-from collections import Counter
 from typing import Any
 
 from temposaga.app.evaluation.views import State, is_open, issues_of, project, sources
@@ -91,19 +90,3 @@ def summary(state: State, catalog: Catalog, now: int) -> dict[str, Any]:
         "unchecked": unchecked(state, catalog),
         "operator": state.get("operator", []),
     }
-
-
-def metrics(summaries: list[dict[str, Any]]) -> str:
-    """Prometheus text exposition of many session summaries."""
-    goals = Counter(s["goal"] or "none" for s in summaries)
-    pending = Counter(name for s in summaries for name in s["pending"])
-    lines = [f'sr_sessions{{goal="{g}"}} {n}' for g, n in sorted(goals.items())]
-    lines += [f'sr_pending_tasks{{type="{name}"}} {n}' for name, n in sorted(pending.items())]
-    lines += [
-        f"sr_sessions_stuck {sum(1 for s in summaries if s['stuck'])}",
-        f"sr_sessions_eval_failed {sum(1 for s in summaries if s['eval_failed'])}",
-        f"sr_sessions_frozen {sum(1 for s in summaries if s['frozen'])}",
-        f"sr_issue_items {sum(s['issues'] for s in summaries)}",
-        f"sr_lifecycle_items {sum(s['lifecycle'] for s in summaries)}",
-    ]
-    return "\n".join(lines) + "\n"

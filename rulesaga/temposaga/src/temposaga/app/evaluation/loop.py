@@ -29,6 +29,7 @@ class SessionLoop:
         self.wake_at: int | None = start.get("wake_at")
         self.count: int = start.get("count", 0)
         self.inbox: list[dict[str, Any]] = start.get("inbox", [])
+        self.metric_labels: dict[str, str] = start.get("metric_labels", {})  # of the last pass
         self.running: dict[str, Call] = {}
         # recorded with each pass: it decides which activities are scheduled, so a replay must see the same
         self.calls_limit: int = start.get("calls_limit", CALLS_LIMIT)
@@ -40,6 +41,7 @@ class SessionLoop:
     def carried(self) -> dict[str, Any]:
         """What the next run of the session needs."""
         kept = {"state": self.state, "polls": self.polls, "wake_at": self.wake_at, "count": self.count}
+        kept |= {"metric_labels": self.metric_labels}
         return {**kept, "inbox": self.inbox, "settings": self.settings, "calls_limit": self.calls_limit}
 
     def receive(self, event: dict[str, Any]) -> None:
@@ -116,8 +118,8 @@ class SessionLoop:
         """A pass failed for good: keep its events, make it visible as an issue and try again later."""
         self.inbox, self._process_at, self._passing = [*events, *self.inbox], 0, False
         self.state = self.state or empty
-        problem = {"kind": "pass_failed", "at": now, "detail": detail}
-        self.state["issues"].setdefault(ENGINE_ISSUES, {})["pass_failed"] = [problem]
+        problem = {"kind": "rule_activity_failed", "at": now, "detail": detail}
+        self.state["issues"].setdefault(ENGINE_ISSUES, {})["rule_activity_failed"] = [problem]
         self.state["completed"] = False
         self._hold_until = now + RETRY_SECONDS
         self.changes += 1

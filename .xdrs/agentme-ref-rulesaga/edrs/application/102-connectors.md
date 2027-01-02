@@ -36,7 +36,7 @@ A connector MUST NOT read session state or decide what happens next. It receives
 
 #### 02-calls-must-use-the-instance-id
 
-Every mutating call MUST send `ctx.key` as the idempotency key. Any exception MUST become `unknown`, and its type and message MUST be
+Every mutating call MUST send `ctx.key` as the idempotency key, or `ctx.idempotency_key(limit)` with the party's limit where the party cannot take it. `list_effects` MUST still return `ctx.key`, which the connector reads back from what it stored with the request, and `poll` MUST be able to find a request that way when its reply was lost. Any exception MUST become `unknown`, and its type and message MUST be
 recorded and shown in a `call_failed` issue until the party gives a later answer. Exception messages MUST NOT carry
 secrets or personal data, because they are stored with the session. The runtime MUST NOT retry a call that changes
 something unless its task type declares `idempotent=True`, which MUST be set only when the party never acts twice on one key.
@@ -49,7 +49,14 @@ Where the party can list its effects, the connector SHOULD implement `list_effec
 
 #### 04-inbound-events-must-be-authenticated
 
-Webhooks MUST be signed over timestamp and body, rejected outside a short time window and carry a per-instance reply token. Each event MUST have a unique id, the same for a redelivery. Ingest MUST return an error until the runtime accepted the event. A poll that repeats the last answer MUST NOT be processed as an event.
+A party's answer MAY arrive from any source: a webhook, a queue, a stream or a function. The connector of an async task type whose party sends messages MUST take them itself, in its own handler for that source, and signal the workflow through `Replies`. Examples and templates MUST use webhooks with FastAPI (`webhook_router`, `read_body`) unless the party offers only another source. The handler MUST verify that the message comes from the party, translate it, call `Replies.signal` and answer the party. It MUST decide nothing about the session. It MUST answer success only after `signal` returned. The application's HTTP bootstrap mounts the route. The library defines no receiving interface.
+
+- Where the party signs a timestamp, messages outside a short window MUST be rejected. Where it signs none, the event id MUST be derived from signed content, so that a repeated message is processed once. This is an exception to [agentme-edr-132](../../../agentme/edrs/application/132-webhooks-and-async-completion.md) rule `01`.
+- `submit` and `compensate` MUST give the party `ctx.reference` to send back. It is the only link from a message to its session, and it is signed, so a changed one is rejected.
+- Each message MUST have an id that is the same on redelivery. One `external_id` MUST stand for one request in every message.
+- A refund or dispute made at the party MUST be signalled with `undo=True`.
+- A genuine message without a reference MUST still be passed to `signal`, which holds it for an operator, and MUST NOT be dropped.
+- Ingest MUST return an error until the runtime accepted the event. A poll that repeats the last answer MUST NOT be processed as an event.
 
 #### 05-queries-must-read-session-state
 

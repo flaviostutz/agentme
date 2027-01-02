@@ -2,6 +2,20 @@
 
 <!-- Format: see agentme-edr-001 -->
 
+## [BACKLOG] 41- Try the example and provider connectors against live sandboxes (2027-01-01)
+
+- status: open
+- prompt: Check the webhook route and key handling of `examples/order-payment/order_payment/payment/adapters/connectors/stripe.py` against the Stripe test mode with CLI-forwarded webhooks, and the stand-ins of `temposaga/tests/providers.py` (Adyen, PayPal, Paddle) against their sandboxes. Confirm the metadata each event echoes (assumed for Adyen `additionalData` `metadata.*`), event names, the Adyen `[accepted]` answer and that `poll` can find a request by its reference. Needs test credentials from the user.
+- deferred reason: No credentials; signatures were only checked against documentation and official libraries.
+- why this is important: Real provider behaviour is unproven.
+
+## [BACKLOG] 40- Handle provider idempotency keys expiring before a case ends (2027-01-01)
+
+- status: open
+- prompt: In plan mode, design what temposaga does when a resend happens after the party forgot the idempotency key (Stripe at least 24 h, Adyen 7 to 14 days, sessions last weeks). See `resend_after`, `max_sends` in `temposaga/src/temposaga/app/facts/catalog.py` and `_live_step` in `app/saga/step.py`; agentme-edr-131 rule 05 says a key must not be resent after the window. Open question: a declared key lifetime per task type, after which an operator must approve.
+- deferred reason: Out of scope of the key and webhook change.
+- why this is important: A late resend can charge twice.
+
 ## [BACKLOG] 39- Transpile Rego rules to CLIPS (2026-12-31)
 
 - status: open
@@ -82,9 +96,9 @@
 ## [BACKLOG] 21- Read projection for search across sessions (2026-12-29)
 
 - status: open
-- prompt: Implement a Postgres projection of session facts and task evidence behind a query interface, fed from the session workflow, and replace the one-by-one scan in `Sessions.summaries`.
+- prompt: Implement a Postgres projection of session facts and task evidence behind a query interface, fed from the session workflow, and replace the one-by-one scan of `Sessions.read`.
 - deferred reason: Temporal-only queries were accepted for the first version.
-- why this is important: Stuck detection and metrics do not scale with many open sessions.
+- why this is important: Reading facts and evidence across many open sessions does not scale.
 
 ## [BACKLOG] 20- Personal data store adapter and erasure (2026-12-29)
 

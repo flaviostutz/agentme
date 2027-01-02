@@ -55,10 +55,11 @@ def data_errors(catalog: Catalog, data: Data | None) -> list[str]:
 
 
 def derived_records(rules_dir: Path, catalog: Catalog) -> dict[str, Any]:
-    """What `manifest.json` records from the rules: the inputs they read and the order of their tasks."""
+    """What `manifest.json` records from the rules: the inputs they read, their number and the order of tasks."""
     rules = analyze(rules_dir)
     read = {r.fact for rule in expand(rules) for r in rule.reads if r.fact.startswith("input.")}
-    return {"inputs": sorted(read), "depends_on": depends_on(rules, catalog)}
+    count = sum(1 for rule in rules if rule.kind != "helper")
+    return {"inputs": sorted(read), "depends_on": depends_on(rules, catalog), "rules": count}
 
 
 def manifest_of(rules_dir: Path, catalog: Catalog, engine_name: str = DEFAULT_ENGINE) -> dict[str, Any]:

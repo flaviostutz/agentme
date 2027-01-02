@@ -109,7 +109,7 @@ An adapter MUST NOT store request state or decide what happens next. It returns 
 
 #### 09-contract-and-adapters-must-be-placed-by-layer
 
-The interface, the context and the result type MUST live in `app/` (`shared/app/` at structure levels 3 and 4). Adapters MUST live under `adapters/connectors/<system>/`, one per operation. Webhook handlers and reply consumers are inbound adapters (`adapters/http/`, `adapters/kafka/`) that report the same result type.
+The interface, the context and the result type MUST live in `app/` (`shared/app/` at structure levels 3 and 4). Adapters MUST live under `adapters/connectors/<system>/`, one per operation. Webhook routes and reply consumers report the same result type. They are inbound adapters (`adapters/http/`, `adapters/kafka/`), or MAY be part of the adapter that made the request, per [agentme-edr-126](126-pragmatic-hexagonal-architecture.md) rule `02`. They are not part of this interface.
 
 #### 10-a-shared-contract-test-must-run-for-every-adapter
 

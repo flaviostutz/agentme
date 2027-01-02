@@ -21,6 +21,18 @@ def test_labels_say_what_a_session_waits_for_and_who_it_belongs_to():
     assert late[0] == "status:overdue"
 
 
+def test_any_issue_is_labelled_once_and_rule_tags_come_last_without_repeats():
+    case = Case()
+    case.input({**order(), "order_id": "o1"})
+    assert "status:issue" not in labels(case.state, CATALOG, case.now, inputs=ENGINE.inputs)
+    case.input({"order_id": "o1"})
+    state = {**case.state, "rule_tags": ["order:large", "tag.order_id:o1"]}
+    found = labels(state, CATALOG, case.now, inputs=ENGINE.inputs)
+    assert {"status:issue", "issue:ingest"} <= set(found)
+    assert found[-1] == "order:large"
+    assert found.count("tag.order_id:o1") == 1
+
+
 def test_labels_stay_within_what_the_server_accepts_and_keep_the_important_ones():
     found = fit(["status:held", *[f"tag.k{n}:{'v' * 60}" for n in range(60)]])
     assert len(json.dumps(found)) <= MAX_BYTES

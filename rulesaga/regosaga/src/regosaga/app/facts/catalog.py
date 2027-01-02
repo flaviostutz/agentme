@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
 from typing import Any, Self, get_args
 
@@ -144,6 +144,9 @@ class Catalog:
 
     # values the step of a `lifecycle` fact may take; empty when the runtime does not say
     unwinding_steps: tuple[str, ...] = ()
+    # task names that rules can want without a task type: nothing runs, no rule reads them and their `item` is
+    # not used. Each maps to the lint check of its `params`, which gets where every value comes from
+    signals: Mapping[str, Callable[[Mapping[str, Any]], list[str]]] = {}
 
     def __init__(
         self,

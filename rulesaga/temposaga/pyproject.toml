@@ -19,7 +19,18 @@ temposaga = "temposaga.adapters.cli.__main__:main"
 Repository = "https://github.com/flaviostutz/agentme/tree/main/rulesaga/temposaga"
 
 [dependency-groups]
-dev = ["httpx", "pip-audit", "pytest", "pytest-cov", "pytest-xdist", "ruff", "ty"]
+dev = [
+    "adyen>=16.1.0",
+    "httpx",
+    "paddle-python-sdk>=1.20.1",
+    "pip-audit",
+    "pytest",
+    "pytest-cov",
+    "pytest-xdist",
+    "ruff",
+    "stripe>=17.2.0",
+    "ty",
+]
 
 [build-system]
 requires = ["hatchling"]

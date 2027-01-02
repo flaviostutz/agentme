@@ -56,14 +56,14 @@ def key(session: str, event: str, gen: int = 1, domain: str = "payment.charge", 
 
 
 @asynccontextmanager
-async def running(provider, catalog=CATALOG):
+async def running(provider, catalog=CATALOG, runtime=None, activities=Activities):
     """The example case on a server that skips waiting time."""
     connectors = {"task.payment.charge": provider, "task.approval.review": ApprovalDesk()}
     engine = ENGINE if catalog is CATALOG else UNBUILT
-    activities = Activities(Processor(catalog, engine), connectors, SECRET)
+    served = activities(Processor(catalog, engine), connectors, SECRET)
     async with (
-        await WorkflowEnvironment.start_time_skipping() as env,
-        worker(env.client, activities, CONFIG, search_attributes=False, versioned=False),
+        await WorkflowEnvironment.start_time_skipping(runtime=runtime) as env,
+        worker(env.client, served, CONFIG, search_attributes=False, versioned=False),
     ):
         yield env, Sessions(env.client, CONFIG, search_attributes=False)
 
@@ -116,6 +116,7 @@ class Case:
         self.commands: list[dict[str, Any]] = []
         self.polls: list[dict[str, Any]] = []
         self.wake_at = None
+        self.metrics: list[list[Any]] = []
         self.now = 0
         self.count = 0
 
@@ -124,6 +125,7 @@ class Case:
         self.now = self.now + 1 if at is None else at
         result = self.processor.process(self.state, list(events), self.now)
         self.state, self.wake_at = result["state"], result["wake_at"]
+        self.metrics += result["metrics"]
         commands = [fill_call(call, self.state, result["settings"]) for call in result["commands"]]
         self.polls = [fill_call(call, self.state, result["settings"]) for call in result["polls"]]
         self.commands += commands
@@ -156,6 +158,10 @@ class Case:
     @property
     def facts(self) -> dict[str, Any]:
         return facts_of(self.state, self.catalog)
+
+    def counted(self, metric: str, /, **labels: str) -> list[int]:
+        """Values of the metric records of a name that carry these labels, in order."""
+        return [r[1] for r in self.metrics if r[0] == metric and labels.items() <= r[2].items()]
 
     def stuck(self, at: int | None = None) -> list[str]:
         return stuck(self.state, self.catalog, self.now if at is None else at)

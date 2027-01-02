@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -115,8 +116,10 @@ def collect(tree: dict[str, Any], packages: list[str]) -> Evaluation:
 class _Child:
     """One evaluation process."""
 
-    def __init__(self, engine: str, modules: dict[str, str], data: str) -> None:
+    def __init__(self, engine: str, modules: dict[str, str], data: str, loads: "deque[int]") -> None:
         self.data = data
+        self.loads, self.started = loads, time.monotonic()
+        self.ready = False
         command = [sys.executable, str(Path(__file__).with_name("child.py"))]
         self.process = subprocess.Popen(  # noqa: S603 - our own file
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", start_new_session=True
@@ -128,7 +131,14 @@ class _Child:
             return ""
         self.process.stdin.write(line + "\n")
         self.process.stdin.flush()
-        return self.process.stdout.readline() if answer else ""
+        if not answer:
+            return ""
+        if not self.ready:
+            if not self.process.stdout.readline():
+                return ""  # it died while loading
+            self.ready = True
+            self.loads.append(int((time.monotonic() - self.started) * 1000))
+        return self.process.stdout.readline()
 
     def stop(self) -> None:
         self.process.kill()
@@ -187,6 +197,9 @@ class RegoEngine:
         self.inputs: list[str] = manifest.get("inputs", [])  # read by rules, recorded by build
         self.depends_on: dict[str, list[str]] = manifest.get("depends_on", {})  # derived from rules by build
         self.app = self.app_digest(self.depends_on) if verify else ""
+        self.rule_count: int | None = manifest.get("rules")  # rules that write an output, counted by build
+        # milliseconds each rules process took to start and load; shared by the copies `with_data` makes
+        self.loads: deque[int] = deque(maxlen=1000)
         self.modules = {path.as_posix(): path.read_text() for path in rule_files(self.rules_dir)}
         self._load(data or {})
         found = (_PACKAGE.search(source) for source in self.modules.values())
@@ -197,6 +210,14 @@ class RegoEngine:
         self._idle: queue.LifoQueue[_Child | None] = queue.LifoQueue()
         for _ in range(processes):
             self._idle.put(None)  # started on first use
+
+    def drain_loads(self) -> list[int]:
+        """Milliseconds of the loads since the last call."""
+        found = []
+        with contextlib.suppress(IndexError):
+            while True:
+                found.append(self.loads.popleft())
+        return found
 
     def with_data(self, data: dict[str, Any]) -> "RegoEngine":
         """The same ruleset with other data; both share the processes, which are replaced as they are needed."""
@@ -302,7 +323,7 @@ class RegoEngine:
             if child is not None and child.data is not self.data:  # it holds the data of another snapshot
                 child.stop()
                 child = None
-            child = child or _Child(self.engine_name, self.modules, self.data)
+            child = child or _Child(self.engine_name, self.modules, self.data, self.loads)
             guard = threading.Thread(target=self._guard, args=(child, done, verdict, limit), daemon=True)
             guard.start()
             try:

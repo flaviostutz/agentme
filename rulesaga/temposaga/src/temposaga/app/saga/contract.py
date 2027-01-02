@@ -1,12 +1,67 @@
 """Connector contract: the only code a project writes to reach an external party."""
 
-from collections.abc import Callable
+import hashlib
+import hmac
+import secrets
+import string
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
 MAX_NOTES = 20  # per call
 NOTE_CHARS = 200
+MIN_KEY_LENGTH = 22  # about 128 bits: shorter keys could meet each other
+MAX_KEY_LENGTH = 32
+EVENT_ID_LENGTH = 16
+_ALPHABET = string.digits + string.ascii_uppercase + string.ascii_lowercase
+_UNDO = ".undo"
+_MARK = "~"  # between the key and its signature; ids cannot contain it
+
+
+def _base62(data: bytes) -> str:
+    number, found = int.from_bytes(data), []
+    for _ in range(MAX_KEY_LENGTH):
+        number, digit = divmod(number, len(_ALPHABET))
+        found.append(_ALPHABET[digit])
+    return "".join(found)
+
+
+def new_id() -> str:
+    """A random event id of letters and digits."""
+    return "".join(secrets.choice(_ALPHABET) for _ in range(EVENT_ID_LENGTH))
+
+
+def _signature(secret: str, key: str) -> str:
+    # of the instance, so that a request and its undo share one signature
+    mac = hmac.new(secret.encode(), key.removesuffix(_UNDO).encode(), hashlib.sha256)
+    return _base62(mac.digest())[:MIN_KEY_LENGTH]
+
+
+def make_reference(secret: str, key: str) -> str:
+    """The value a party stores with a request and gives back: the key and its signature."""
+    return f"{key}{_MARK}{_signature(secret, key)}"
+
+
+def read_reference(secret: str, reference: str) -> str | None:
+    """The key of a reference, or None when the reference was not made with this secret."""
+    key, _, signature = reference.rpartition(_MARK)
+    if not key or not hmac.compare_digest(_signature(secret, key).encode(), signature.encode()):
+        return None
+    return key
+
+
+def split_fields(value: str, size: int, name: str = "reference") -> dict[str, str]:
+    """A value over several metadata fields, for parties that limit the length of one."""
+    return {f"{name}{n}": value[start : start + size] for n, start in enumerate(range(0, len(value), size))}
+
+
+def join_fields(fields: Mapping[str, Any], name: str = "reference") -> str:
+    """The value `split_fields` spread out; empty when there is none."""
+    parts = []
+    while part := fields.get(f"{name}{len(parts)}"):
+        parts.append(str(part))
+    return "".join(parts)
 
 
 class Status(StrEnum):
@@ -61,9 +116,20 @@ class Context:
     key: str
     params: dict[str, Any] = field(default_factory=dict)
     external_id: str | None = None
-    reply_token: str = ""
+    reference: str = ""
     notes: list[str] = field(default_factory=list, compare=False)
     heartbeat: Callable[[], None] | None = field(default=None, compare=False)
+
+    def idempotency_key(self, limit: int = 255) -> str:
+        """`key` as letters and digits only, at most `limit` long, for the party to act once.
+
+        The same key always gives the same value, so a resend needs nothing stored. It cannot be turned
+        back: give the party `reference` too, to find the session again.
+        """
+        if limit < MIN_KEY_LENGTH:
+            msg = f"an idempotency key needs at least {MIN_KEY_LENGTH} characters, the limit is {limit}"
+            raise ValueError(msg)
+        return _base62(hashlib.sha256(self.key.encode()).digest())[: min(limit, MAX_KEY_LENGTH)]
 
     def note(self, text: str) -> None:
         """Add a line to the log of this call, kept in the history. No personal data and no secrets."""

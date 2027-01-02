@@ -18,6 +18,7 @@ make test-stress-postgres   # this suite and test-integration on Temporal with P
 | `broken_rules_test.py` | rules that fail for a while, or a catalog that lacks a task type a session holds |
 | `dead_ends_test.py` | loops, rules that wait for each other, goals never reached |
 | `time_test.py` | every second around deadlines, cancels and completion |
+| `metric_counts_test.py` | metric counts against the session, with lying parties and reopened cases |
 | `randomness_test.py` | seeded random faults, lies, deployments and restores; rerun a seed with `-k` |
 | `business_cases_test.py` | whole orders as they happen in real life |
 | `operations_test.py` | pause, resume, stops, releases and retries among random events, checked after every pass |

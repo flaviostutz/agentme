@@ -95,6 +95,7 @@ def _regopy(modules: dict[str, str], data: str) -> Callable[[str], str]:
 
 
 _ENGINES = {"regorus": _regorus, "regopy": _regopy}
+READY = "ready\n"
 
 
 def compiled(engine: str, modules: dict[str, str], data: str = "{}") -> Callable[[str], str]:
@@ -113,9 +114,10 @@ def main() -> None:
     os.dup2(2, 1)  # anything a library prints must not mix with the answers
     questions = os.fdopen(os.dup(0), encoding="utf-8")  # whatever the locale of the worker says
     loaded = json.loads(questions.readline())
-    answer = None
+    answer = compiled(loaded["engine"], loaded["modules"], loaded["data"])
+    answers.write(READY)  # tells the parent how long loading took
+    answers.flush()
     for line in questions:
-        answer = answer or compiled(loaded["engine"], loaded["modules"], loaded["data"])
         answers.write(answer(line) + "\n")
         answers.flush()
 

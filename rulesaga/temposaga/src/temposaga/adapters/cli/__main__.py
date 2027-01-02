@@ -20,7 +20,7 @@ from temposaga.adapters.temporal.config import STANDARD_QUEUES, TempoConfig
 from temposaga.adapters.temporal.operations import Operations
 from temposaga.adapters.temporal.runtime import Sessions
 from temposaga.app.evaluation import monitor
-from temposaga.app.evaluation.processor import Processor
+from temposaga.app.evaluation.processor import Processor, new_state
 from temposaga.app.evaluation.simulate import simulate
 from temposaga.app.facts.catalog import Catalog
 from temposaga.app.operations import views
@@ -58,6 +58,20 @@ def _report(errors: list[str]) -> int:
     return 1 if errors else 0
 
 
+async def _summaries(sessions: Sessions, catalog: Catalog, now: int) -> list[dict[str, Any]]:
+    """Summary of every running session. It asks each one, so it needs their workers."""
+
+    def view(state: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return monitor.summary(state, catalog, now)
+        except KeyError as error:  # one session must not hide all others; it counts as frozen and not checked
+            problem = f"cannot be read with this catalog: {error}"
+            empty = monitor.summary({**new_state("s"), "goal": state["goal"]}, catalog, now)
+            return {**empty, "stuck": [problem]}
+
+    return await sessions.read(view)
+
+
 async def _reconcile(sessions: Sessions, catalog: Catalog, args: argparse.Namespace, now: int) -> dict[str, Any]:
     asked = await sessions.check_all()
     await asyncio.sleep(args.wait)
@@ -66,7 +80,7 @@ async def _reconcile(sessions: Sessions, catalog: Catalog, args: argparse.Namesp
         since = now - int(args.since * 3600)
         result["compared"] = await sessions.compare(load_connectors(args.connectors), catalog, since)
         await asyncio.sleep(args.wait)
-    found = await sessions.summaries(catalog, int(time.time()))
+    found = await _summaries(sessions, catalog, int(time.time()))
     waiting = [{"session_id": s["session_id"], "unchecked": s["unchecked"]} for s in found if s["unchecked"]]
     return {**result, "not_frozen": sum(1 for s in found if not s["frozen"]), "unchecked": waiting}
 
@@ -167,10 +181,6 @@ async def run_session(args: argparse.Namespace) -> int:
         result = await operations.act(args.session, args.command, actor=actor, **given)
     elif args.command in (*_CRISIS, "history"):
         result = await _crisis(operations, args, actor)
-    elif args.command == "sessions":
-        result = await sessions.summaries(catalog, now)
-    elif args.command == "stuck":
-        result = [s for s in await sessions.summaries(catalog, now) if s["stuck"]]
     elif args.command == "reconcile":
         result = await _reconcile(sessions, catalog, args, now)
     elif args.command == "replay":
@@ -238,7 +248,7 @@ def parser() -> argparse.ArgumentParser:
     remote.add_argument("--namespace", default="default")
     remote.add_argument("--app", required=True, help="application name of the TempoConfig")
     _operations_options(commands, remote)
-    every = ("sessions", "stuck", "reconcile", "replay")
+    every = ("reconcile", "replay")
     for name in ("send", "show", "explain", *every, *_OPERATOR):
         command = commands.add_parser(name, parents=[remote])
         if name not in every:

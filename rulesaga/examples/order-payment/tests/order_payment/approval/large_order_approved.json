@@ -27,6 +27,7 @@
   "commands": [
    "submit approval.review",
    "submit payment.charge"
-  ]
+  ],
+  "metrics": {}
  }
 }

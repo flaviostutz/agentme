@@ -114,9 +114,9 @@ def test_malformed_rule_output_is_an_issue_not_a_crash():
     ]
     for emit in bad:
         world = World(Rules(lambda facts, emit=emit: ([emit], []))).order(0).run(100)
-        assert "evaluation_failed" in world.issues["issue.engine.rules"]
+        assert "rule_eval_failed" in world.issues["issue.engine.rules"]
     world = World(Rules(lambda facts: ([], [{"name": "task.app.charge"}]))).order(0).run(100)
-    assert "evaluation_failed" in world.issues["issue.engine.rules"]
+    assert "rule_eval_failed" in world.issues["issue.engine.rules"]
     return world
 
 
@@ -124,7 +124,7 @@ def test_malformed_rule_output_is_an_issue_not_a_crash():
 def test_two_rules_disagreeing_on_a_timer_fail_the_evaluation():
     timers = [{"name": "timer.app.deadline", "value": {"seconds": s, "start_key": "o"}} for s in (10, 20)]
     world = World(Rules(lambda facts: (timers, []))).order(0).run(100)
-    assert "evaluation_failed" in world.issues["issue.engine.rules"]
+    assert "rule_eval_failed" in world.issues["issue.engine.rules"]
     return world
 
 
@@ -229,7 +229,7 @@ def test_rules_that_contradict_themselves_every_pass_are_reported_and_send_nothi
 
     for function in (flip, flip_task, forever_new):
         world = World(rules(function)).order(0).run(DAY)
-        (event,) = world.issues["issue.engine.rules"]["evaluation_failed"]["events"]
+        (event,) = world.issues["issue.engine.rules"]["rule_eval_failed"]["events"]
         assert "converge" in event["detail"]
         assert world.calls == []
     return world

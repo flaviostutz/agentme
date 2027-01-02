@@ -70,7 +70,8 @@ cannot fix by itself is reported as an issue. There MUST be tests for each kind 
 | Randomness | random event sequences and orders, with a seed that reproduces a failure |
 | Business cases | whole real-world scenarios of things that go wrong |
 
-Every defect found MUST get a test here before it is considered fixed.
+Every defect found MUST get a test here before it is considered fixed. Times and counts are read from metrics, per
+[agentme-ref-rulesaga-edr-policy-403](../operations/403-metrics.md) rule `09`.
 
 #### 07-make-test-must-stay-fast
 

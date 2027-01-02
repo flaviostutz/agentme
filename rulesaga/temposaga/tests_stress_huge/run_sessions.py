@@ -88,7 +88,7 @@ class Party:
 def drive(processor, party, events, *, limit_s: float):
     """Run one session to rest in virtual time through the loop the workflow uses."""
     loop, now, started = SessionLoop({}), 1, time.perf_counter()
-    figures = {"passes": 0, "max_pass_s": 0.0, "max_state_kb": 0, "max_batch": 0, "calls": 0, "pass_failed": 0}
+    figures = {"passes": 0, "max_pass_s": 0.0, "max_state_kb": 0, "max_batch": 0, "calls": 0, "rule_activity_failed": 0}
     queue, closed, rest = [], False, 0
     for event in events:
         loop.receive(dict(event))
@@ -100,7 +100,7 @@ def drive(processor, party, events, *, limit_s: float):
             try:
                 result = processor.process(loop.state or new_state("s1"), batch, now, busy=sorted(loop.running))
             except Exception as error:  # noqa: BLE001
-                figures["pass_failed"] += 1
+                figures["rule_activity_failed"] += 1
                 out(pass_error=f"{type(error).__name__}: {error}"[:200])
                 break
             spent = time.perf_counter() - start
@@ -111,7 +111,7 @@ def drive(processor, party, events, *, limit_s: float):
             calls += loop.absorb(result, now)
             out(progress=figures["passes"], pass_s=round(spent, 2), commands=len(calls), events=len(batch),
                 state_kb=len(json.dumps(result["state"])) // 1024,
-                eval_failed=result["state"]["issues"].get("issue.engine.rules", {}).get("evaluation_failed", [{}])[0].get("detail"))  # fmt: skip
+                eval_failed=result["state"]["issues"].get("issue.engine.rules", {}).get("rule_eval_failed", [{}])[0].get("detail"))  # fmt: skip
             if result["state"]["eval_failed"]:
                 rest += 1
                 if rest > 2:

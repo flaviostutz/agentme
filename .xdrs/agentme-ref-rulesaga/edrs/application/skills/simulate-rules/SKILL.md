@@ -4,8 +4,8 @@ description: >
   Simulates a business scenario against a stateful rules ruleset without calling external parties and shows tasks, facts and stuck reasons. Use to try or debug rules.
 metadata:
   author: agentme
-  version: "1.5.0"
-  updated: 2027-01-01
+  version: "1.6.0"
+  updated: 2027-01-02
 ---
 
 ## Overview
@@ -65,7 +65,8 @@ Turn a scenario into events and run them through the real engine. Follows
    run `temposaga build` with the same `--catalog` and `--rules` first and say that it rewrote `manifest.json`.
 4. Report, in under 200 words, the commands of each step, the goal, open `lifecycle` and `issue` items and
    `stuck` reasons. The output has `steps`, `facts` (with `facts.lifecycle` and `facts.issue`), `completed` and
-   `stuck`. A case with a goal stays `completed: false` until late event windows close: add `{"at": <later>}` to
+   `stuck`, and `rule_metrics`: the counters the rules want added, keyed `name{key=value}`. A saved scenario MAY expect
+   them under `expect.metrics`, per [agentme-ref-rulesaga-edr-policy-103](../../103-system-tasks.md). A case with a goal stays `completed: false` until late event windows close: add `{"at": <later>}` to
    see it complete. Take every value from the command output; never work out rule results yourself. Give the path
    of the scenario file so it can be kept as a test.
 5. When the result differs from the expectation, find the rule in the graph and suggest a fix.

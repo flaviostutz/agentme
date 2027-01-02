@@ -9,8 +9,9 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from temporalio.runtime import OpenTelemetryConfig, Runtime, TelemetryConfig
+from temporalio.runtime import Runtime
 
+from temposaga.adapters.temporal.metrics import metrics_runtime
 from temposaga.app.facts.catalog import (
     CONTROL,
     CPU_BOUND,
@@ -23,6 +24,7 @@ from temposaga.app.facts.catalog import (
 
 CALLS_PER_SESSION = 500  # Temporal advises at most this many pending activities in a workflow
 SCHEDULE_TO_START = 3600.0
+PASS_RETRY = 900
 MAX_PENDING = 2000  # Temporal fails a workflow that has more activities pending
 
 
@@ -36,7 +38,7 @@ class QueueConfig:
     max_per_second: activities started a second on the whole queue, enforced by the Temporal server. Give every
         worker of the queue the same value.
     schedule_to_start: a call that no worker takes for this many seconds was not sent; None waits for ever.
-        Rules passes always wait.
+        Rules passes have `TempoConfig.pass_retry` instead.
     """
 
     max_concurrent: int | None = None
@@ -59,6 +61,7 @@ class TempoConfig:
     queues: limits by queue name, without the prefix.
     calls_per_session: connector calls one session has running at once; the others wait in the workflow.
     pass_timeout: seconds one processing pass may take.
+    pass_retry: seconds a failing pass is tried again, waiting for a worker included, before it is reported.
     shutdown_grace: seconds running activities get to finish when a worker stops.
     otlp_url: OpenTelemetry collector the SDK metrics are pushed to; `otlp_http` sends over HTTP.
     """
@@ -68,6 +71,7 @@ class TempoConfig:
     queues: Mapping[str, QueueConfig] = field(default_factory=dict)
     calls_per_session: int = CALLS_PER_SESSION
     pass_timeout: int = 60
+    pass_retry: int = PASS_RETRY
     shutdown_grace: float = 0
     otlp_url: str = ""
     otlp_http: bool = False
@@ -81,8 +85,8 @@ class TempoConfig:
         if not 1 <= self.calls_per_session <= MAX_PENDING:
             msg = f"calls_per_session must be between 1 and {MAX_PENDING}: {self.calls_per_session}"
             raise ValueError(msg)
-        if self.pass_timeout < 1 or self.shutdown_grace < 0:
-            msg = "pass_timeout must be at least 1 second and shutdown_grace not negative"
+        if self.pass_timeout < 1 or self.shutdown_grace < 0 or self.pass_retry < self.pass_timeout:
+            msg = "pass_timeout is at least 1 second, pass_retry at least pass_timeout and shutdown_grace not negative"
             raise ValueError(msg)
 
     def task_queue(self, name: str) -> str:
@@ -117,8 +121,7 @@ class TempoConfig:
         """Runtime that pushes the SDK's metrics, for `Client.connect`; None without `otlp_url`."""
         if not self.otlp_url:
             return None
-        metrics = OpenTelemetryConfig(url=self.otlp_url, http=self.otlp_http)
-        return Runtime(telemetry=TelemetryConfig(metrics=metrics))
+        return metrics_runtime(self.otlp_url, http=self.otlp_http)
 
 
 # the configuration of the workers of this process, which their workflows read

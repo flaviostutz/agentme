@@ -20,6 +20,15 @@ wheels = [
 ]
 
 [[package]]
+name = "adyen"
+version = "16.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/b1/e16ecefe2b4e38e369e8946d578470b25bd454ad37aeb694b86e237b2632/adyen-16.1.0.tar.gz", hash = "sha256:f531caa966ff39b3af767856b30a54ff93f09183a736516123ef9fe86d3957c0", size = 39423, upload-time = "2026-11-18T09:28:07.935Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cb/23/eb35e172f6fce5814a1448ed8301c73b4444d2fad3b0255047a50489c84b/adyen-16.1.0-py3-none-any.whl", hash = "sha256:0d0aed5c70f1b020fbb16c771da7fc3123d0ab9ec6874bb79507134cb8a2ac60", size = 92411, upload-time = "2026-11-18T09:28:06.659Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -648,6 +657,19 @@ wheels = [
 ]
 
 [[package]]
+name = "paddle-python-sdk"
+version = "1.20.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ae/17/31d0a8f98660067ec3c88c2e6fe7daefcb4502f761f044cf1259704cedb1/paddle_python_sdk-1.20.1.tar.gz", hash = "sha256:e4106077122cf03135bd88ccd649a0fc4f2d277c5cb0bcf7b2875c8f19592943", size = 240950, upload-time = "2026-12-08T13:33:14.438Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/05/9c/68c8b6c4c66d4b15b716e4f445a765e1fbc3b08fd77673ffc75994b40a7b/paddle_python_sdk-1.20.1-py3-none-any.whl", hash = "sha256:1b2103b7ecf14d39e5989c610dded98bde668720efdb1ee994959583079c0c01", size = 627053, upload-time = "2026-12-08T13:33:12.852Z" },
+]
+
+[[package]]
 name = "pip"
 version = "26.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1109,6 +1131,19 @@ wheels = [
 ]
 
 [[package]]
+name = "stripe"
+version = "17.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/49/3e/fc0c249fc117758f511d7e2d2b185e8fa9eb56a9327e8710fa707dd1de46/stripe-17.2.0.tar.gz", hash = "sha256:6ff18e0ddffdefae2f85171fee0c265c0d572efad3c6462bd3c8afda56efc1ff", size = 1747779, upload-time = "2026-12-17T20:47:59.555Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/47/fa/ee61b38d7c7b9afa1ca83e9e0564d37c3daed375e67f6516169a002f7bff/stripe-17.2.0-py3-none-any.whl", hash = "sha256:75c8dff060b32b50fda9d077d02cbc8392828fd462c51b671237521a82ff0919", size = 2923605, upload-time = "2026-12-17T20:47:57.119Z" },
+]
+
+[[package]]
 name = "temporalio"
 version = "1.38.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1142,12 +1177,15 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "adyen" },
     { name = "httpx" },
+    { name = "paddle-python-sdk" },
     { name = "pip-audit" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "stripe" },
     { name = "ty" },
 ]
 
@@ -1161,12 +1199,15 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "adyen", specifier = ">=16.1.0" },
     { name = "httpx" },
+    { name = "paddle-python-sdk", specifier = ">=1.20.1" },
     { name = "pip-audit" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "stripe", specifier = ">=17.2.0" },
     { name = "ty" },
 ]
 

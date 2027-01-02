@@ -67,8 +67,8 @@ Every call MUST record a log without parameters or replies in its result and hea
 #### 10-a-pass-must-stop-itself-in-time
 
 Rule evaluation in a pass MUST end within 80% of the pass timeout, and each evaluation MUST get no more than what is
-left of it. A pass out of time MUST record `evaluation_failed` with that reason and keep its events. A pass that found no free rules process in its time says nothing about the rules: it MUST fail and be retried, and no process MUST be stopped for it. A pass that still
-times out MUST record `pass_failed` naming the timeout.
+left of it. A pass out of time MUST record `rule_eval_failed` with that reason and keep its events. A pass that found no free rules process in its time says nothing about the rules: it MUST fail and be retried, and no process MUST be stopped for it. A failing pass MUST be retried for `TempoConfig.pass_retry` (default 900 seconds), waiting for a worker included, before
+it MUST record `rule_activity_failed` naming the cause. A later pass that succeeds clears it.
 
 #### 11-a-session-must-never-go-back-to-older-data
 

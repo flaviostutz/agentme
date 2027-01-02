@@ -80,7 +80,8 @@ def _check_rule(rule: Rule, catalog: Catalog) -> list[str]:
     allowed = ("task",) if rule.kind == "task" else _OUTPUT_TYPES
     if rule.writes.split(".", 1)[0] not in allowed:
         errors.append(f"{where}: {rule.kind} may not write {rule.writes}")
-    names = {rule.writes, *(read.fact for read in rule.reads)}
+    signal = rule.kind == "task" and rule.writes in catalog.signals
+    names = {read.fact for read in rule.reads} | (set() if signal else {rule.writes})
     for name in sorted(names):
         split_name(name)
         if not _declared(name, catalog):
@@ -121,7 +122,7 @@ def depends_on(rules: list[Rule], catalog: Catalog) -> dict[str, list[str]]:
     parents = _parents(edges_of(rules, catalog))
     found: dict[str, set[str]] = {}
     for rule in expand(rules):
-        if rule.kind == "task" and rule.writes:
+        if rule.kind == "task" and rule.writes and rule.writes not in catalog.signals:
             upstream = _ancestors({read.fact for read in rule.reads}, parents)
             found.setdefault(rule.writes, set()).update(_tasks_replied(upstream) - {rule.writes})
     return {name: sorted(needed) for name, needed in sorted(found.items()) if needed}

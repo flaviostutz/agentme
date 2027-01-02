@@ -21,11 +21,3 @@ def test_retry_with_nothing_scheduled_is_refused():
     case = Case()
     case.input(order(status="cancelled"))
     assert allowed(case)["retry"] == "nothing is scheduled"
-
-
-def test_impact_sums_whole_number_parameters():
-    cases = [Case(session=f"ord-{n}") for n in range(3)]
-    for case in cases:
-        case.input(order(500))
-    found = views.sum_params([case.state for case in cases])
-    assert found["task.payment.charge"] == {"tasks": 3, "completed": 0, "params": {"amount_minor": 1500}}

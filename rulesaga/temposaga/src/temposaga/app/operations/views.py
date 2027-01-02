@@ -1,6 +1,5 @@
 """What a session waits for, what an operator may do with it, and what many sessions add up to."""
 
-from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -64,7 +63,7 @@ def waiting(state: State, catalog: Catalog, inputs: tuple[str, ...] = ()) -> lis
 def _retry(state: State, catalog: Catalog) -> str:
     """Why a retry would do nothing; empty when something is scheduled."""
     issues = state["issues"].get(ENGINE_ISSUES, {})
-    if state["eval_failed"] or "pass_failed" in issues:
+    if state["eval_failed"] or "rule_activity_failed" in issues:
         return ""
     steps = {step_of(i, catalog.tasks[i["type"]]) for i in state["instances"].values()}
     allowed = (Step.POLL, Step.POLL_UNDO) if state.get("paused") else _DUE
@@ -112,17 +111,3 @@ def actions(state: State, catalog: Catalog) -> list[dict[str, Any]]:
         entry("tag", ""),
         entry("untag", "" if state.get("tags") else "no tag was given"),
     ]
-
-
-def sum_params(states: list[State]) -> dict[str, dict[str, Any]]:
-    """What the given sessions asked for: tasks, those done, and each whole number parameter summed."""
-    found: dict[str, dict[str, Any]] = {}
-    for state in states:
-        for instance in state["instances"].values():
-            entry = found.setdefault(instance["type"], {"tasks": 0, "completed": 0, "params": Counter()})
-            entry["tasks"] += 1
-            entry["completed"] += "completed" in kinds(instance)
-            entry["params"].update(
-                {k: v for k, v in instance["params"].items() if isinstance(v, int) and not isinstance(v, bool)}
-            )
-    return {name: {**entry, "params": dict(entry["params"])} for name, entry in sorted(found.items())}

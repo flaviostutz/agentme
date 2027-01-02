@@ -32,6 +32,9 @@
   "goal": "goal.order.completed",
   "commands": [
    "submit payment.charge"
-  ]
+  ],
+  "metrics": {
+   "orders_amount_minor_total{postage=paid}": 4000
+  }
  }
 }

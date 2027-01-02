@@ -1,6 +1,6 @@
 ---
 name: agentme-ref-rulesaga-edr-policy-402-operator
-description: Operations API of a stateful rules engine - searching sessions, state and history, pause, retry, undo after a goal, bulk actions, stops of a provider with gradual release, and reports. Use when building or using an operations tool.
+description: Operations API of a stateful rules engine - searching sessions, state and history, pause, retry, undo after a goal, bulk actions, stops of a provider with gradual release, and system health. Use when building or using an operations tool.
 apply-to: Operations tools and APIs of stateful rules engines
 valid-from: 2026-12-30
 ---
@@ -21,7 +21,12 @@ What may an operations API do, and which guarantees must hold?
 
 #### 01-sessions-must-be-searchable-by-labels
 
-The workflow MUST write labels (status, issues, waited tasks and inputs, held calls, failing tasks, claim and tags) as a search attribute. Labels MUST be a function of the state, MUST fit the server's size limit with the operational ones first, and MUST hold no character that could change a query. A worker MUST NOT start when the search attributes cannot be registered or verified. Tags MUST be declared per aggregate from an input, or given by the caller or an operator; a given tag MUST NOT replace a declared one.
+The workflow MUST write labels (status, issues, waited tasks and inputs, held calls, failing tasks, claim, tags and rule tags) as a search attribute. `status:issue` MUST mark every session with an issue. Labels MUST be a function of the state, MUST fit the server's size limit with the operational ones first, and MUST hold no character that could change a query. Reports over many sessions MUST come from these labels, not from reading each session. A worker MUST NOT start when the search attributes cannot be registered or verified. Tags MUST be declared per aggregate from an input, or given by the caller or an operator; a given tag MUST NOT replace a declared one.
+
+Tags come from an input declared per aggregate, from a caller or operator, or from rules: a rule wants `task.system.tag`
+with `params: {"tag": "<subject>:<name>"}`, and the tag is a label while it is wanted, and stays when a goal is reached.
+Rule tags are written as they are, so one MAY equal a system label. No tag may hold personal data: labels are stored
+readable in Temporal.
 
 #### 02-history-must-come-from-the-runtime
 

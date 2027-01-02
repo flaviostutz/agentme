@@ -11,6 +11,7 @@ from support import CATALOG, CONFIG, ENGINE, SECRET, order, real_server
 from temposaga.adapters.cli.__main__ import parser, run_session
 from temposaga.adapters.temporal.activities import Activities
 from temposaga.adapters.temporal.runtime import Sessions, worker
+from temposaga.app.evaluation.monitor import summary
 from temposaga.app.evaluation.processor import Processor
 
 
@@ -24,7 +25,7 @@ def test_running_sessions_are_listed_on_a_real_server():
             sessions = Sessions(client, CONFIG)
             await sessions.send_input("o1", "input.order.details", order(), event_id="open")
             for _ in range(100):
-                listed = await sessions.summaries(CATALOG, 0)
+                listed = await sessions.read(lambda state: summary(state, CATALOG, 0))
                 if listed and listed[0]["pending"]:
                     break
                 await asyncio.sleep(0.1)
@@ -63,7 +64,7 @@ def test_open_sessions_are_replayed_and_checked_from_the_command_line(tmp_path, 
                 for number in range(3):
                     await sessions.send_input(f"s{number}", "input.order.details", order())
                 for _ in range(100):
-                    listed = await sessions.summaries(CATALOG, 0)
+                    listed = await sessions.read(lambda state: summary(state, CATALOG, 0))
                     if [s["pending"] for s in listed] == [["task.payment.charge"]] * 3:
                         break
                     await asyncio.sleep(0.1)

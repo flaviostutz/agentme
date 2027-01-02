@@ -6,7 +6,6 @@ No authentication here: the application that mounts it decides who may do what a
 import asyncio
 import base64
 import time
-import uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, cast
@@ -19,7 +18,7 @@ from temporalio.common import QueryRejectCondition
 from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
-from regosaga import INGEST_ISSUES, EvaluationError, InvalidFactError, check_item_id
+from regosaga import EvaluationError, InvalidFactError, check_item_id
 from temposaga.adapters.temporal.activities import queues_of
 from temposaga.adapters.temporal.config import GENERAL, TempoConfig
 from temposaga.adapters.temporal.control import (
@@ -43,6 +42,7 @@ from temposaga.app.facts.catalog import Catalog
 from temposaga.app.operations import views
 from temposaga.app.operations.history import ACTIONS
 from temposaga.app.operations.labels import check_label, check_tag, tags_of
+from temposaga.app.saga.contract import new_id
 
 if TYPE_CHECKING:
     from regosaga import RulesEngine
@@ -50,8 +50,6 @@ if TYPE_CHECKING:
 OPS = ("submit", "cancel", "compensate", "poll")
 BULK_ACTIONS = ("retry", "pause", "resume", "claim", "tag", "note")
 MAX_MATCHED = 10_000  # sessions of one bulk action
-MAX_SCANNED = 20_000  # sessions of a report over labels
-MAX_READ = 1_000  # sessions whose state a report reads
 GROWTH_ALLOWED = 1.1
 _PARALLEL = 20
 
@@ -199,6 +197,7 @@ class Operations:
             "waiting": shown("waiting", lambda: views.waiting(state, self.catalog, self.inputs)),
             "actions": actions,
             "tags": shown("tags", lambda: tags_of(state, self.catalog)),
+            "rule_tags": state.get("rule_tags", []),
             "paused": state.get("paused"),
             "held": list(state.get("blocked", {}).values()),
             "claim": state.get("claim"),
@@ -276,7 +275,7 @@ class Operations:
                 if key in self.catalog.tags:
                     msg = f"tag {key} is read from facts and cannot be given"
                     raise RefusedError(msg)
-        event = {"kind": kind, "actor": _actor(actor), "id": uuid.uuid4().hex}
+        event = {"kind": kind, "actor": _actor(actor), "id": new_id()}
         return event | {k: v for k, v in given.items() if v}
 
     async def act(  # noqa: PLR0913 - keyword arguments of the public API
@@ -447,56 +446,7 @@ class Operations:
         await self._command({"kind": "reindex", "rate": rate, "by": _actor(actor)})
         return await self.stops()
 
-    # reports
-
-    async def providers(self) -> dict[str, Any]:
-        """Per task type: sessions that wait, fail and are held, and since when the oldest one runs."""
-        found = await self._matching((), None, MAX_SCANNED)
-        report: dict[str, dict[str, Any]] = {
-            name: {"waiting": 0, "failing": 0, "held": 0, "oldest": None} for name in self.catalog.tasks
-        }
-        for item in found:
-            labels = item["labels"]
-            for name, entry in report.items():
-                waits = f"waiting:{name}" in labels
-                entry["waiting"] += waits
-                entry["failing"] += f"failing:{name}" in labels
-                entry["held"] += any(label.startswith(f"held:{name}:") for label in labels)
-                if waits:
-                    entry["oldest"] = min(filter(None, (entry["oldest"], item["started_at"])))
-        return {"tasks": report, "sessions": len(found), "truncated": len(found) >= MAX_SCANNED}
-
-    async def _states(self, ids: Sequence[str]) -> list[tuple[str, dict[str, Any]]]:
-        slots = asyncio.Semaphore(_PARALLEL)
-
-        async def one(session_id: str) -> tuple[str, dict[str, Any]] | None:
-            async with slots:
-                try:
-                    return session_id, await self.sessions.state(session_id)
-                except SessionNotFoundError:
-                    return None
-
-        return [item for item in await asyncio.gather(*(one(i) for i in ids)) if item]
-
-    async def impact(self, labels: Sequence[str] = (), goal: str | None = None) -> dict[str, Any]:
-        """What the matching sessions asked of each task, with whole number parameters summed."""
-        found = await self._matching(labels, goal, MAX_READ + 1)
-        states = await self._states([item["session_id"] for item in found[:MAX_READ]])
-        return {
-            "sessions": len(states),
-            "truncated": len(found) > MAX_READ,
-            "tasks": views.sum_params([state for _, state in states]),
-        }
-
-    async def rejected(self, *, limit: int = 100) -> list[dict[str, Any]]:
-        """Messages that sessions could not take. Dismiss one with `resolve` and its `key`."""
-        found = await self.search(("issue:ingest",), limit=limit)
-        states = await self._states([item["session_id"] for item in found["items"]])
-        return [
-            {"session_id": session_id, "key": key, "events": events}
-            for session_id, state in states
-            for key, events in state["issues"].get(INGEST_ISSUES, {}).items()
-        ]
+    # system
 
     async def system(self) -> dict[str, Any]:
         """Workers, backlog and stops, by queue: every queue that sessions of this catalog use."""
@@ -520,14 +470,6 @@ class Operations:
                 "backlog_seconds": answer.stats.approximate_backlog_age.seconds,
             }
         return {"queues": queues, **await self.stops()}
-
-    async def stuck(self) -> list[dict[str, Any]]:
-        """Running sessions that need a person."""
-        return [s for s in await self.sessions.summaries(self.catalog, self._now()) if s["stuck"]]
-
-    async def metrics(self) -> str:
-        """Prometheus figures of the running sessions."""
-        return monitor.metrics(await self.sessions.summaries(self.catalog, self._now()))
 
 
 __all__ = [

@@ -10,6 +10,7 @@ from regosaga import InvalidFactError, Rule, RulesEngine, fact_of, replay_evals
 from temposaga.app.evaluation.processor import Processor
 from temposaga.app.evaluation.simulate import simulate
 from temposaga.app.facts.catalog import Catalog, TaskType
+from temposaga.app.facts.metrics import METRIC_TASK
 from temposaga.app.operations.labels import check_tag
 
 _TAG_PARTS = 4  # input.<aggregate>.<name>.<attribute>
@@ -90,6 +91,19 @@ def _type_of(model: Any, path: list[str]) -> Any:
     return model
 
 
+def _metric_descriptions(rules: list[Rule]) -> list[str]:
+    """One name has one description: two would be exported as two series with the same labels."""
+    told: dict[str, set[str]] = {}
+    for rule in rules:
+        if rule.writes != METRIC_TASK:
+            continue
+        params: Any = rule.written.get("params", {})
+        name, description = params.get("name"), params.get("description")
+        if name and description and name[0] == description[0] == "string":
+            told.setdefault(name[1], set()).add(description[1])
+    return [f'{METRIC_TASK}: "{name}" has two descriptions' for name, found in sorted(told.items()) if len(found) > 1]
+
+
 def _tags(catalog: Catalog) -> list[str]:
     """A tag reads a text or whole number from an input of the aggregate that declares it."""
     errors, taken = [], set()
@@ -124,7 +138,8 @@ def session_errors(
     rules: list[Rule], catalog: Catalog, rules_dir: Path, connectors: Mapping[str, Any] | None = None
 ) -> list[str]:
     """Every breach of what a session application must hold beyond its rules."""
-    return _late_windows(catalog) + _tags(catalog) + _connectors(rules, catalog, rules_dir, connectors)
+    errors = _late_windows(catalog) + _tags(catalog) + _metric_descriptions(rules)
+    return errors + _connectors(rules, catalog, rules_dir, connectors)
 
 
 def differences(catalog: Catalog, engine: RulesEngine, scenario: dict[str, Any]) -> list[str]:
@@ -143,6 +158,8 @@ def differences(catalog: Catalog, engine: RulesEngine, scenario: dict[str, Any])
     expected = scenario.get("expect")
     if expected is None:
         return failed
+    if "metrics" in expected:
+        found["metrics"] = result["rule_metrics"]
     return failed + [
         f"{key}: expected {expected.get(key)}, got {found[key]}" for key in found if expected.get(key) != found[key]
     ]

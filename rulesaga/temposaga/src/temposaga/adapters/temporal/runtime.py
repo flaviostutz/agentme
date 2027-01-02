@@ -1,12 +1,12 @@
 """Worker and client helpers."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
 import time
-import uuid
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
 from datetime import timedelta
@@ -25,7 +25,7 @@ from temporalio.common import (
     WorkflowIDReusePolicy,
 )
 from temporalio.exceptions import WorkflowAlreadyStartedError
-from temporalio.runtime import OpenTelemetryConfig, Runtime, TelemetryConfig
+from temporalio.runtime import Runtime
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker, WorkerDeploymentConfig
 
@@ -33,15 +33,16 @@ from regosaga import DEFAULT_ENGINE, InvalidFactError, check_item_id
 from temposaga.adapters.temporal.activities import Activities
 from temposaga.adapters.temporal.config import GENERAL, TempoConfig, check_queue, serve
 from temposaga.adapters.temporal.control import ControlActivities, ControlWorkflow, Stops
+from temposaga.adapters.temporal.metrics import metrics_runtime
 from temposaga.adapters.temporal.search import ensure_search_attributes
 from temposaga.adapters.temporal.workflow import WORKFLOW_NAME, SessionWorkflow
 from temposaga.app.evaluation.bounds import bounded
 from temposaga.app.evaluation.compare import Listing, compare, session_of
 from temposaga.app.evaluation.loop import BATCH_BYTES
-from temposaga.app.evaluation.monitor import summary
 from temposaga.app.evaluation.processor import new_state
 from temposaga.app.facts.catalog import Catalog
 from temposaga.app.operations.labels import check_tag
+from temposaga.app.saga.contract import ExecutionResult, new_id
 from temposaga.compat import control_digest
 from temposaga.tooling import startup_lint
 
@@ -182,8 +183,11 @@ def telemetry(url: str, **options: Any) -> Runtime:
     Connect workers with `Client.connect(..., runtime=telemetry("http://collector:4317"))`. Activity
     metrics carry `activity_type`, which names task type and operation. For OTLP over HTTP give the full
     URL and `http=True`. `options` are those of `temporalio.runtime.OpenTelemetryConfig`.
+
+    The metrics of the engine get buckets that fit them, and every metric the resource attribute `instance`. The
+    collector has to make it a label, or the counters of two worker processes cannot be told apart.
     """
-    return Runtime(telemetry=TelemetryConfig(metrics=OpenTelemetryConfig(url=url, **options)))
+    return metrics_runtime(url, **options)
 
 
 def _versions(activities: Activities, deployment: str) -> tuple[WorkerDeploymentConfig, WorkerDeploymentConfig]:
@@ -289,7 +293,7 @@ class Sessions:
         a value that is not newer than the stored one is ignored. `tags` are labels to search by.
         """
         check_item_id(session_id)
-        event_id = check_item_id(event_id or uuid.uuid4().hex)
+        event_id = check_item_id(event_id or new_id())
         event = {"id": event_id, "kind": "input", "name": name, "value": value, "sequence": sequence}
         for key, tag in (tags or {}).items():
             check_tag(key, tag)
@@ -326,7 +330,7 @@ class Sessions:
         Everything else is rejected.
         """
         _check(session_id)
-        event = _sized({**event, "id": event.get("id") or uuid.uuid4().hex})
+        event = _sized({**event, "id": event.get("id") or new_id()})
         try:
             async with self._gate(event):
                 event = await self._admit(session_id, event)
@@ -339,6 +343,31 @@ class Sessions:
                 raise SessionClosedError(session_id) from error
             await self._late(session_id, event)
         return event["id"]
+
+    async def hold(self, task_type: str, message_id: str, result: ExecutionResult) -> str:
+        """Keep a message of a party that belongs to no known request, until an operator resolves it.
+
+        It goes to a session of its task type and day, `unmatched-<aggregate>-<task>-<yyyymmdd>`, as an
+        `unknown_instance` issue. No rules run there. Returns the event id.
+        """
+        # aggregate and task name, cut so that the session id stays within its limit
+        slug = task_type.removeprefix("task.").replace(".", "-")[:44]
+        session_id = f"unmatched-{slug}-{time.strftime('%Y%m%d', time.gmtime())}"
+        event_id = hashlib.sha256(f"{task_type}|{message_id}".encode()).hexdigest()[:32]
+        event = _sized(
+            {
+                "id": event_id,
+                "kind": "outcome",
+                "op": "reply",
+                "instance": f"unmatched.{event_id}",
+                "status": str(result.status),
+                "external_id": result.external_id,
+                "detail": result.detail or f"message {message_id} of the party"[:200],
+            }
+        )
+        state = {**new_state(session_id), "sealed": True}
+        await self._start(session_id, event, {"state": state}, WorkflowIDReusePolicy.ALLOW_DUPLICATE)
+        return event_id
 
     def _gate(self, event: dict[str, Any]) -> AbstractAsyncContextManager[Any]:
         return self._large if len(json.dumps(event)) > LARGE_BYTES else nullcontext()
@@ -467,18 +496,6 @@ class Sessions:
             return {"session_id": session_id, **view(state)}
 
         return await self._each(one)
-
-    async def summaries(self, catalog: Catalog, now: int) -> list[dict[str, Any]]:
-        """Summary of every running session, for stuck detection and metrics."""
-
-        def view(state: dict[str, Any]) -> dict[str, Any]:
-            try:
-                return summary(state, catalog, now)
-            except KeyError as error:  # one session must not hide all others
-                problem = f"cannot be read with this catalog: {error}"
-                return {**summary({**new_state("s"), "goal": state["goal"]}, catalog, now), "stuck": [problem]}
-
-        return await self.read(view)
 
     async def compare(self, connectors: Mapping[str, Any], catalog: Catalog, since: int) -> dict[str, Any]:
         """Compare the lists of all parties that have one with every session that they or we know.

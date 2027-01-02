@@ -26,6 +26,9 @@
   "goal": "goal.order.rejected",
   "commands": [
    "submit approval.review"
-  ]
+  ],
+  "metrics": {
+   "orders_amount_minor_total{postage=free}": 90000
+  }
  }
 }

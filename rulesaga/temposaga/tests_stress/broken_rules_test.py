@@ -26,7 +26,7 @@ def test_events_during_two_days_of_broken_rules_are_kept_and_applied():
     world = World().order(0, amount=1).run(100)
     world.at(100, deploy(world, rules(broken))).order(200, amount=2).order(300, amount=3).run(DAY)
     assert len(world.standing("charge")) == 1
-    assert "evaluation_failed" in world.issues["issue.engine.rules"]
+    assert "rule_eval_failed" in world.issues["issue.engine.rules"]
     world.at(DAY, deploy(world, rules(shop))).run(DAY + 1000)  # retried without any event
     assert world.issues == {}
     world.input(DAY + 1000, "delivery", {}).run(2 * DAY)
@@ -65,7 +65,7 @@ def halved(facts):
 def test_invalid_rule_output_sends_nothing_until_the_rules_give_a_valid_one():
     world = World(rules(halved)).order(0).run(1000)
     assert world.calls == []
-    assert "evaluation_failed" in world.issues["issue.engine.rules"]
+    assert "rule_eval_failed" in world.issues["issue.engine.rules"]
     world.at(1000, deploy(world, rules(shop))).run(2000)  # retried without any event
     assert world.ops("charge") == ["submit"]
     return delivered(world)

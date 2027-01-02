@@ -47,7 +47,7 @@ Read a session's facts and task evidence and explain it. Follows
 With a saved report, explain from it and skip steps 1 and 2; say what is missing. Add `--address`, `--namespace`
 when the service is not the local default, and
 `--app` with the `TempoConfig.app` of the application to every command. To find sessions, run
-`temposaga stuck --catalog <app>.models:MODELS`, or `temposaga search --label <label>` with labels such as
+`temposaga search --catalog <app>.models:MODELS --app <app> --label status:issue`, or with labels such as
 `tag.customer_id:c-42`, `issue:call_failed`, `status:paused` or `held:task.payment.charge:submit`.
 `temposaga history <session>` shows each fact change with its cause, and the calls made.
 
@@ -69,7 +69,7 @@ when the service is not the local default, and
 | `reference_reused` | the provider returned an earlier effect, maybe already undone, for a new call | `settle` when the new effect does not exist, else `resolve` |
 | `reply_changed` | later content differs from what the rules used; `fields` names it | `resolve` to keep the first, `settle` to ask again |
 | `keeps_coming_back` | the task was recreated too often in a day without any new input, usually a rule that drops its own result | `approve` sends once more; fix the rule for new sessions |
-| `pass_failed` | processing itself fails; events are kept and retried every 5 minutes | read `detail`; nothing to resolve |
+| `rule_activity_failed` | the rules pass could not run for 15 minutes (`pass_retry`); events are kept and retried every 5 minutes | read `detail`; nothing to resolve |
 | `quarantined` | one event could not be recorded; `original` holds it | fix, let the source send it again with the same id, then `resolve --instance <event id>` |
 | `input_not_stored`, `state_size_over_cap` | the session is too large for more content | store bodies elsewhere and send references; new tasks wait, cancels and refunds still run |
 | a task with reason `found again after it was lost` | a restore forgot it and it was found at the provider; the engine undoes it | check that the undo succeeded |
@@ -79,7 +79,7 @@ when the service is not the local default, and
 | `next_step: wait_approval` | the engine holds a send or undo for an operator | `approve` |
 | a pending `task.approval.review` or other human task | waits for that person's reply | nothing; `approve` does not answer it |
 | `overdue task`, `overdue cleanup` | older than the task's maximum age | chase the party |
-| `evaluation_failed` | rules cannot run | read `detail`; it is tried again every 5 minutes |
+| `rule_eval_failed` | rules cannot run | read `detail`; it is tried again every 5 minutes |
 | `call_failed` | a connector call raised; `detail` holds the exception | fix the adapter or the party; it clears at the party's next answer |
 | `input_after_seal` | an input changed after the case ended | `reopen`, or `resolve` to ignore |
 | dead end | the rules do not cover this state | handle by hand (`settle`, stops); `reopen` alone changes nothing |
@@ -101,7 +101,7 @@ releases them; a paused or held session is not reported as stuck.
 
 Rules read the data of the application too. `show` lists under `sources` which rules gave each conclusion. To see which
 data values a session was evaluated with and since when, call `Operations.data_used(<session>)` from the library; there
-is no command for it. A `pass_failed` naming an older data version means a worker could not load data at least as new as
+is no command for it. A `rule_activity_failed` naming an older data version means a worker could not load data at least as new as
 the session already used: fix what the application loads it from, or publish older values under a new version.
 
 4. Before `settle`, get proof from the provider (refund reference, statement); `settle` records that no cleanup remains.

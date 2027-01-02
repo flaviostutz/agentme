@@ -1,6 +1,8 @@
 """Asking the rules what they conclude and matching the wanted tasks with the existing ones."""
 
 import json
+import logging
+import time
 from typing import Any
 
 from regosaga import (
@@ -21,21 +23,28 @@ from regosaga import (
 )
 from temposaga.app.evaluation.ledger import Ledger, blank, copy_state
 from temposaga.app.evaluation.views import State, project
+from temposaga.app.facts.catalog import MAX_RULE_TAGS, TAG_TASK, is_rule_tag
+from temposaga.app.facts.metrics import MAX_RULE_SERIES, METRIC_TASK, rule_metric
 
 MAX_PASSES = 20
 DAY_SECONDS = 86_400
 GROWTH_BYTES = 200_000  # what one evaluation may add beyond that
+LOG = logging.getLogger(__name__)
 
 
 class Rules(Ledger):
     """Evaluates a session to convergence."""
 
-    def _evaluate(self, state: State, now: int, engine: RulesEngine) -> tuple[State, bool]:
+    def _evaluate(
+        self, state: State, now: int, engine: RulesEngine, figures: dict[str, int] | None = None
+    ) -> tuple[State, bool]:
+        """Converge a copy of the state; `figures` gets `ms` and `rounds` of a successful evaluation."""
+        started = time.perf_counter()
         work = copy_state(state)
         engine_issues = work["issues"].setdefault(ENGINE_ISSUES, {})
-        engine_issues.pop("evaluation_failed", None)
+        engine_issues.pop("rule_eval_failed", None)
         try:
-            self._converge(work, now, engine)
+            rounds = self._converge(work, now, engine)
             # retiring tasks adds a little to each: that must work in a full session too
             if len(json.dumps(work)) > self.full_bytes + GROWTH_BYTES:
                 msg = f"tasks and conclusions of the rules need more than {self.full_bytes} bytes"
@@ -46,14 +55,18 @@ class Rules(Ledger):
             state["eval_failed"] = True
             # other errors may quote fact values, so only their type is kept
             text = str(error) if isinstance(error, EvaluationError) else type(error).__name__
-            detail = {"kind": "evaluation_failed", "detail": text}
-            state["issues"].setdefault(ENGINE_ISSUES, {})["evaluation_failed"] = [detail]
+            detail = {"kind": "rule_eval_failed", "detail": text}
+            state["issues"].setdefault(ENGINE_ISSUES, {})["rule_eval_failed"] = [detail]
             return state, True
         work["eval_failed"] = False
+        if figures is not None:
+            figures.update(ms=int((time.perf_counter() - started) * 1000), rounds=rounds)
         return work, False
 
-    def _converge(self, work: State, now: int, engine: RulesEngine) -> None:
+    def _converge(self, work: State, now: int, engine: RulesEngine) -> int:
+        """Returns the most rounds one evaluation needed."""
         clock = now if work["wait_since"] is None else work["wait_since"]  # timers stand still while waiting
+        rounds = 0
         for _ in range(MAX_PASSES):
             # facts were checked when they arrived.
             # Only what the rules settle on is checked: a value may be incomplete while tasks are created
@@ -65,6 +78,7 @@ class Rules(Ledger):
                 check_given=False,
                 check_outputs=False,
             )
+            rounds = max(rounds, result.rounds)
             outputs, timers, tasks = _conclusions(result)
             if not self._reconcile(work, project(work, self.catalog, outputs, timers), tasks, now):
                 break
@@ -74,7 +88,11 @@ class Rules(Ledger):
         wanted = {(task["name"], task["item"]): task for task in tasks}
         check_conclusions(self.catalog, outputs, timers, wanted)
         work["outputs"], work["timers"] = outputs, timers
+        work["rule_tags"] = _rule_tags(result.signals, work["session_id"])
+        counted = work.get("goal_counted")  # a session counts its rule metrics once, at its first goal
+        work["rule_metrics"] = [] if counted else _rule_metrics(result.signals, work["session_id"])
         self._seal(work, now)
+        return rounds
 
     def _reconcile(self, work: State, facts: dict[str, Any], tasks: list[dict[str, Any]], now: int) -> bool:
         wanted: dict[tuple[str, str], dict[str, Any]] = {}
@@ -149,6 +167,46 @@ class Rules(Ledger):
             if not instance["retired"] and instance["type"] not in keeps:
                 self._retire(work, instance, f"{goals[0]} reached", now)
         work["goal"], work["sealed"] = goals[0], True
+
+
+def _rule_tags(signals: tuple[dict[str, Any], ...], session_id: str) -> list[str]:
+    """The tags rules want now. A bad one is left out with a warning, never a failed evaluation."""
+    asked = [signal.get("params") for signal in signals if signal["name"] == TAG_TASK]
+    given = [params.get("tag") if isinstance(params, dict) else None for params in asked]
+    good = sorted({str(tag) for tag in given if is_rule_tag(tag)})
+    # never quote a value: it may come from a fact
+    if skipped := sum(1 for tag in given if not is_rule_tag(tag)):
+        LOG.warning("%s: %d rule tag(s) skipped, not a subject:name", session_id, skipped)
+    if len(good) > MAX_RULE_TAGS:
+        LOG.warning("%s: %d rule tag(s) over the limit of %d left out", session_id, len(good), MAX_RULE_TAGS)
+    return good[:MAX_RULE_TAGS]
+
+
+def _rule_metrics(signals: tuple[dict[str, Any], ...], session_id: str) -> list[list[Any]]:
+    """The counters rules want now, as `[name, description, value, attributes]`, one per series.
+
+    One value counts per name, item and attributes: that of the last rule id. The items of a series are summed.
+    A bad one is left out with a warning, never a failed evaluation.
+    """
+    latest, skipped = {}, 0
+    for signal in sorted(signals, key=lambda s: str(s.get("rule"))):
+        if signal["name"] != METRIC_TASK:
+            continue
+        metric = rule_metric(signal.get("params"))
+        if metric is None:
+            skipped += 1
+        else:
+            latest[metric.name, metric.attributes, str(signal.get("item", ""))] = metric
+    series: dict[tuple[str, tuple], list[Any]] = {}
+    for key, metric in sorted(latest.items()):
+        entry = series.setdefault(key[:2], [metric.name, metric.description, 0, dict(metric.attributes)])
+        entry[2] += metric.value
+    # never quote a value: it may come from a fact
+    if skipped:
+        LOG.warning("%s: %d rule metric(s) skipped, params cannot be used", session_id, skipped)
+    if len(series) > MAX_RULE_SERIES:
+        LOG.warning("%s: %d metric series over the limit of %d left out", session_id, len(series), MAX_RULE_SERIES)
+    return [entry for _, entry in sorted(series.items())][:MAX_RULE_SERIES]
 
 
 def _conclusions(result: Result) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:

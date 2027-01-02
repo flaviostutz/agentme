@@ -9,7 +9,7 @@ from order_payment.models import MODELS as CATALOG
 from regosaga import DEADLINE, Evaluation, EvaluationError, load_data
 from support import ENGINE, RULES, Case, key, order, write_manifest
 from temposaga.adapters.connectors.rules import RegoEngine
-from temposaga.app.evaluation.monitor import explain, facts_of, metrics, sources_of, summary
+from temposaga.app.evaluation.monitor import explain, facts_of, sources_of
 from temposaga.app.evaluation.processor import Processor
 from temposaga.app.facts.catalog import Catalog
 
@@ -156,9 +156,6 @@ def test_overdue_task_open_issue_and_dead_end_are_reported_as_stuck():
     nothing = Case()
     nothing.input({"order_id": "o1"}, "input.order.delivery")
     assert any("dead end" in reason for reason in nothing.stuck())
-    report = metrics([summary(overdue.state, overdue.catalog, 200_000)])
-    assert "sr_sessions_stuck 1" in report
-    assert 'sr_pending_tasks{type="task.approval.review"} 1' in report
 
 
 def test_failed_evaluation_holds_new_requests_but_continues_refunds():
@@ -175,7 +172,7 @@ def test_failed_evaluation_holds_new_requests_but_continues_refunds():
     other.processor.engine = BrokenEngine()
     assert other.input(order(96_000)) == []
     assert other.state["eval_failed"]
-    assert "evaluation_failed" in other.facts["issue"]["engine"]["rules"]
+    assert "rule_eval_failed" in other.facts["issue"]["engine"]["rules"]
     assert other.outcome("cancel", "no_effect", "approval.review", 1) == []
     other.processor.engine = ENGINE
     assert ("submit", "approval") in other.input(order(96_000))
@@ -366,6 +363,6 @@ def test_a_pass_out_of_time_says_so_and_keeps_its_inputs():
         assert case.input(order()) == []
     finally:
         DEADLINE.reset(token)
-    (issue,) = case.state["issues"]["issue.engine.rules"]["evaluation_failed"]
+    (issue,) = case.state["issues"]["issue.engine.rules"]["rule_eval_failed"]
     assert issue["detail"].startswith("the pass ran out of time")
     assert case.facts["order"]["details"]

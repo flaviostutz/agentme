@@ -1,8 +1,6 @@
 """Activities: rule processing and connector calls."""
 
 import asyncio
-import hashlib
-import hmac
 import json
 import logging
 import os
@@ -15,12 +13,13 @@ from typing import TYPE_CHECKING, Any
 from temporalio import activity
 
 from regosaga import DEADLINE
+from temposaga.adapters.temporal.metrics import emit
 from temposaga.adapters.temporal.workflow import activity_of
 from temposaga.app.evaluation.bounds import MAX_FULL_REF, clean
 from temposaga.app.evaluation.processor import Processor, new_state
 from temposaga.app.facts.catalog import Catalog, TaskType
 from temposaga.app.operations.labels import labels
-from temposaga.app.saga.contract import Connector, Context, ExecutionResult, Status
+from temposaga.app.saga.contract import Connector, Context, ExecutionResult, Status, make_reference
 
 if TYPE_CHECKING:
     from temposaga.adapters.temporal.config import TempoConfig
@@ -30,11 +29,6 @@ if TYPE_CHECKING:
 EVALUATION_SHARE = 0.8
 LOG = logging.getLogger(__name__)
 CALLS = logging.getLogger("rulesaga.calls")  # one line for every attempt to call a connector
-
-
-def reply_token(secret: str, instance_id: str) -> str:
-    """Token an external party must echo to reply about one instance."""
-    return hmac.new(secret.encode(), instance_id.encode(), hashlib.sha256).hexdigest()
 
 
 def _plain(answer: ExecutionResult, max_bytes: int) -> dict[str, Any]:
@@ -133,9 +127,13 @@ class Activities:
         result = self.processor.process(
             state or new_state(session_id), events, now, busy=busy, frozen=self.frozen, stops=stops
         )
+        build = getattr(self.processor.engine, "build", None)
+        result["metric_labels"] = {"build_id": build or "unversioned"}
+        if self.config:
+            result["metric_labels"]["app"] = self.config.app
+        result["metrics"] += self._loads()
         try:
             inputs = getattr(self.processor.engine, "inputs", ())
-            build = getattr(self.processor.engine, "build", None)
             result["labels"] = labels(result["state"], self.processor.catalog, now, inputs=inputs, build=build)
         except Exception as error:  # noqa: BLE001 - searching must not stop the session
             LOG.warning("no labels for %s: %s", session_id, type(error).__name__)
@@ -143,6 +141,13 @@ class Activities:
         if self.config:
             result["calls_per_session"] = self.config.calls_per_session
         return result
+
+    def _loads(self) -> list[list[Any]]:
+        """How long loading rules and data took in this worker since the last pass that asked."""
+        drain = getattr(self.processor.engine, "drain_loads", None)
+        found = [("rules", ms) for ms in drain()] if drain else []
+        found += [("data", ms) for ms in self.processor.data.drain_loads()]
+        return [["ruleset_load_duration", ms, {"kind": kind}] for kind, ms in found]
 
     @activity.defn(name="rules:eval")
     async def rules_eval(
@@ -207,6 +212,41 @@ class Activities:
             return {"status": "held"}
         return {"status": str(Status.UNKNOWN), "detail": "stopped by an operator while retrying"}
 
+    def _reason(self, command: dict[str, Any], record: dict[str, Any]) -> str:
+        """Why a call was answered without its provider."""
+        if self.frozen:
+            return "frozen"
+        return "exhausted" if record["calls"] > command.get("settings", {}).get("attempts", 1) else "stopped"
+
+    def _measure(self, command: dict[str, Any], info: "activity.Info | None", record: dict[str, Any]) -> None:
+        """Metrics of one attempt to call a connector; without `info` nothing was called."""
+        if info is None:
+            return
+        status = {"status": record["status"]}
+        records = [["task_call_total", 1, status], ["task_call_duration", record["ms"], status]]
+        if "error" in record:
+            records.append(["task_call_error_total", 1, {"error": record["error"]}])
+        if record["calls"] > 1:
+            records.append(["task_call_retry_total", 1, {}])
+        scheduled, started = info.current_attempt_scheduled_time, info.started_time
+        if scheduled and started:
+            records.append(["task_call_wait_duration", max(0, int((started - scheduled).total_seconds() * 1000)), {}])
+        self._count(command, info, records)
+
+    def _count(self, command: dict[str, Any], info: "activity.Info | None", records: list[list[Any]]) -> None:
+        """Send call metrics with the labels of the call; outside an activity there is no meter."""
+        if info is None:
+            return
+        app = self.config.app if self.config else "unknown"
+        labels = {
+            "app": app,
+            "build_id": getattr(self.processor.engine, "build", None) or "unversioned",
+            "task_type": command["type"],
+            "op": command["op"],
+            "queue": info.task_queue.removeprefix(f"{app}:"),
+        }
+        emit(activity.metric_meter, records, labels)
+
     async def execute(self, command: dict[str, Any]) -> dict[str, Any]:
         """Call the connector of one command and normalise the answer.
 
@@ -231,11 +271,13 @@ class Activities:
         notes: list[str] = []
         record["notes"] = notes
         started = time.monotonic()
+        called = False  # the provider was, or was about to be, reached
 
         def ended(outcome: str, error: str = "") -> dict[str, Any]:
             record.update(ms=int((time.monotonic() - started) * 1000), status=outcome)
             if error:
                 record["error"] = error
+            self._measure(command, info if called else None, record)
             CALLS.info("%s:%s %s", command["type"], command["op"], json.dumps(record))
             return record
 
@@ -243,7 +285,9 @@ class Activities:
             return {**answer, "log": ended(answer["status"], error)}
 
         if skipped := await self._skipped(command, record["calls"]):
+            self._count(command, info, [["task_call_skipped_total", 1, {"reason": self._reason(command, record)}]])
             return answered(skipped)
+        called = True
         connector = self.connectors[command["type"]]
         # after a restore, a call planned before the backup may have happened after it: only ask
         method = "poll" if self.frozen or command["op"] == "poll_undo" else command["op"]
@@ -255,7 +299,7 @@ class Activities:
             key=command["key"],
             params=command["params"],
             external_id=command["external_id"],
-            reply_token=reply_token(self.secret, command["instance"]),
+            reference=make_reference(self.secret, command["key"]),
             notes=notes,
             heartbeat=beat,
         )

@@ -1,5 +1,6 @@
 """The catalog of a Temporal application: the rule contracts of regosaga plus how tasks and goals run."""
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Self
@@ -18,6 +19,7 @@ from regosaga import (
 from regosaga import Aggregate as RulesAggregate
 from regosaga import Catalog as RulesCatalog
 from regosaga import Goal as RulesGoal
+from temposaga.app.facts.metrics import METRIC_TASK, lint_metric
 from temposaga.app.saga.steps import STEPS
 
 __all__ = [
@@ -49,6 +51,33 @@ STANDARD_QUEUES = (GENERAL, CPU_BOUND, MEM_BOUND, CPU_BOUND_RULES)
 CONTROL = "control"  # the queue of the control workflow
 # operations that only ask or stop: they run on `general` unless the operation names a queue
 LIGHT_OPERATIONS = ("poll", "poll_undo", "cancel")
+
+
+# rules want this task to tag their session while they want it: nothing runs
+TAG_TASK = "task.system.tag"
+MAX_RULE_TAGS = 10  # the first ones in alphabetical order; labels have a size limit
+MAX_TAG_CHARS = 50
+_TAG_PART = r"[a-z][a-z0-9_./\-]*"
+_TAG = re.compile(f"{_TAG_PART}:{_TAG_PART}")
+
+
+def is_rule_tag(value: Any) -> bool:
+    """`subject:name` in lower case, such as `order:large`."""
+    return isinstance(value, str) and len(value) <= MAX_TAG_CHARS and bool(_TAG.fullmatch(value))
+
+
+def _lint_tag(params: Mapping[str, Any]) -> list[str]:
+    """`tag` must be told by the rule itself, wholly or at least its subject."""
+    kind, value = params.get("tag") or ("", None)
+    good = (kind == "string" and is_rule_tag(value)) or (kind == "prefix" and is_rule_tag(f"{value}:x"))
+    if good and set(params) == {"tag"}:
+        return []
+    problem = (
+        f'{TAG_TASK} takes params {{"tag": ...}} only, a literal "subject:name" or '
+        'concat(":", ["subject", value]): lower case a-z 0-9 - _ . /, each side starting with a letter, '
+        f"{MAX_TAG_CHARS} characters in all"
+    )
+    return [problem]
 
 
 def check_queue(name: str) -> str:
@@ -290,6 +319,7 @@ class Catalog(RulesCatalog):
     """The rules catalog, with the search tags and unwinding of a Temporal application."""
 
     unwinding_steps = STEPS
+    signals = {TAG_TASK: _lint_tag, METRIC_TASK: lint_metric}  # noqa: RUF012 - read only
     tasks: dict[str, TaskType]
     goals: dict[str, Goal]
 

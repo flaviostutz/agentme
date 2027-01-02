@@ -37,6 +37,7 @@ class Result(NamedTuple):
     added / updated / removed: what differs from the facts given, as `type.aggregate.name`, with `[item]` for
         facts with items. A task is updated when its params differ.
     rounds: how often the rules ran until nothing changed.
+    signals: the `task` outputs that name a signal of the catalog.
     """
 
     facts: Facts
@@ -45,6 +46,8 @@ class Result(NamedTuple):
     updated: list[str]
     removed: list[str]
     rounds: int
+    # what rules asked of the signals of the catalog, as given: nothing of it is checked or among the facts
+    signals: tuple[dict[str, Any], ...] = ()
 
 
 def evaluate(  # noqa: PLR0913 - the whole interface of an evaluation
@@ -72,13 +75,14 @@ def evaluate(  # noqa: PLR0913 - the whole interface of an evaluation
         if check_given:
             check_facts(catalog, facts)
         outputs, timers, tasks, rounds = _converge(engine, catalog, facts, now, max_rounds)
-        wanted = _wanted(catalog, tasks)
+        signals = tuple(task for task in tasks if task["name"] in catalog.signals)
+        wanted = _wanted(catalog, [task for task in tasks if task["name"] not in catalog.signals])
         if check_outputs:
             check_conclusions(catalog, outputs, timers, wanted)
         _pick_goal(catalog, outputs)
         result = _document(facts, outputs, timers, wanted)
         sources = {name: {"rules": output["rules"]} for name, output in sorted(outputs.items())}
-        return Result(result, sources, *_changes(catalog, facts, result), rounds)
+        return Result(result, sources, *_changes(catalog, facts, result), rounds, signals)
     except (EvaluationError, EngineBusyError):
         raise
     except Exception as error:

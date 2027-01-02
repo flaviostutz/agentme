@@ -81,7 +81,7 @@ The old queue MUST stay served until nothing waits on it and every replaced work
 
 #### 07-unserved-queues-must-be-noticed
 
-A call that no worker takes within `schedule_to_start` (default 3600 seconds, per queue) is not sent, and after `max_sends` needs an approval. A rules pass waits without limit.
+A call that no worker takes within `schedule_to_start` (default 3600 seconds, per queue) is not sent, and after `max_sends` needs an approval. A rules pass that no worker takes within `pass_retry` (default 900 seconds) records `rule_activity_failed`.
 
 Production MUST alert on:
 

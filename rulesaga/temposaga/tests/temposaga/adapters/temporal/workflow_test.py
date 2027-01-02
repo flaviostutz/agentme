@@ -94,8 +94,10 @@ def test_a_failed_pass_names_why_without_quoting_facts():
             retry_state=None,
         )
         error.__cause__ = cause
-        return pass_failure(error, 60)
+        return pass_failure(error, 60, 900)
 
     timeout = ActivityTimeoutError("t", type=TimeoutType.START_TO_CLOSE, last_heartbeat_details=[])
     assert failed(timeout) == "timeout: the pass gave no result within 60 seconds"
+    unclaimed = ActivityTimeoutError("t", type=TimeoutType.SCHEDULE_TO_START, last_heartbeat_details=[])
+    assert failed(unclaimed) == "timeout: no rules worker took the pass within 900 seconds"
     assert failed(ApplicationError("secret 42", type="ValueError")) == "ValueError"

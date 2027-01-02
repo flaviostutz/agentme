@@ -49,6 +49,8 @@ Adapters MUST follow these naming conventions:
 
 - e.g.: `stripe-api/`, `config-file/`, `s3-datalake/`, `whatsapp/`, `postgres/`, `redis-cache/`
 
+A connector MAY also receive what the same external system sends back, from any source (HTTP webhooks and callbacks, queues, streams, functions), when it is part of one interaction with the calls it makes (submit and webhook). Examples and templates SHOULD show webhooks over HTTP, with the FastAPI framework in Python. It then owns the whole exchange: its own route or consumer handler, signature verification, translation, the call into the application and the answer to the system, such as the HTTP status. It stays under `adapters/connectors/`. The inbound adapter (`adapters/http/`, `adapters/kafka/`) still holds the server or consumer process and its bootstrap, and only mounts the connector's route or hands it the message. No common receiving interface is needed.
+
 **Clarification:** "inbound" means the adapter triggers application logic in response to an external stimulus. "Outbound" means the application calls the adapter to interact with an external system.
 
 #### 03-application-layer-rules

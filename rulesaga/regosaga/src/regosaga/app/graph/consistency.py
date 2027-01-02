@@ -30,6 +30,13 @@ def _output_shape(rule: Rule, catalog: Catalog) -> list[str]:
     return errors
 
 
+def _signal(rule: Rule, catalog: Catalog) -> list[str]:
+    """A signal is not an instance: no item is needed, and its declaration says what its params may be."""
+    errors = [f"unknown output key {key!r}" for key in rule.keys if key not in _OUTPUT_KEYS]
+    params = rule.written.get("params")
+    return errors + catalog.signals[str(rule.writes)](params if isinstance(params, dict) else {})
+
+
 def _kinds_of(nodes: list[Schema]) -> tuple[set[str], set[str]]:
     """Types and allowed values of some schema branches; empty when open."""
     types = {n["type"] for n in nodes if "type" in n}
@@ -40,6 +47,8 @@ def _kinds_of(nodes: list[Schema]) -> tuple[set[str], set[str]]:
 
 def _fits(source: tuple[str, Any], target: Schema, root: Schema) -> str:
     """Why a value taken from `source` cannot fill the `target` attribute; empty when it can."""
+    if source[0] == "object":
+        return ""  # a nested object is checked when the value arrives
     probe = {"properties": {"_": target}, "$defs": root["$defs"]}
     wanted = nodes_at(("_",), probe)
     if source[0] != "path":
@@ -160,7 +169,10 @@ def check_consistency(rules: list[Rule], catalog: Catalog, root: Schema) -> list
     errors = _tasks(catalog, root)
     for rule in rules:
         if rule.kind != "helper" and rule.writes:
-            found = _output_shape(rule, catalog) + _output_values(rule, catalog, root)
+            if rule.writes in catalog.signals:
+                found = _signal(rule, catalog)
+            else:
+                found = _output_shape(rule, catalog) + _output_values(rule, catalog, root)
             errors += [f"{rule.where}: {problem}" for problem in found]
-    errors += check_conflicts(rules)
+    errors += check_conflicts([rule for rule in rules if rule.writes not in catalog.signals])
     return errors + (_unused_helpers(rules) + _orphans(rules, catalog) if rules else [])

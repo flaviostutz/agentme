@@ -118,6 +118,83 @@ A project writes three things:
    `ExecutionResult.detail`: operators see it in the issue. A `partial` answer on a wanted task raises an
    issue for an operator to accept or undo.
 
+#### Webhooks and other messages of a party
+
+An answer can come from any source: HTTP, a queue, a stream or a function. The examples use webhooks with FastAPI.
+
+One connector serves both directions: it calls the party, and it has the route that takes what the party sends
+back. That route does everything for a webhook: it verifies the signature, reads the message, signals the
+workflow that asked and answers the party. There is no receiving interface to implement.
+
+```python
+class StripeConnector:
+    async def submit(self, ctx: Context) -> ExecutionResult:
+        intent = await self.api.create_payment_intent(
+            amount=ctx.params["amount_minor"],
+            idempotency_key=ctx.idempotency_key(255),  # the limit of this provider
+            metadata={"temposaga_reference": ctx.reference},  # how the webhook finds the session
+        )
+        return ExecutionResult(Status.PENDING, external_id=intent.id)
+
+    def router(self, replies: Replies) -> APIRouter:
+        router = webhook_router()
+
+        @router.post("/webhooks/stripe")
+        async def stripe_webhook(request: Request) -> Response:
+            body = await read_body(request)
+            if not self.signed(request.headers, body):
+                return Response(status_code=401)
+            event = json.loads(body)
+            ...
+            await replies.signal("task.payment.charge", reference, event["id"], result)
+            return Response(status_code=200)
+
+        return router
+
+
+app.include_router(stripe.router(Replies(Sessions(client, TEMPO), reply_secret)))
+```
+
+```mermaid
+sequenceDiagram
+  participant W as Session workflow (id = session id)
+  participant C as Connector
+  participant P as Provider
+  participant H as FastAPI
+  W->>C: submit(ctx)
+  C->>P: idempotency key, metadata ctx.reference
+  P->>H: webhook
+  H->>C: POST /webhooks/stripe
+  C->>W: replies.signal(): signal the session id of the reference
+  C-->>P: 200
+```
+
+| Value | What it is | Stored by the library |
+|---|---|---|
+| `ctx.key` | Identity of one request: the task instance id, `.undo` for its undo. `list_effects` returns it | In the session state |
+| `ctx.idempotency_key(limit)` | Hash of `ctx.key`, letters and digits, at most `min(limit, 32)`. The same on every resend | No, computed again |
+| `ctx.reference` | `ctx.key` and a signature made with the reply secret: `<session>.<...>~<signature>` | No, checked when it comes back |
+
+- The party stores the reference and sends it back, so there is no lookup table. Where a metadata value is
+  too short, use `split_fields` and `join_fields`. Where a message lacks it, the connector reads the request back from the party.
+- A refund or dispute the party made on its own is signalled with the request's reference and `undo=True`.
+- A genuine message that belongs to no request is signalled with no reference: it is held as an `unknown_instance`
+  issue in the session `unmatched-<aggregate>-<task>-<yyyymmdd>` until an operator resolves it.
+- Use one `external_id` per request in every message, and report `refused` only when no retry can succeed.
+- `webhook_router()` answers 401 for an invalid reference, 409 for a closed session, 429 for a busy one and 503
+  for other errors, so that the party sends the message again. `Replies` needs no web framework. A queue consumer
+  in the connector does the same, and acknowledges the message only after `signal` returned:
+
+  ```python
+  async def on_message(self, replies: Replies, message: Message) -> None:
+      sent = json.loads(message.body)  # from a queue only the party can write to
+      await replies.signal("task.payment.charge", sent["reference"], message.id, self.translate(sent))
+      await message.ack()
+  ```
+
+Providers forget idempotency keys (Stripe after at least 24 hours): `poll` must find a request by its reference.
+The example's connectors are in-memory stand-ins; no connector here was tried against a live provider.
+
 Every task type declares `mode="sync"` (`submit` answers with the result) or `mode="async"` (the result comes later):
 
 | | `sync` | `async` |
@@ -138,8 +215,8 @@ poll_every=60, poll_backoff=2, poll_max=600  # waits between polls
 
 Retries above one on a call that changes something need `idempotent=True`. The result of every call, in the
 history, has a `log` with its times, worker, outcome and the lines the connector added with `ctx.note(...)`.
-`telemetry(url)` gives a Temporal runtime that pushes the SDK's metrics over OTLP, labelled by `activity_type`;
-connector errors answered as `unknown` are not counted there as failed activities.
+`telemetry(url)` gives a Temporal runtime that pushes the SDK's and the engine's [metrics](#metrics) over OTLP.
+Connector errors answered as `unknown` are not failed activities for the SDK: count them with `task_call_error_total`.
 
 Then start a worker and send inputs:
 
@@ -171,6 +248,7 @@ TEMPO = TempoConfig(
     rules_task_queue=CPU_BOUND_RULES,  # rules on nodes of their own
     queues={MEM_BOUND: QueueConfig(max_concurrent=1, max_per_second=5)},
     calls_per_session=500,
+    pass_retry=900,  # seconds a failing rules pass is retried before it is reported
     otlp_url="http://collector:4317",  # then: Client.connect(..., runtime=TEMPO.runtime())
 )
 
@@ -232,7 +310,7 @@ sent by webhook is taken at once; a **lost** webhook is noticed up to `poll_max`
 deadlines of your rules, as the example's approval task does.
 
 What the rules conclude is checked against the catalog: derived, alarm and goal values and task params must match
-their models and hold no floats. A value that does not holds the whole session with an `evaluation_failed` issue:
+their models and hold no floats. A value that does not holds the whole session with an `rule_eval_failed` issue:
 nothing new is requested and **no goal is applied**, so a cancellation is not refunded until an input changes or an
 operator acts. Rules of open sessions cannot be fixed in place, so keep a scenario for every rule.
 
@@ -260,7 +338,7 @@ Every command takes `--catalog module:attribute`.
 | `temposaga simulate --rules app --events events.json` | Try a scenario without external calls |
 | `temposaga reconcile [--connectors module:attr]` | Ask providers about every open task and compare their own lists with the sessions |
 | `temposaga replay --events events.json` | Deliver input events again, one by one per session |
-| `temposaga sessions`, `show`, `explain`, `stuck` | Inspect sessions |
+| `temposaga show`, `explain` | Inspect a session |
 | `temposaga search [--label x] [--goal g]`, `history <session>` | Find sessions; read what happened to one |
 | `temposaga send`, `approve`, `settle`, `resolve`, `reopen`, `pause`, `resume`, `undo` | Act on a session |
 | `temposaga stop <task> [--op submit]`, `lift <task> --rate 60`, `stops` | Hold the calls of a task and release them |
@@ -282,7 +360,7 @@ library; `create_router` puts the same over HTTP inside your application.
 ```python
 operations = Operations(client, MODELS, TEMPO, inputs=engine.inputs, build=engine.build)
 app.include_router(create_router(operations, actor), prefix="/ops")  # actor: your dependency that returns who asks
-app.include_router(create_webhook_router(Sessions(client, TEMPO), webhook_secret=..., reply_secret=...))
+app.include_router(stripe.router(Replies(Sessions(client, TEMPO), reply_secret)))  # each connector's webhooks
 ```
 
 ```mermaid
@@ -311,12 +389,75 @@ stateDiagram-v2
 | `POST /bulk/preview`, `/bulk` | The same action on many sessions |
 | `POST /stops`, `/stops/lift`; `GET /stops` | Hold calls of a task type, release at a rate a minute |
 | `GET /reindex/preview`; `POST /reindex` | Wake idle sessions so they get labels |
-| `GET /health/providers`, `/health/system`, `/impact`, `/rejected`, `/stuck`, `/metrics` | Reports |
+| `GET /health/system` | Workers and backlog of every queue, stops |
 
-Labels look like `status:paused`, `issue:call_failed`, `waiting:task.payment.charge`, `held:task.payment.charge:submit`,
+Labels look like `status:issue` (any issue), `status:paused`, `issue:call_failed`, `waiting:task.payment.charge`, `held:task.payment.charge:submit`,
 `failing:task.payment.charge`, `claimed:ana`, `build:7dc07a49132a3f26` and `tag.customer_id:c-42`. Declare tags per aggregate
 (`Aggregate(..., tags={"customer_id": "input.order.details.customer_id"})`), or give them with `send_input(tags=...)`.
+Rules add their own by wanting `task.system.tag` with `{"tag": "order:large"}`, shown as written while wanted.
 An incident is `bulk("tag", tags={"incident": "i-1"}, ...)`.
+
+### Metrics
+
+The engine pushes metrics over OTLP: sessions, rule evaluation, facts, tasks, signals and every connector call, each
+with the labels `app` and `build_id`, which the SDK's own `temporal_*` metrics do not have. Rules add business counters
+of their own.
+
+```mermaid
+flowchart LR
+  E[events] --> P["rules:eval pass<br/>state before to state after"]
+  P --> D[metric records]
+  D -->|activity result| W["workflow<br/>replay-safe meter"]
+  C[connector calls] --> O
+  W --> O["OTLP collector"]
+```
+
+```rego
+task contains {"name": "task.system.metric_add_counter", "item": order.order_id,
+               "params": {"name": "orders_amount_minor_total", "description": "Amount of orders, in minor units.",
+                          "value": order.amount_minor, "attributes": {"postage": "free"}},
+               "rule": "order.count_free_postage_amount"} if order.amount_minor >= 20000
+```
+
+A counter is added once, at the first goal of the session:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Open
+  Open --> Open: each evaluation replaces the wanted counters
+  Open --> Counted: first goal, add once
+  Counted --> Reopened: operator reopen
+  Reopened --> Counted: goal again, nothing added
+```
+
+- Get a runtime with `telemetry(url)`; it sets the histogram buckets and the resource attribute `instance`.
+- `simulate` returns the counters as `rule_metrics`, and a scenario may expect them under `expect.metrics`.
+- Attributes are literals, so the number of series stays small. Write one rule per value to split by a fact.
+- Counts are for monitoring, not billing: a killed worker can lose some, and a retried workflow task can count twice.
+
+`instance` tells worker processes apart, but a collector does not make it a label by itself. Without this, the series of
+two workers collide:
+
+```yaml
+# OpenTelemetry collector
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_constant_labels:
+      included: [instance]
+```
+
+```yaml
+# Prometheus, so that the scrape target does not replace `instance`
+scrape_configs:
+  - job_name: rulesaga
+    honor_labels: true
+    static_configs:
+      - targets: ["collector:8889"]
+```
+
+See the [system tasks](../.xdrs/agentme-ref-rulesaga/edrs/application/103-system-tasks.md) and
+[metrics](../.xdrs/agentme-ref-rulesaga/edrs/operations/403-metrics.md) policies.
 
 ```python
 found = await operations.search(["tag.customer_id:c-42", "issue:call_failed"])  # items, next
@@ -460,7 +601,7 @@ session. Only the comparison with the provider's own list finds it: run
 - Load figures exist for one machine only, see [Load](#load). State travels through each evaluation: above 1 MB no new
   task is requested, above 1.2 MB no new input or reply body is stored, and one event may have 400 KB. Cancels and
   refunds still run.
-- Finding stuck sessions reads running sessions one by one.
+- `reconcile` reads running sessions one by one. Reports over many sessions are label counts and searches only.
 - After a restore, tasks created after the backup are only found when their connector has `list_effects`.
 - Not tested against a real payment provider or a production Temporal cluster.
 - Not provided: personal data store, read projection. Each has an entry in [TODO.md](TODO.md).
@@ -500,8 +641,8 @@ server:
 - Keep packages at 25 rules or fewer; lint checks it. The second line shows the cost of one large package.
 - A rule that joins or groups items without a key needs time that grows with the square of the items: 1,000 items
   take over a second. Split larger cases into several sessions.
-- 300 sessions started at once reached 28 to 34 payment requests per second. Reading 1,000 open sessions for `stuck`
-  or metrics takes 15 to 20 seconds.
+- 300 sessions started at once reached 28 to 34 payment requests per second. Reading 1,000 open sessions one by one,
+  as `reconcile` does, takes 15 to 20 seconds.
 
 ## Release
 
